@@ -295,6 +295,7 @@ route('POST', '/meetings/(\d+)/close', function ($id) {
   meeting_broadcast($m, 'Minutes are ready: ' . mb_substr($m['title'], 0, 110), 'The minutes of this meeting have been recorded. Open WDOS to read them' . ($made ? " and the $made action" . ($made === 1 ? '' : 's') . ' that followed.' : '.'), false,
     '<p style="margin-top:14px"><b>Minutes</b></p><p style="white-space:pre-wrap">' . nl2br(htmlspecialchars(mb_substr($minutes, 0, 6000))) . '</p>' . meeting_attendance_html($m) . meeting_files_html((int) $id));
   after_response(fn() => push_drain(80)); after_response(fn() => mail_drain(15));
+  if (function_exists('arch_capture_meeting')) arch_capture_meeting((int) $id);       // v109.60: the approved minutes go into the archive (04), linked to the meeting
   return ['ok' => true, 'tasks' => $made];
 });
 route('POST', '/meetings/(\d+)/cancel', function ($id) {

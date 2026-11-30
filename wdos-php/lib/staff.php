@@ -65,6 +65,7 @@ function person_delete(array $me, int $id, string $why): array {
   if (empty(body()['confirm'])) fail(422, 'Confirm that you want to delete this login.', 'confirm');
   $was = trim($u['first_name'] . ' ' . $u['last_name']) . ' <' . $u['email'] . '>' . ($u['phone'] ? ' ' . $u['phone'] : '');
   q('UPDATE seats SET ends_at=? WHERE user_id=? AND ends_at IS NULL', [now(), $id]);
+  try { q('UPDATE archive_access SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL', [now(), $id]); } catch (PDOException $e) { /* before migration 056 */ }       // v109.60: archive access ends with the login
   try { q("UPDATE envoys SET status='removed' WHERE user_id=?", [$id]); } catch (PDOException $e) { /* before envoys */ }
   q('UPDATE referral_links SET active=0 WHERE owner_id=?', [$id]);
   q('DELETE FROM sessions WHERE user_id=?', [$id]);

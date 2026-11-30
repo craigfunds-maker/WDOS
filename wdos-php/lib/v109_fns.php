@@ -133,6 +133,8 @@ function doc_list(string $type, int $ownerId): array {
 }
 /** May this person open the file? Through any report or task it belongs to, or because she uploaded it. */
 function doc_can(array $u, int $fileId): bool {
+  // v109.60: a file that belongs to the archive opens only under the archive's rules (default: no), for HQ staff too
+  if (function_exists('arch_file_record') && ($ar = arch_file_record($fileId))) { $aa = arch_access($u); $ok = $aa && (arch_can_view($u, $ar, $aa) || arch_can_review($u, $ar, $aa)); if ($ok) arch_audit((int) $u['id'], !empty($_GET['dl']) ? 'downloaded' : 'opened_file', (int) $ar['id'], 'file ' . $fileId); return $ok; }
   if (is_hq($u)) return true;
   $f = row('SELECT uploaded_by FROM doc_files WHERE id=?', [$fileId]); if (!$f) return false;
   if ((int) $f['uploaded_by'] === (int) $u['id']) return true;
