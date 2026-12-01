@@ -74,80 +74,65 @@ export async function render(root) {
       h('small', { class: 'faint', text: x.summary })), h('span', { class: 'tag', text: ago(x.minutes_at) })))) : empty('calendar', 'No minutes yet', 'When a leader sends the minutes of a video meeting, they appear here.')))
     .catch((e) => minutesBox.replaceChildren(empty('x', 'This did not load', e.message)));
   loadOps(); loadTerms();
-  const trend = h('div'), split = h('div'), countries = h('div'), seats = h('div'), recent = h('div'), feed = h('div');
+  const feed = h('div');
   /* v109.35: volunteer leaders at a glance: every figure opens the list behind it */
   const glance = h('div', {}, sk.rows(4));
   const loadGlance = () => api('/hq/leaders-glance').then((g) => {
+    // v109.62: only volunteer leaders on the official list (WGMN and WNNN) and WODDI Envoys; no ordinary members, HQ staff or activation candidates
+    const C = '&counted=1';
     const L = (href, label, n, tone) => h('a', { class: 'list__link', href }, h('div', { class: 'grow' }, h('b', { text: t(label) })), h('span', { class: 'tag' + (tone ? ' tag--' + tone : ''), text: fmt(n) }), icon('chevright', 16));
-    const netTile = (net) => h('a', { class: 'card kpi kpi--link', href: '#/members?kind=leaders&seat_network=' + net, style: 'margin:0' }, h('div', { class: 'kpi__label' }, netTag(net)), h('div', { class: 'kpi__value num', text: fmt(g.by_network[net]) }), h('div', { class: 'kpi__foot' }, h('span', { text: g.total ? Math.round(100 * g.by_network[net] / g.total) + '%' : '' })));
-    const lv = h('div'); bars(lv, { rows: g.by_level.map((l) => ({ label: t(l.label), href: '#/members?kind=leaders&level=' + l.level, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: l.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: l.WNNN }] })) });
-    const ct = h('div'); bars(ct, { rows: g.by_country.map((c) => ({ label: c.name || c.code, lead: flag(c.code), href: '#/members?kind=leaders&seat_country=' + c.code, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: c.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: c.WNNN }] })) });
-    const stt = h('div'); bars(stt, { rows: g.by_state.map((c) => ({ label: c.state, lead: flag(c.code), href: '#/members?kind=leaders&seat_country=' + c.code + '&seat_state=' + encodeURIComponent(c.state), segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: c.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: c.WNNN }] })) });
-    glance.replaceChildren(h('div', { style: 'display:grid;gap:18px' },
-      h('div', { class: 'row row--4' }, h('a', { class: 'card kpi kpi--link', href: '#/members?kind=leaders', style: 'margin:0' }, h('div', { class: 'kpi__label' }, icon('award', 17), t('All volunteer leaders')), h('div', { class: 'kpi__value num', text: fmt(g.total) }), h('div', { class: 'kpi__foot' }, h('span', { text: tf('{1} signed in this week', fmt(g.active_7d)) }))), netTile('WGMN'), netTile('WNNN'),
-        h('a', { class: 'card kpi kpi--link', href: '#/envoys', style: 'margin:0' }, h('div', { class: 'kpi__label' }, icon('users', 17), t('WODDI Envoys')), h('div', { class: 'kpi__value num', text: fmt(g.envoys) }), h('div', { class: 'kpi__foot' }, h('span', { text: tf('{1} candidates in activation', fmt(g.in_activation)) })))),
+    const N = g.networks, E = g.envoy;
+    kpis.replaceChildren(
+      kpi('award', t('Volunteer leaders'), g.total, [h('span', { text: tf('WGMN {1} · WNNN {2} · {3} countries', fmt(N.WGMN.total), fmt(N.WNNN.total), fmt(g.countries)) })], '#/members?kind=leaders' + C),
+      ...['WGMN', 'WNNN'].map((net) => kpi('users', tf('{1} leaders', net), N[net].total, [h('span', { text: tf('Country level {1} · below {2} · {3} signed in this week', fmt(N[net].country), fmt(N[net].below), fmt(N[net].active_7d)) })], '#/members?kind=leaders&seat_network=' + net + C)),
+      kpi('globe', t('WODDI Envoys'), E.total, [h('span', { text: tf('{1} signed in this week · {2} countries', fmt(E.active_7d), fmt(E.countries)) })], '#/envoys'));
+    const lv = h('div'); bars(lv, { rows: g.by_level.map((l) => ({ label: t(l.label), href: '#/members?kind=leaders&level=' + l.level + C, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: l.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: l.WNNN }] })) });
+    const ct = h('div'); bars(ct, { rows: g.by_country.map((c) => ({ label: c.name || c.code, lead: flag(c.code), href: '#/members?kind=leaders&seat_country=' + c.code + C, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: c.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: c.WNNN }] })) });
+    const stt = h('div'); bars(stt, { rows: g.by_state.map((c) => ({ label: c.state, lead: flag(c.code), href: '#/members?kind=leaders&seat_country=' + c.code + '&seat_state=' + encodeURIComponent(c.state) + C, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: c.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: c.WNNN }] })) });
+    const netTable = h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['', 'Leaders', 'Country level', 'Below country', 'Countries', 'Signed in this week', 'Never signed in'].map((x) => h('th', { text: t(x) })))),
+      h('tbody', {}, ['WGMN', 'WNNN'].map((net) => h('tr', { style: 'cursor:pointer', onclick: () => { location.hash = '#/members?kind=leaders&seat_network=' + net + C; } }, h('td', {}, netTag(net)),
+        ...[N[net].total, N[net].country, N[net].below, N[net].countries, N[net].active_7d, N[net].never].map((v) => h('td', { class: 'num', text: fmt(v) })))),
+        h('tr', {}, h('td', {}, h('b', { text: t('Both') })), ...[g.total, N.WGMN.country + N.WNNN.country, N.WGMN.below + N.WNNN.below, g.countries, g.active_7d, g.never_signed_in].map((v) => h('td', { class: 'num' }, h('b', { text: fmt(v) })))))));
+    const nc = g.not_counted || [];
+    glance.replaceChildren(h('div', { style: 'display:grid;gap:18px' }, netTable,
       h('div', { class: 'row row--2' }, h('div', {}, h('small', { class: 'eyebrow', text: t('By leadership level') }), lv), h('div', {}, h('small', { class: 'eyebrow', text: t('By country') }), ct)),
       h('div', { class: 'row row--2' }, h('div', {}, h('small', { class: 'eyebrow', text: t('By state or region') }), g.by_state.length ? stt : h('p', { class: 'muted', text: t('No state seats yet.') })),
         h('div', {}, h('small', { class: 'eyebrow', text: t('Needs attention') }), h('div', { class: 'list list--stack' },
           L('#/hq/drive', 'Never signed in', g.never_signed_in, g.never_signed_in ? 'bad' : ''),
-          L('#/members?kind=leaders&agreement=pending', 'Agreement not yet accepted', g.agreement_pending, g.agreement_pending ? 'bad' : ''),
-          L('#/referrals/activations', 'Candidates waiting for your review', g.awaiting_review, g.awaiting_review ? 'wgmn' : ''),
-          L('#/members?kind=leaders&seen=7d', 'Signed in this week', g.active_7d, ''),
-          h('a', { class: 'list__link', href: '#/hq/activity' }, h('div', { class: 'grow' }, h('b', { text: t("Leaders' activity") }), h('small', { text: t('Tasks, messages, calls, meetings and reports') })), icon('chevright', 16)))))));
-  }).catch((e) => glance.replaceChildren(empty('x', 'This did not load', e.message)));
-  const actBox = h('div');       // v109.46: the 3-Day and 7-Day activations, by status, with their scores
-  root.append(hero, countdownCard(), pushNudge(), kpis, card('Volunteer leaders at a glance', 'Every figure opens the leaders behind it.', glance, legend([{ name: 'WGMN', color: seriesColor.WGMN }, { name: 'WNNN', color: seriesColor.WNNN }])), actBox,
-    h('div', { class: 'row row--2-1' }, card('New members', 'Registrations per day, by network', trend, legend([{ name: 'WGMN', color: seriesColor.WGMN }, { name: 'WNNN', color: seriesColor.WNNN }])), card('Network split', 'All members to date', split)),
+          L('#/members?kind=leaders&agreement=pending' + C, 'Agreement not yet accepted', g.agreement_pending, g.agreement_pending ? 'bad' : ''),
+          L('#/members?kind=leaders&seen=7d' + C, 'Signed in this week', g.active_7d, ''),
+          h('a', { class: 'list__link', href: '#/hq/activity' }, h('div', { class: 'grow' }, h('b', { text: t("Leaders' activity") }), h('small', { text: t('Tasks, messages, calls, meetings and reports') })), icon('chevright', 16))))),
+      nc.length ? h('details', { class: 'panel', style: 'padding:10px 14px' }, h('summary', { style: 'cursor:pointer' }, h('b', { text: nc.length === 1 ? t('1 seat is not counted here') : tf('{1} seats are not counted here', nc.length) }), h('small', { class: 'muted', text: ' · ' + t('Not on the official leadership list. The seats themselves are unchanged.') })),
+        h('div', { class: 'list', style: 'margin-top:8px' }, nc.map((x) => h('div', {}, h('a', { class: 'grow', href: '#/members/' + x.user_id }, h('b', { text: x.name }), h('small', { style: 'display:block', text: [x.title, x.area, x.network, x.note].filter(Boolean).join(' · ') })),
+          u.role === 'super_admin' ? h('button', { type: 'button', class: 'btn btn--ghost btn--s', onclick: () => api('/hq/seats/' + x.seat_id + '/dashboard', { hidden: false }).then(loadGlance) }, t('Count again')) : null)))) : ''));
+    const ec = h('div'); bars(ec, { rows: E.by_country.map((c) => ({ label: c.name || c.code || t('No country'), lead: c.code ? flag(c.code) : null, segments: [{ name: 'Envoys', color: seriesColor.WGMN, value: Number(c.n) }] })) });
+    envoyBox.replaceChildren(h('div', { style: 'display:grid;gap:18px' }, h('div', { class: 'row row--2' },
+      h('div', { class: 'list list--stack' }, L('#/envoys', 'WODDI Envoys', E.total, ''), L('#/envoys', 'Signed in this week', E.active_7d, ''), L('#/envoys', 'Never signed in', E.never, E.never ? 'bad' : ''),
+        L('#/envoys/forms', 'Appointment form accepted', E.accepted, E.accepted < E.total ? 'wgmn' : ''), L('#/referrals', 'People who joined through an envoy', E.referred, '')),
+      h('div', {}, h('small', { class: 'eyebrow', text: t('By country') }), E.by_country.length ? ec : h('p', { class: 'muted', text: t('No envoys yet.') })))));
+  }).catch((e) => { glance.replaceChildren(empty('x', 'This did not load', e.message)); kpis.replaceChildren(); });
+  const envoyBox = h('div', {}, sk.rows(4));
+  root.append(hero, countdownCard(), pushNudge(), kpis, card('Volunteer leaders', 'WGMN and WNNN leaders on the official list. Every figure opens the leaders behind it.', glance, legend([{ name: 'WGMN', color: seriesColor.WGMN }, { name: 'WNNN', color: seriesColor.WNNN }])),
+    card('WODDI Envoys', 'Who signed in, who accepted the appointment form, and where they are', envoyBox),
     card('Meetings', 'Coming up and just held: who was invited, who replied, who opened the link and who attended', meet, h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings', text: 'Schedule or open meetings' })),
     card('Video meeting minutes', 'Minutes, the leaders who attended, documents and recordings sent by volunteer leaders', minutesBox, h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings/requests', text: 'All video meetings' })),
     card("Leaders' activity", 'What volunteer leaders do with their teams in every country: tasks, messages, calls, group calls, meetings and reports', leaderActivityPanel()),
     card('Birthdays and inspiration', 'Birthday greetings, the thought for today and the weekly and monthly messages: who they reached in the app, by phone and by email', celebrationsPanel()),
     h('div', { class: 'row row--2' }, card('Operations', 'Automation share, delivery, support and backup', ops), card('Leader terms', 'Appointments with an end date, and seats that became vacant when a term ended', terms, h('a', { class: 'btn btn--ghost btn--s', href: '#/structure', text: 'Fill a vacant seat' }))),
-    h('div', { class: 'row row--2' }, card('Members by country', 'The eight largest', countries), card('Volunteer leaders seated', 'Open seats by level', seats)),
-    h('div', { class: 'row row--2' }, card('Newest members', null, recent, h('a', { class: 'btn btn--ghost btn--s', href: '#/members', text: 'All members' })), card('Recent activity', null, feed)));
+    card('Recent activity', null, feed));
 
   async function load() {
-    seg.replaceChildren(rangeSeg(days, (d) => { days = d; sessionStorage.setItem('wdos.days', d); load(); }));
-    kpis.replaceChildren(sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi());
-    trend.replaceChildren(sk.chart(250)); split.replaceChildren(sk.chart(250)); countries.replaceChildren(sk.bars(6)); seats.replaceChildren(sk.bars(5)); recent.replaceChildren(sk.rows(5)); feed.replaceChildren(sk.rows(5));
+    seg.replaceChildren(); kpis.replaceChildren(sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi()); feed.replaceChildren(sk.rows(5));
     let d;
     try { d = await api('/hq/dashboard?days=' + days); }
-    catch (e) { kpis.replaceChildren(); [trend, split, countries, seats, recent, feed].forEach((x) => x.replaceChildren(empty('x', 'Could not load this', e.message, h('button', { class: 'btn btn--quiet btn--s', onclick: load }, 'Try again')))); return; }
-    const k = d.kpis, totals = d.series.map((p) => p.WGMN + p.WNNN);
-    kpis.replaceChildren(
-      kpi('users', 'Members', k.members, [h('span', { text: tf('{1} active this week', fmt(k.active_7d)) })], '#/members'),
-      kpi('plus', tf('Joined in {1} days', days), k.new_now, [h('span', {}, delta(k.new_now, k.new_prev, days), k.new_prev ? ' on the previous ' + days : ''), sparkline(totals)], '#/members'),
-      kpi('award', 'Volunteer leaders seated', k.leaders, [h('span', { text: k.leaders ? tf('WGMN {1} · WNNN {2}', fmt(k.leaders_wgmn || 0), fmt(k.leaders_wnnn || 0)) : 'Appoint leaders from Members' })], '#/members?kind=leaders'),
-      kpi('globe', 'Countries with members', k.countries, [h('span', { text: 'In Africa and the diaspora' })], '#/members'));
+    catch (e) { feed.replaceChildren(empty('x', 'Could not load this', e.message, h('button', { class: 'btn btn--quiet btn--s', onclick: load }, 'Try again'))); loadGlance(); return; }
     loadGlance();
-    if (d.activations && d.activations.ref3) {
-      const A = d.activations; const cell = (v, bad) => h('td', { class: 'num' }, v ? h('b', { class: bad ? 'bad' : '', text: String(v) }) : '0');
-      actBox.replaceChildren(card('Leadership activation', tf('Candidates in the 3-Day and 7-Day activations, last {1} days. Referred women do 3 days; women who applied with no referral do 7. Pass mark 80.', d.days),
-        h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['', 'In progress', 'Awaiting review', 'Pending corrections', 'Requiring support', 'Ran out of time', 'Activated', 'Average score', 'Pass rate'].map((x, i) => h('th', { class: i ? 'num' : '', text: x })))),
-          h('tbody', {}, ['ref3', 'open7'].map((r) => { const x = A[r]; return h('tr', { style: 'cursor:pointer', onclick: () => { location.hash = '#/referrals/activations'; } }, h('td', {}, h('b', { text: x.label })), cell(x.in_progress + x.not_started), cell(x.submitted + x.verified), cell(x.pending_corrections, true), cell(x.requiring_support, true), cell(x.incomplete, true), cell(x.activated),
-            h('td', { class: 'num', text: x.average === null ? '–' : x.average + '/100' }), h('td', { class: 'num', text: x.pass_rate === null ? '–' : x.pass_rate + '%' })); })))),
-        h('a', { class: 'btn btn--ghost btn--s', href: '#/referrals/activations', text: 'Open the activation register' })));
-    }
-    if (!k.members) {
-      const invite = () => h('a', { class: 'btn btn--quiet btn--s', href: '#/', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(location.origin + '/#/'); e.target.textContent = 'Link copied'; } }, 'Copy the joining link');
-      trend.replaceChildren(empty('chart', 'No registrations yet', 'This chart draws itself as soon as the first member joins through the network page.', invite()));
-      split.replaceChildren(empty('users', 'No members yet', 'The WGMN and WNNN split appears with the first registrations.'));
-      countries.replaceChildren(empty('globe', 'No countries yet', 'Members choose a country when they join.'));
-    } else {
-      clear(trend).classList.add('reveal'); lineChart(trend, { labels: d.series.map((p) => p.date), series: [{ name: 'WGMN', color: seriesColor.WGMN, values: d.series.map((p) => p.WGMN) }, { name: 'WNNN', color: seriesColor.WNNN, values: d.series.map((p) => p.WNNN) }] });
-      donut(clear(split), { label: 'members', items: [{ name: 'WGMN', color: seriesColor.WGMN, value: k.wgmn }, { name: 'WNNN', color: seriesColor.WNNN, value: k.wnnn }] });
-      split.append(h('div', { style: 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px' }, ...['WGMN', 'WNNN'].map((n) => h('a', { class: 'btn btn--ghost btn--s', href: '#/members?network=' + n }, tf('{1} members: {2}', n, fmt(n === 'WGMN' ? k.wgmn : k.wnnn))))));
-      bars(clear(countries), { rows: d.by_country.map((c) => ({ label: c.name, lead: flag(c.code), href: '#/members?country=' + c.code, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: Number(c.WGMN) }, { name: 'WNNN', color: seriesColor.WNNN, value: Number(c.WNNN) }] })) });
-    }
-    if (!k.leaders) seats.replaceChildren(empty('award', 'No leaders seated yet', 'Open a member, choose Appoint to a seat, and the leadership structure builds up here.', h('a', { class: 'btn btn--quiet btn--s', href: '#/members', text: 'Open Members' })));
-    else bars(clear(seats), { rows: d.seats_by_level.map((l) => ({ label: l.label, href: l.level ? '#/members?kind=leaders&level=' + l.level : null, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: l.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: l.WNNN }] })) });
-    recent.replaceChildren(d.recent.length ? peopleList(d.recent, (p) => '#/members/' + p.id) : empty('user', 'Nobody has joined yet', 'New members appear here the moment they register.'));
     feed.replaceChildren(d.activity.length ? h('div', { class: 'list reveal' }, d.activity.map((a) => h(a.subject_id ? 'a' : 'div', { class: a.subject_id ? 'list__link' : '', href: a.subject_id ? '#/members/' + a.subject_id : null }, h('div', { class: 'nrow__ico' }, icon(a.action === 'registered' ? 'user' : a.action === 'announcement' ? 'megaphone' : a.action === 'appointed' ? 'award' : 'shield', 18)),
       h('div', { class: 'grow' }, h('b', { text: a.action === 'announcement' ? ACTION.announcement : `${a.subject} ${ACTION[a.action] || a.action}` }), h('small', { text: [a.detail, ago(a.created_at)].filter(Boolean).join(' · ') })))))
       : empty('clock', 'No activity yet', 'Registrations, appointments and HQ actions are recorded here.'));
     void fmtDate;
   }
   load();
-  const onNote = (e) => { if (e.detail.some((n) => n.kind === 'registration') && root.isConnected) load(); };
+  const onNote = (e) => { if (e.detail.some((n) => n.kind === 'appointment') && root.isConnected) loadGlance(); };
   window.addEventListener('wdos:notified', onNote);
 }

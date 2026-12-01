@@ -73,9 +73,30 @@ route('POST', '/hq/system/email-retry', function () {
 
 /* v109.35: volunteer leaders at a glance on the HQ dashboard: total, by network, level, country and state, every figure a link
  * to the Members list filtered to those leaders (Azeez, 20 Nov 2026). Counts people, not seats: one person with one open seat. */
+/** v109.62: WODDI Envoys at a glance, for the HQ dashboard. */
+function envoy_figures(): array {
+  $b = "FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active'";
+  $n = fn(string $sql, array $p = []) => (int) (val($sql, $p) ?? 0);
+  $acc = 0; try { $acc = $n("SELECT COUNT(*) FROM envoy_acceptances a JOIN users u ON u.id=a.user_id WHERE u.role='envoy' AND u.status='active'"); } catch (PDOException $e) { }
+  $ref = 0; try { $ref = $n("SELECT COUNT(*) FROM referrals r JOIN users x ON x.id=r.referrer_id WHERE x.role='envoy' AND x.status='active'"); } catch (PDOException $e) { }
+  return ['total' => $n("SELECT COUNT(*) $b"), 'active_7d' => $n("SELECT COUNT(*) $b AND u.last_seen_at>=?", [gmdate('Y-m-d H:i:s', time() - 7 * 86400)]),
+    'never' => $n("SELECT COUNT(*) $b AND u.last_seen_at IS NULL"), 'accepted' => $acc, 'referred' => $ref,
+    'countries' => $n("SELECT COUNT(DISTINCT COALESCE(e.country_code,u.country_code)) $b"),
+    'by_country' => rows("SELECT COALESCE(e.country_code,u.country_code) code, (SELECT c.name FROM org_units c WHERE c.level='country' AND c.country_code=COALESCE(e.country_code,u.country_code) LIMIT 1) name, COUNT(*) n $b GROUP BY code ORDER BY n DESC LIMIT 12")];
+}
+/** v109.62: a super administrator leaves a seat out of the dashboard figures (the seat itself stays), or counts it again. */
+route('POST', '/hq/seats/(\d+)/dashboard', function ($id) {
+  $me = require_hq(); if ($me['role'] !== 'super_admin') fail(403, 'Only a super administrator decides which seats the dashboard counts.', 'forbidden');
+  $s = row('SELECT s.*, CONCAT(u.first_name,\' \',u.last_name) name FROM seats s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.ends_at IS NULL', [(int) $id]); if (!$s) fail(404, 'That open seat was not found.', 'not_found');
+  $hide = !empty(body()['hidden']); $note = mb_substr(trim((string) (body()['note'] ?? '')), 0, 190);
+  q('UPDATE seats SET dashboard_hidden=?, dashboard_note=? WHERE id=?', [(int) $hide, $hide ? $note : '', (int) $id]);
+  log_activity((int) $me['id'], (int) $s['user_id'], $hide ? 'seat_not_counted' : 'seat_counted', $note);
+  return ['ok' => true];
+});
 route('GET', '/hq/leaders-glance', function () {
   require_hq();
-  $base = "FROM seats s JOIN users u ON u.id=s.user_id JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND u.status='active'";
+  // v109.62: the figures follow the official leadership list: a seat HQ left out of the counts is not counted (it is listed below)
+  $base = "FROM seats s JOIN users u ON u.id=s.user_id JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND u.status='active' AND s.dashboard_hidden=0";
   $byNet = []; foreach (rows("SELECT s.network, COUNT(DISTINCT s.user_id) n $base GROUP BY s.network") as $r) $byNet[$r['network']] = (int) $r['n'];
   $levels = ['country' => 'Country', 'state_region' => 'State or region', 'lga' => 'LGA or district', 'community_cluster' => 'Ward or cluster', 'chapter' => 'Chapter'];
   $lv = []; foreach (rows("SELECT p.level, s.network, COUNT(DISTINCT s.user_id) n $base GROUP BY p.level, s.network") as $r) $lv[$r['level']][$r['network']] = (int) $r['n'];
@@ -89,7 +110,15 @@ route('GET', '/hq/leaders-glance', function () {
   $extra = ['never_signed_in' => $n("SELECT COUNT(DISTINCT s.user_id) $base AND u.last_seen_at IS NULL"),
     'active_7d' => $n("SELECT COUNT(DISTINCT s.user_id) $base AND u.last_seen_at>=?", [gmdate('Y-m-d H:i:s', time() - 7 * 86400)]),
     'agreement_pending' => $n("SELECT COUNT(DISTINCT s.user_id) $base AND s.acceptance='pending'"),
-    'envoys' => $n("SELECT COUNT(*) FROM users WHERE role='envoy' AND status='active'"),
-    'in_activation' => $n("SELECT COUNT(*) FROM activations WHERE status IN ('in_progress','returned')"), 'awaiting_review' => $n("SELECT COUNT(*) FROM activations WHERE status='submitted'")];
+    'envoys' => $n("SELECT COUNT(*) FROM users WHERE role='envoy' AND status='active'")];
+  // by network and level group: country level and below it
+  $split = []; foreach (rows("SELECT s.network, p.level='country' AS top, COUNT(DISTINCT s.user_id) n $base GROUP BY s.network, top") as $r) $split[$r['network']][(int) $r['top'] ? 'country' : 'below'] = (int) $r['n'];
+  $seen = []; foreach (rows("SELECT s.network, COUNT(DISTINCT CASE WHEN u.last_seen_at>=? THEN s.user_id END) wk, COUNT(DISTINCT CASE WHEN u.last_seen_at IS NULL THEN s.user_id END) never $base GROUP BY s.network", [gmdate('Y-m-d H:i:s', time() - 7 * 86400)]) as $r) $seen[$r['network']] = ['week' => (int) $r['wk'], 'never' => (int) $r['never']];
+  $extra['networks'] = []; foreach (['WGMN', 'WNNN'] as $nw) $extra['networks'][$nw] = ['total' => $byNet[$nw] ?? 0, 'country' => $split[$nw]['country'] ?? 0, 'below' => $split[$nw]['below'] ?? 0, 'active_7d' => $seen[$nw]['week'] ?? 0, 'never' => $seen[$nw]['never'] ?? 0,
+    'countries' => $n("SELECT COUNT(DISTINCT o.country_code) $base AND s.network=?", [$nw])];
+  $extra['countries'] = $n("SELECT COUNT(DISTINCT o.country_code) $base");
+  $extra['envoy'] = envoy_figures();
+  $extra['not_counted'] = rows("SELECT s.id seat_id, s.user_id, CONCAT(u.first_name,' ',u.last_name) name, s.network, CASE WHEN s.network='WNNN' THEN p.title_wnnn ELSE p.title_wgmn END title, CASE WHEN s.area_label<>'' THEN s.area_label ELSE o.name END area, s.dashboard_note note
+      FROM seats s JOIN users u ON u.id=s.user_id JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND s.dashboard_hidden=1 ORDER BY s.network, o.name");
   return ['total' => $n("SELECT COUNT(DISTINCT s.user_id) $base"), 'by_network' => ['WGMN' => $byNet['WGMN'] ?? 0, 'WNNN' => $byNet['WNNN'] ?? 0], 'by_level' => $byLevel, 'by_country' => $byCountry, 'by_state' => $byState] + $extra;
 });

@@ -75,6 +75,7 @@ route('GET', '/hq/members', function () {
     if (preg_match('/^[A-Z]{2}$/', (string) ($_GET['seat_country'] ?? ''))) { $seatW[] = 'EXISTS (SELECT 1 FROM org_units so WHERE so.id=s.org_unit_id AND so.country_code=?)'; $seatP[] = $_GET['seat_country']; }
     if (($st = trim((string) ($_GET['seat_state'] ?? ''))) !== '') { $seatW[] = "EXISTS (SELECT 1 FROM org_units so WHERE so.id=s.org_unit_id AND so.level='state_region' AND so.name=?)"; $seatP[] = mb_substr($st, 0, 120); }
     if (($_GET['agreement'] ?? '') === 'pending') $seatW[] = "s.acceptance='pending'";
+    if (($_GET['counted'] ?? '') === '1') $seatW[] = 's.dashboard_hidden=0';      // v109.62: the leaders the dashboard counts
     $w[] = 'EXISTS (SELECT 1 FROM seats s WHERE ' . implode(' AND ', $seatW) . ')'; $p = array_merge($p, $seatP);
     if (($_GET['seen'] ?? '') === 'never') $w[] = 'u.last_seen_at IS NULL';
     if (($_GET['seen'] ?? '') === '7d') { $w[] = 'u.last_seen_at>=?'; $p[] = gmdate('Y-m-d H:i:s', time() - 7 * 86400); }
