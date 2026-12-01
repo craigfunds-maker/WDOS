@@ -211,5 +211,6 @@ function work_automations(array &$done): void {
   } catch (PDOException $e) { error_log('[wdos work] ' . $e->getMessage()); }
   if (function_exists('followup_automations')) followup_automations($done);
   if (function_exists('self_governance')) self_governance($done);
-  if (function_exists('docs_automation')) docs_automation($done);       // v109.61: file new documents in the archive
+  if (function_exists('docs_automation')) docs_automation($done);
+  if (function_exists('st_warm')) st_warm($done);       // v109.63: the seat tracker's place lists       // v109.61: file new documents in the archive
 }

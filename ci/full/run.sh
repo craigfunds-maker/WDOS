@@ -38,4 +38,5 @@ echo "== t145 meetings through WDOS (stand-in AI)"; run t145.py
 echo "== t146 flier picture words (stand-in AI)"; run t146.py
 echo "== t148 documents archive (HQ only)"; run t148.py
 echo "== t149 dashboard counts the official leaders"; run t149.py
+echo "== t150 seat tracker"; run t150.py
 echo "suites failed: $fails"; exit $fails
