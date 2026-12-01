@@ -131,22 +131,30 @@ function st_slots(array $ix, string $path, string $level, string $net, string $c
     $o[] = ['code' => $code, 'title' => lm_title($code, $net, $cc), 'principal' => $i === 0, 'filled' => (bool) $hs,
       'holders' => array_map(fn($s) => ['id' => $s['user_id'], 'name' => trim($s['person']['first_name'] . ' ' . $s['person']['last_name']), 'last_seen_at' => $s['person']['last_seen_at'], 'status' => $s['status']], $hs)];
   }
+  // other roles at the same place (a State Secretary, a second deputy): shown with their own title, never as a vacancy
+  foreach ($ix[$path] ?? [] as $code => $list) {
+    if (in_array($code, LM_SEATS[$level], true)) continue;
+    $hs = array_values(array_filter($list, fn($s) => $s['counted'])); if (!$hs) continue;
+    $o[] = ['code' => $code, 'title' => lm_title($code, $net, $cc), 'principal' => false, 'filled' => true, 'other' => true,
+      'holders' => array_map(fn($s) => ['id' => $s['user_id'], 'name' => trim($s['person']['first_name'] . ' ' . $s['person']['last_name']), 'last_seen_at' => $s['person']['last_seen_at'], 'status' => $s['status']], $hs)];
+  }
   return $o;
 }
-/** Filled seats of a place's own level: [seats filled (each of the two counted once), holders beyond one per seat]. */
+/** Filled seats of a place's own level: [seats filled (each of the two counted once), holders beyond one per seat, holders of other roles]. */
 function st_fill(array $ix, string $path, string $level): array {
-  $f = 0; $extra = 0;
+  $f = 0; $extra = 0; $other = 0;
   foreach (LM_SEATS[$level] as $code) { $n = count(array_filter($ix[$path][$code] ?? [], fn($s) => $s['counted'])); if ($n) { $f++; $extra += $n - 1; } }
-  return [$f, $extra];
+  foreach ($ix[$path] ?? [] as $code => $list) if (!in_array($code, LM_SEATS[$level], true)) $other += count(array_filter($list, fn($s) => $s['counted']));
+  return [$f, $extra, $other];
 }
-function st_blank(): array { return ['places' => 0, 'seats' => 0, 'filled' => 0, 'extra' => 0, 'official' => true]; }
+function st_blank(): array { return ['places' => 0, 'seats' => 0, 'filled' => 0, 'extra' => 0, 'other' => 0, 'official' => true]; }
 
 /** One country: totals by level, and the seats whose place is not on the official list. */
 function st_country(string $cc, string $net): array {
   if (!st_africa($cc)) return st_country_diaspora($cc, $net);
   $tree = st_tree($cc); $ix = st_index($net, $cc);
   $lv = ['country' => st_blank(), 'state_region' => st_blank(), 'lga' => st_blank(), 'community_cluster' => st_blank()];
-  $add = function (string $level, string $path) use (&$lv, $ix) { [$f, $x] = st_fill($ix, st_k(array_search($level, LM_LEVELS, true) + 1, $path), $level); $lv[$level]['places']++; $lv[$level]['seats'] += 2; $lv[$level]['filled'] += $f; $lv[$level]['extra'] += $x; };
+  $add = function (string $level, string $path) use (&$lv, $ix) { [$f, $x, $ot] = st_fill($ix, st_k(array_search($level, LM_LEVELS, true) + 1, $path), $level); $lv[$level]['places']++; $lv[$level]['seats'] += 2; $lv[$level]['filled'] += $f; $lv[$level]['extra'] += $x; $lv[$level]['other'] += $ot; };
   $add('country', ''); $known = ['1:' => true];
   foreach ($tree['states'] as $st) {
     $sp = st_norm($st['name']); $add('state_region', $sp); $known['2:' . $sp] = true;
@@ -168,7 +176,7 @@ function st_country(string $cc, string $net): array {
         if (!isset($wardsKnown[$dp])) { $wardsKnown[$dp] = []; foreach ($tree['states'] as $st) if (st_norm($st['name']) === $parts[0]) foreach ($st['districts'] as $d) if (st_norm($d['name']) === $parts[1]) foreach ((array) st_wards($cc, $st['name'], $st['code'], $d['name'], $d['code']) as $w) $wardsKnown[$dp][st_norm($w)] = true; }
         $ok = isset($wardsKnown[$dp][$parts[2]]);
       }
-      if ($ok) { [$f, $x] = st_fill($ix, $key, 'community_cluster'); $lv['community_cluster']['filled'] += $f; $lv['community_cluster']['extra'] += $x; continue; }
+      if ($ok) { [$f, $x, $ot] = st_fill($ix, $key, 'community_cluster'); $lv['community_cluster']['filled'] += $f; $lv['community_cluster']['extra'] += $x; $lv['community_cluster']['other'] += $ot; continue; }
     } elseif (isset($known[$key])) continue;
     foreach ($codes as $list) foreach ($list as $s) if ($s['counted']) $off[] = st_off($s);
   }
@@ -244,7 +252,7 @@ function st_warm(array &$done): void {
 /** A diaspora country: its two country seats are fixed; its city leaders are counted as they come, with no fixed number of seats. */
 function st_country_diaspora(string $cc, string $net): array {
   $ix = st_index($net, $cc); $lv = ['country' => st_blank(), 'state_region' => st_blank(), 'lga' => st_blank(), 'community_cluster' => st_blank()];
-  [$f, $x] = st_fill($ix, st_k(1, ''), 'country'); $lv['country'] = ['places' => 1, 'seats' => 2, 'filled' => $f, 'extra' => $x, 'official' => true];
+  [$f, $x, $ot] = st_fill($ix, st_k(1, ''), 'country'); $lv['country'] = ['places' => 1, 'seats' => 2, 'filled' => $f, 'extra' => $x, 'other' => $ot, 'official' => true];
   $below = [];
   foreach ($ix as $key => $codes) { if ($key === st_k(1, '')) continue; [$d] = explode(':', $key, 2); $lvl = LM_LEVELS[(int) $d - 1];
     foreach ($codes as $list) foreach ($list as $s) if ($s['counted']) { $lv[$lvl]['filled']++; $below[] = st_off($s); } }

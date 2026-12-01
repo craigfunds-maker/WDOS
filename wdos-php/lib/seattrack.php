@@ -11,8 +11,8 @@ route('GET', '/hq/seat-tracker', function () {
   $all = ['country' => st_blank(), 'state_region' => st_blank(), 'lga' => st_blank(), 'community_cluster' => st_blank()]; $dia = ['country' => st_blank(), 'below' => 0]; $rows = []; $off = 0;
   foreach (lm_countries() as $c) {
     $r = st_country($c['code'], $net); $r['name'] = $c['name']; $rows[] = $r; $off += count($r['off_list']);
-    if ($r['africa']) { foreach ($r['levels'] as $k => $v) foreach (['places', 'seats', 'filled', 'extra'] as $f) $all[$k][$f] += $v[$f]; }
-    else { foreach (['places', 'seats', 'filled', 'extra'] as $f) $dia['country'][$f] += $r['levels']['country'][$f]; $dia['below'] += count($r['below']); }
+    if ($r['africa']) { foreach ($r['levels'] as $k => $v) foreach (['places', 'seats', 'filled', 'extra', 'other'] as $f) $all[$k][$f] += $v[$f]; }
+    else { foreach (['places', 'seats', 'filled', 'extra', 'other'] as $f) $dia['country'][$f] += $r['levels']['country'][$f]; $dia['below'] += count($r['below']); }
   }
   usort($rows, function ($a, $b) { $fa = array_sum(array_column($a['levels'], 'filled')) + count($a['off_list']); $fb = array_sum(array_column($b['levels'], 'filled')) + count($b['off_list']); return $fb <=> $fa ?: strcmp($a['name'], $b['name']); });
   return ['network' => $net, 'levels' => ST_LEVELS, 'totals' => $all, 'diaspora' => $dia, 'off_list' => $off, 'countries' => $rows];

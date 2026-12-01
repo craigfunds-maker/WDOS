@@ -9,9 +9,9 @@ const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
 const go = (p) => { const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v)); location.hash = '#/hq/seat-tracker' + (q.toString() ? '?' + q : ''); };
 const bar = (f, s) => h('div', { style: 'height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:4px', role: 'img', 'aria-label': tf('{1}% filled', pct(f, s)) },
   h('div', { style: `height:100%;width:${Math.min(100, pct(f, s))}%;background:var(--brand,#D4006A)` }));
-const cell = (f, s, official = true, extra = 0) => official === false
+const cell = (f, s, official = true, extra = 0, other = 0) => official === false
   ? h('td', { class: 'num' }, h('b', { text: fmt(f) }), h('small', { class: 'muted', style: 'display:block', text: t('filled · no official list') }))
-  : h('td', { class: 'num', style: 'min-width:120px' }, h('b', { text: fmt(f) }), h('span', { class: 'muted', text: ' / ' + fmt(s) }), extra ? h('small', { class: 'bad', style: 'display:block', text: tf('+{1} extra holders', extra) }) : '', bar(f, s));
+  : h('td', { class: 'num', style: 'min-width:120px' }, h('b', { text: fmt(f) }), h('span', { class: 'muted', text: ' / ' + fmt(s) }), extra ? h('small', { class: 'bad', style: 'display:block', text: extra === 1 ? t('+1 extra holder') : tf('+{1} extra holders', extra) }) : '', other ? h('small', { class: 'muted', style: 'display:block', text: other === 1 ? t('+1 other role') : tf('+{1} other roles', other) }) : '', bar(f, s));
 const netSeg = (net, onPick) => h('div', { class: 'seg', role: 'group', 'aria-label': t('Network') }, ['WGMN', 'WNNN'].map((n) => h('button', { type: 'button', 'aria-pressed': String(n === net), onclick: () => onPick(n), text: n })));
 
 export async function render(root) {
@@ -26,11 +26,11 @@ async function overview(root, net) {
   const af = d.countries.filter((c) => c.africa), dia = d.countries.filter((c) => !c.africa);
   const head = h('thead', {}, h('tr', {}, h('th', { text: t('Country') }), ...LV.map(([, l]) => h('th', { class: 'num', text: t(l) })), h('th', { class: 'num', text: t('Not on the official list') })));
   const row = (c) => h('tr', { style: 'cursor:pointer', onclick: () => go({ network: net, cc: c.code }) }, h('td', {}, flag(c.code), ' ', h('b', { text: c.name })),
-    ...LV.map(([k]) => cell(c.levels[k].filled, c.levels[k].seats, c.levels[k].official, c.levels[k].extra)), h('td', { class: 'num', text: c.off_list.length ? fmt(c.off_list.length) : '' }));
+    ...LV.map(([k]) => cell(c.levels[k].filled, c.levels[k].seats, c.levels[k].official, c.levels[k].extra, c.levels[k].other)), h('td', { class: 'num', text: c.off_list.length ? fmt(c.off_list.length) : '' }));
   const search = h('input', { class: 'input', type: 'search', placeholder: t('Find a country'), style: 'max-width:260px', oninput: () => { const q = search.value.toLowerCase(); [...body.children].forEach((tr, i) => { tr.hidden = !af[i].name.toLowerCase().includes(q); }); } });
   const body = h('tbody', {}, af.map(row));
   const kpis = h('div', { class: 'row row--4' }, LV.map(([k, l]) => h('div', { class: 'card kpi', style: 'margin:0' }, h('div', { class: 'kpi__label' }, icon('award', 17), t(l)),
-    h('div', { class: 'kpi__value num', text: fmt(T[k].filled) }), h('div', { class: 'kpi__foot' }, h('span', { text: tf('of {1} seats · {2}% filled · {3} places', fmt(T[k].seats), pct(T[k].filled, T[k].seats), fmt(T[k].places)) })))));
+    h('div', { class: 'kpi__value num', text: fmt(T[k].filled) }), h('div', { class: 'kpi__foot' }, h('span', { text: tf('of {1} seats · {2}% filled · {3} places', fmt(T[k].seats), pct(T[k].filled, T[k].seats), fmt(T[k].places)) + (T[k].extra || T[k].other ? ' · ' + tf('{1} extra holders, {2} other roles', fmt(T[k].extra), fmt(T[k].other)) : '') })))));
   root.replaceChildren(
     card(t('Seat tracker'), tf('{1}: every seat at every level in Africa, two per place (the leader and the assistant). Filled as leaders are appointed; vacant until then.', net),
       h('div', { style: 'display:grid;gap:14px' }, h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between' }, netSeg(net, (n) => go({ network: n })), search), kpis,
@@ -60,7 +60,7 @@ async function place(root, net, n) {
   const top = card(here, tf('{1} · {2} seats here', d.level_name, net), h('div', { style: 'display:grid;gap:12px' },
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between' }, h('div', {}, ...crumbs), netSeg(net, (m) => go({ ...n, network: m }))),
     slotsView(d.slots),
-    d.depth === 1 && C.africa ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...LV.map(([, l]) => h('th', { class: 'num', text: t(l) })))), h('tbody', {}, h('tr', {}, ...LV.map(([k]) => cell(L[k].filled, L[k].seats, L[k].official, L[k].extra)))))) : '',
+    d.depth === 1 && C.africa ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...LV.map(([, l]) => h('th', { class: 'num', text: t(l) })))), h('tbody', {}, h('tr', {}, ...LV.map(([k]) => cell(L[k].filled, L[k].seats, L[k].official, L[k].extra, L[k].other)))))) : '',
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
       h('a', { class: 'btn btn--quiet btn--s', href: '/api/hq/seat-tracker/export?' + new URLSearchParams({ network: net, cc: P.cc }) }, icon('download', 16), tf('Download every seat in {1} (Excel/CSV)', C.name)),
       h('a', { class: 'btn btn--ghost btn--s', href: '#/leadmap?' + new URLSearchParams({ cc: P.cc, state: P.state, lga: P.lga, comm: P.comm }) }, t('Open in the leadership map')))));
