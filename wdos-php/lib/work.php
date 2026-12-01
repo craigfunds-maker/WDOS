@@ -364,6 +364,7 @@ route('POST', '/meetings/(\d+)/delete', function ($id) {
   try { q("UPDATE doc_links SET removed_at=? WHERE owner_type='smeeting' AND owner_id=? AND removed_at IS NULL", [now(), (int) $id]); } catch (PDOException $e) { /* */ }
   foreach (['meeting_invitees', 'meeting_groups', 'meeting_flier_texts', 'meeting_rsvps', 'meeting_joins', 'meeting_attendance'] as $t) { try { q("DELETE FROM $t WHERE meeting_id=?", [(int) $id]); } catch (PDOException $e) { /* table not there */ } }
   q("UPDATE tasks SET source='' WHERE source=?", ['meeting:' . (int) $id]);   // its actions stay as tasks, with their owners and status
+  if (function_exists('docs_sync')) try { docs_keep_minutes((int) $id); docs_sync(50, 0); } catch (PDOException $e) { }       // v109.61: the archive keeps the minutes and files
   q('DELETE FROM meetings WHERE id=?', [(int) $id]);
   q("DELETE FROM app_settings WHERE k IN (?,?,?,?,?,?,?,?)", ['meet_wk_' . $id, 'meet_3d_' . $id, 'meet_day_' . $id, 'meet_rem_' . $id, 'meet_now_' . $id, 'meet_15_' . $id, 'meet_late_' . $id, 'meet_close_' . $id]);
   log_activity((int) $u['id'], null, 'meeting_deleted', $m['title'] . ' · ' . $m['starts_at'] . ' UTC');

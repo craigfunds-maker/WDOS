@@ -117,6 +117,7 @@ route('POST', '/library/(\d+)/edit', function ($id) {
 route('POST', '/library/(\d+)/delete', function ($id) {
   $me = require_hq(); $t = val('SELECT title FROM library_items WHERE id=?', [(int) $id]); if ($t === null) fail(404, 'That document was not found.', 'not_found');
   if (empty(body()['confirm'])) fail(422, 'Confirm that you want to delete this document.', 'confirm');
+  if (function_exists('docs_keep_library')) try { docs_keep_library((int) $id); } catch (PDOException $e) { }       // v109.61: the archive keeps its copy
   q('DELETE FROM library_items WHERE id=?', [(int) $id]);
   log_activity((int) $me['id'], null, 'library_deleted', (string) $t);
   return ['ok' => true];

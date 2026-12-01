@@ -211,4 +211,5 @@ function work_automations(array &$done): void {
   } catch (PDOException $e) { error_log('[wdos work] ' . $e->getMessage()); }
   if (function_exists('followup_automations')) followup_automations($done);
   if (function_exists('self_governance')) self_governance($done);
+  if (function_exists('docs_automation')) docs_automation($done);       // v109.61: file new documents in the archive
 }

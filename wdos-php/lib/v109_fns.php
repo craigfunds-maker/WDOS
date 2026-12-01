@@ -14,6 +14,7 @@ const HQ_FEATURES = [
   'communications' => 'Messages, announcements and inspiration',
   'library' => 'Document library management',
   'cases' => 'Confidential cases',
+  'documents' => 'Documents archive',
   'administration' => 'System rules, registers, AI, voices and integrations',
 ];
 /** Which API paths belong to which feature. Paths a person uses for herself (her profile, her notifications) are never gated. */
@@ -26,6 +27,7 @@ const HQ_FEATURE_PATHS = [
   'tasks' => '#^/(tasks|meetings|meet-requests|calendar|hq/meetings)#',
   'communications' => '#^/(hq/announcements|hq/inspiration|hq/templates|hq/delivery|hq/moderation|messages)#',
   'cases' => '#^/(hq/cases|cases)#',
+  'documents' => '#^/hq/documents#',
   'administration' => '#^/(hq/handoff|hq/health|hq/workflows|hq/ai|hq/guide-audio|hq/integrations|hq/operations|hq/sources|hq/content-import|decisions|policy)#',
 ];
 const STAFF_ROSTER = [

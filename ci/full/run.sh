@@ -36,4 +36,5 @@ echo "== t113 work check (stand-in AI)"; run t113.py
 echo "== t144 meeting fliers (stand-in AI)"; run t144.py
 echo "== t145 meetings through WDOS (stand-in AI)"; run t145.py
 echo "== t146 flier picture words (stand-in AI)"; run t146.py
+echo "== t148 documents archive (HQ only)"; run t148.py
 echo "suites failed: $fails"; exit $fails
