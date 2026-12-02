@@ -39,6 +39,7 @@ chk('the used link says it was accepted', anon.get(B+'/staff-invite/info',params
 chk('she signs in again with her password', login('amaka.staff@example.org','a-long-password-1').get(B+'/hq/members').ok)
 chk('an HQ administrator cannot invite', s1.post(B+'/hq/staff/invites',json={'email':'x@example.org','all':True}).status_code==403)
 chk('an existing account cannot be invited again', hq.post(B+'/hq/staff/invites',json={'email':'amaka.staff@example.org','all':True}).status_code==409)
+chk('a designation that is an email is refused', hq.post(B+'/hq/staff/invites',json={'email':'z@example.org','all':True,'designation':'someone@gmail.com'}).status_code==422)
 chk('the inviter is told', sql("select count(*) from notifications where title like '%accepted the HQ invitation%'")=='1')
 
 # ---- two people press the same link at once: only one login
@@ -125,4 +126,5 @@ if link:
 r=php('--confirm=RECOVER'); chk('a second run within 30 minutes is refused', r.returncode==3, r.stdout)
 chk('recovery is logged', sql("select count(*) from activity_log where action='security_breakglass'")=='1')
 chk('the script cannot run from the web', requests.get('http://localhost:8080/lib/breakglass.php').status_code in (403,404))
+
 print('FAILURES',bad,'OK',ok)

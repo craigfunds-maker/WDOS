@@ -19,7 +19,7 @@ export function inviteCard(onChange) {
       h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => linkBox.replaceChildren() }, t('Close'))))); };
   async function load() {
     let d; try { d = await api('/hq/staff/invites'); } catch (e) { host.replaceChildren(e.status === 403 ? h('p', { class: 'muted', style: 'margin:0', text: t('Only a super administrator invites HQ staff.') }) : empty('x', t('This did not load'), e.message)); return; }
-    const F = { email: input({ type: 'email', maxlength: 190, autocomplete: 'off', id: 'inv-email' }), first: input({ maxlength: 80, autocomplete: 'off', id: 'inv-first' }), des: input({ maxlength: 160, autocomplete: 'off', id: 'inv-des', placeholder: t('For example Assistant IT Lead') }) };
+    const F = { email: input({ type: 'email', maxlength: 190, autocomplete: 'off', name: 'invitee_email', id: 'inv-email', 'data-lpignore': 'true' }), first: input({ maxlength: 80, autocomplete: 'off', name: 'invitee_first', id: 'inv-first' }), des: input({ maxlength: 160, autocomplete: 'organization-title', name: 'invitee_designation', id: 'inv-des', placeholder: t('For example Assistant IT Lead') }) };
     const role = h('select', { class: 'input', id: 'inv-role' }, h('option', { value: 'hq_admin', text: t('HQ administrator: only the areas ticked below') }),
       d.is_owner ? h('option', { value: 'super_admin', text: t('Super administrator: every area, and manages staff logins') }) : null);
     const all = h('input', { type: 'checkbox', id: 'inv-all' });
@@ -33,6 +33,7 @@ export function inviteCard(onChange) {
     const send = h('button', { class: 'btn', type: 'button', id: 'inv-send', onclick: async () => {
       err.textContent = ''; send.disabled = true;
       const features = boxes.map((b) => b.querySelector('input')).filter((c) => c.checked).map((c) => c.dataset.k);
+      if (/@/.test(F.des.value)) { err.textContent = t('The designation looks like an email address. Your browser may have filled it in. Type the job title instead.'); send.disabled = false; F.des.focus(); return; }
       try { const r = await api('/hq/staff/invites', { email: F.email.value, first_name: F.first.value, designation: F.des.value, role: role.value, all: all.checked, features, confirm_password: pw.value });
         toast(t('Invitation sent'), F.email.value, 'ok'); showLink(F.email.value.trim().toLowerCase(), r.link, r.mailed); F.email.value = ''; F.first.value = ''; F.des.value = ''; pw.value = ''; load(); }
       catch (e) { err.textContent = e.message; } finally { send.disabled = false; } } }, t('Send the invitation'));

@@ -30,6 +30,7 @@ route('POST', '/hq/staff/invites', function () {
     $feat = implode(',', array_values(array_intersect(array_keys(HQ_FEATURES), (array) ($b['features'] ?? []))));
     if ($feat === '') fail(422, 'Tick at least one area, or choose every area.', 'features');
   }
+  if (str_contains(str_in('designation', 160), '@')) fail(422, 'The designation looks like an email address. Type the job title instead.', 'designation');
   $ex = row("SELECT id, role, status FROM users WHERE email=? AND status<>'deleted'", [$email]);
   if ($ex) fail(409, in_array($ex['role'], ['hq_admin', 'super_admin'], true) ? 'This person already has an HQ login. Change it in the list above.' : 'A WDOS account already uses this email. Open that person under Members and give HQ access there, or invite another address.', 'email_taken');
   throttle('invite:' . $me['id'], 30, 3600); throttle_hit('invite:' . $me['id']);
