@@ -12,7 +12,8 @@ require __DIR__ . '/../lib/reporting_fns.php';
 require __DIR__ . '/../lib/work_fns.php';
 require __DIR__ . '/../lib/flier_fns.php';
 require __DIR__ . '/../lib/documents_fns.php';
-require __DIR__ . '/../lib/seattrack_fns.php';    // v109.63: the seat tracker    // v109.61: the documents archive (HQ only)      // v109.56: meeting fliers, their translations, replies from the email
+require __DIR__ . '/../lib/seattrack_fns.php';
+require __DIR__ . '/../lib/staffadmin_fns.php';    // v109.65: staff invitations, the owner account, the kill switch    // v109.63: the seat tracker    // v109.61: the documents archive (HQ only)      // v109.56: meeting fliers, their translations, replies from the email
 require __DIR__ . '/../lib/photos.php';
 require __DIR__ . '/../lib/journey_fns.php';
 require __DIR__ . '/../lib/amend_fns.php';
@@ -213,6 +214,11 @@ route('GET', '/me', function () {
 if ($METHOD === 'GET' && $PATH === '/auth/google/start') {
   if (!cfg('GOOGLE_CLIENT_ID')) { header('Location: ' . app_origin() . '/#/login?e=google_off'); exit; }
   $net = strtoupper((string) ($_GET['network'] ?? ''));
+  if (isset($_GET['invite'])) {      // v109.65: accept an HQ staff invitation with Google
+    $inv = staff_invite_find((string) $_GET['invite']);
+    if (!$inv || staff_invite_status($inv) !== 'pending') { header('Location: ' . app_origin() . '/#/login?e=invite_gone'); exit; }
+    [$sid, $state] = wa_challenge('google', null, 'INV:' . (int) $inv['id']);
+  } else
   [$sid, $state] = wa_challenge('google', null, ($_GET['as'] ?? '') === 'envoy' ? 'ENVOY' : (in_array($net, ['WGMN', 'WNNN'], true) ? $net : ''));
   header('Location: https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
     'client_id' => cfg('GOOGLE_CLIENT_ID'), 'redirect_uri' => app_origin() . '/api/auth/google/callback', 'response_type' => 'code',
@@ -233,6 +239,18 @@ if ($METHOD === 'GET' && $PATH === '/auth/google/callback') {
   $claims = isset($tok['id_token']) ? json_decode(b64u_dec(explode('.', $tok['id_token'])[1] ?? ''), true) : null;
   if (!is_array($claims) || empty($claims['sub']) || empty($claims['email']) || ($claims['aud'] ?? '') !== cfg('GOOGLE_CLIENT_ID')) $back('google_failed');
   $email = strtolower($claims['email']);
+  if (str_starts_with((string) $c['data'], 'INV:')) {      // v109.65: the invited person accepts with her Google account
+    $inv = row('SELECT * FROM staff_invites WHERE id=?', [(int) substr((string) $c['data'], 4)]);
+    if (!$inv || staff_invite_status($inv) !== 'pending') $back('invite_gone');
+    if (empty($claims['email_verified'])) $back('google_unverified');
+    if ($email !== strtolower((string) $inv['email'])) $back('invite_google_mismatch');
+    if (lockdown_state()) $back('lockdown');
+    if (val('SELECT 1 FROM users WHERE email=? OR google_sub=?', [$email, $claims['sub']])) $back('invite_email_taken');
+    $first = mb_substr(trim((string) ($claims['given_name'] ?? '')), 0, 80) ?: (string) $inv['first_name']; $last = mb_substr(trim((string) ($claims['family_name'] ?? '')), 0, 80);
+    $nid = staff_accept($inv, $first !== '' ? $first : 'HQ', $last !== '' ? $last : 'Staff', null, (string) $claims['sub'], 'google');
+    session_start_for($nid, 'google');
+    header('Location: ' . app_origin() . '/#/hq'); exit;
+  }
   $u = row('SELECT * FROM users WHERE google_sub=?', [$claims['sub']]);
   if (!$u) {
     $u = row('SELECT * FROM users WHERE email=?', [$email]);
@@ -248,7 +266,7 @@ if ($METHOD === 'GET' && $PATH === '/auth/google/callback') {
       [$email, $claims['sub'], mb_substr((string) ($claims['given_name'] ?? ''), 0, 80), mb_substr((string) ($claims['family_name'] ?? ''), 0, 80), $envoy ? null : ($c['data'] ?: null), $envoy ? 'envoy' : 'member', now()]);
     $u = row('SELECT * FROM users WHERE id=?', [$id]);
   }
-  if (in_array($u['status'], ['suspended', 'withdrawn'], true)) $back('suspended');
+  if (in_array($u['status'], ['suspended', 'withdrawn', 'deleted'], true)) $back('suspended');
   session_start_for((int) $u['id'], 'google');
   header('Location: ' . app_origin() . ($u['role'] === 'envoy' && $u['status'] === 'pending_profile' ? '/#/envoy/join' : '/#/'));
   exit;
@@ -449,6 +467,7 @@ require __DIR__ . '/../lib/comms.php';
 require __DIR__ . '/../lib/amend.php';
 require __DIR__ . '/../lib/handoff.php';
 require __DIR__ . '/../lib/staff.php';
+require __DIR__ . '/../lib/staffadmin.php';      // v109.65
 require __DIR__ . '/../lib/logins.php';
 require __DIR__ . '/../lib/envoy_import.php';  // v109.29: state envoys from a register, signing in with their phone      // v109.25: logins for many leaders at once, as a PDF
 require __DIR__ . '/../lib/guide.php';

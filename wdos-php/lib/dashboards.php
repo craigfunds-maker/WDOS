@@ -112,6 +112,7 @@ route('POST', '/hq/members/(\d+)', function ($id) {
   if (isset($b['status']) && in_array($b['status'], ['active', 'suspended'], true) && $u['status'] !== 'pending_profile') {
     if ($id === (int) $me['id']) fail(422, 'You cannot suspend your own account.', 'self');
     if ($u['role'] === 'super_admin' && $me['role'] !== 'super_admin') fail(403, 'Only a super administrator can change this account.', 'forbidden');
+    owner_guard($me, $id, 'suspend');
     q('UPDATE users SET status=? WHERE id=?', [$b['status'], $id]);
     if ($b['status'] === 'suspended') q('DELETE FROM sessions WHERE user_id=?', [$id]);
     log_activity((int) $me['id'], $id, $b['status'] === 'suspended' ? 'suspended' : 'reinstated');
@@ -121,6 +122,7 @@ route('POST', '/hq/members/(\d+)', function ($id) {
   if (isset($b['role']) && in_array($b['role'], ['member', 'hq_admin'], true)) {
     if ($me['role'] !== 'super_admin') fail(403, 'Only a super administrator can give or remove HQ access.', 'forbidden');
     if ($id === (int) $me['id']) fail(422, 'You cannot change your own access.', 'self');
+    owner_guard($me, $id, 'demote');
     q('UPDATE users SET role=? WHERE id=?', [$b['role'], $id]);
     log_activity((int) $me['id'], $id, $b['role'] === 'hq_admin' ? 'hq_access_given' : 'hq_access_removed');
     notify($id, 'account', $b['role'] === 'hq_admin' ? 'You now have HQ access' : 'Your HQ access was removed', 'Sign out and back in to see the change.', '#/');
@@ -135,6 +137,7 @@ route('POST', '/hq/members/(\d+)/reset-password', function ($id) {
   $u = row('SELECT id, role FROM users WHERE id=?', [$id]);
   if (!$u) fail(404, 'That member was not found.', 'not_found');
   if ($u['role'] === 'super_admin' && $me['role'] !== 'super_admin') fail(403, 'Only a super administrator can change this account.', 'forbidden');
+  owner_guard($me, $id, 'reset the password of');
   $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; $temp = '';
   for ($i = 0; $i < 10; $i++) $temp .= $alphabet[random_int(0, strlen($alphabet) - 1)];
   if ($u['role'] === 'hq_admin' && $me['role'] !== 'super_admin' && $id !== (int) $me['id']) fail(403, 'Only a super administrator can reset another HQ staff password.', 'forbidden');

@@ -118,6 +118,18 @@ route('GET', '/hq/leaders-glance', function () {
     'countries' => $n("SELECT COUNT(DISTINCT o.country_code) $base AND s.network=?", [$nw])];
   $extra['countries'] = $n("SELECT COUNT(DISTINCT o.country_code) $base");
   $extra['envoy'] = envoy_figures();
+  // v109.65: every country WODDI is in: an official leader (either network) or a WODDI Envoy lives there (Azeez, 2 Dec 2026)
+  $pres = [];
+  foreach (rows("SELECT o.country_code code, s.network, COUNT(DISTINCT s.user_id) n $base AND o.country_code<>'' GROUP BY o.country_code, s.network") as $r) $pres[$r['code']][$r['network']] = (int) $r['n'];
+  foreach (rows("SELECT COALESCE(e.country_code,u.country_code) code, COUNT(*) n FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND COALESCE(e.country_code,u.country_code)<>'' GROUP BY code") as $r) $pres[$r['code']]['envoys'] = (int) $r['n'];
+  $list = [];
+  foreach ($pres as $cc => $v) { $cc = (string) $cc; if ($cc === '') continue;
+    $name = (string) (val("SELECT name FROM org_units WHERE level='country' AND country_code=? LIMIT 1", [$cc]) ?: country_name($cc));
+    $af = function_exists('st_africa') ? st_africa($cc) : true;
+    $list[] = ['code' => $cc, 'name' => $name, 'africa' => $af, 'WGMN' => $v['WGMN'] ?? 0, 'WNNN' => $v['WNNN'] ?? 0, 'envoys' => $v['envoys'] ?? 0]; }
+  usort($list, fn($a, $b) => [$b['africa'], $a['name']] <=> [$a['africa'], $b['name']]);
+  $extra['presence'] = ['total' => count($list), 'africa' => count(array_filter($list, fn($c) => $c['africa'])), 'diaspora' => count(array_filter($list, fn($c) => !$c['africa'])),
+    'leaders_only' => count(array_filter($list, fn($c) => ($c['WGMN'] + $c['WNNN']) > 0 && !$c['envoys'])), 'envoys_only' => count(array_filter($list, fn($c) => !($c['WGMN'] + $c['WNNN']) && $c['envoys'])), 'list' => $list];
   $extra['not_counted'] = rows("SELECT s.id seat_id, s.user_id, CONCAT(u.first_name,' ',u.last_name) name, s.network, CASE WHEN s.network='WNNN' THEN p.title_wnnn ELSE p.title_wgmn END title, CASE WHEN s.area_label<>'' THEN s.area_label ELSE o.name END area, s.dashboard_note note
       FROM seats s JOIN users u ON u.id=s.user_id JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND s.dashboard_hidden=1 ORDER BY s.network, o.name");
   return ['total' => $n("SELECT COUNT(DISTINCT s.user_id) $base"), 'by_network' => ['WGMN' => $byNet['WGMN'] ?? 0, 'WNNN' => $byNet['WNNN'] ?? 0], 'by_level' => $byLevel, 'by_country' => $byCountry, 'by_state' => $byState] + $extra;

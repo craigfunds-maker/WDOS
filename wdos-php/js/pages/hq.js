@@ -41,7 +41,7 @@ export async function render(root) {
   const seg = h('div');
   const hero = h('section', { class: 'hero' }, h('div', { class: 'grow' }, h('h1', { class: 'display', text: tf('{1}, {2}', greeting(), u.first_name) }),
     h('p', { text: tf('{1}. Here is where both networks stand.', new Date().toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) })), seg);
-  const kpis = h('div', { class: 'row row--4' });
+  const kpis = h('div', { class: 'row row--5' }), presBox = h('div', {}, sk.rows(3));
   /* Operations: figures the readiness checklist asks HQ to watch. Each line says plainly when WDOS has nothing to measure yet. */
   const ops = h('div', {}, sk.rows(4)), terms = h('div', {}, sk.rows(3));
   const line = (label, value, note, tone) => h('div', {}, h('div', { class: 'grow' }, h('b', { text: label }), note ? h('small', { text: note }) : null), h('span', { class: 'tag' + (tone ? ' tag--' + tone : ''), text: value }));
@@ -82,7 +82,10 @@ export async function render(root) {
     const C = '&counted=1';
     const L = (href, label, n, tone) => h('a', { class: 'list__link', href }, h('div', { class: 'grow' }, h('b', { text: t(label) })), h('span', { class: 'tag' + (tone ? ' tag--' + tone : ''), text: fmt(n) }), icon('chevright', 16));
     const N = g.networks, E = g.envoy;
+    const P = g.presence || { total: 0, africa: 0, diaspora: 0, list: [] };
     kpis.replaceChildren(
+      (() => { const k = kpi('globe', t('Countries we are in'), P.total, [h('span', { text: tf('Africa {1} · diaspora {2}', fmt(P.africa), fmt(P.diaspora)) })]); k.classList.add('kpi--link'); k.tabIndex = 0; k.setAttribute('role', 'button');
+        const go = () => presBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); k.addEventListener('click', go); k.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); return k; })(),
       kpi('award', t('Volunteer leaders'), g.total, [h('span', { text: tf('WGMN {1} · WNNN {2}', fmt(N.WGMN.total), fmt(N.WNNN.total)) + ' · ' + (g.countries === 1 ? t('1 country') : tf('{1} countries', fmt(g.countries))) })], '#/members?kind=leaders' + C),
       ...['WGMN', 'WNNN'].map((net) => kpi('users', tf('{1} leaders', net), N[net].total, [h('span', { text: tf('Country level {1} · below {2} · {3} signed in this week', fmt(N[net].country), fmt(N[net].below), fmt(N[net].active_7d)) })], '#/members?kind=leaders&seat_network=' + net + C)),
       kpi('globe', t('WODDI Envoys'), E.total, [h('span', { text: tf('{1} signed in this week', fmt(E.active_7d)) + ' · ' + (E.countries === 1 ? t('1 country') : tf('{1} countries', fmt(E.countries))) })], '#/envoys'));
@@ -105,6 +108,15 @@ export async function render(root) {
       nc.length ? h('details', { class: 'panel', style: 'padding:10px 14px' }, h('summary', { style: 'cursor:pointer' }, h('b', { text: nc.length === 1 ? t('1 seat is not counted here') : tf('{1} seats are not counted here', nc.length) }), h('small', { class: 'muted', text: ' · ' + t('Not on the official leadership list. The seats themselves are unchanged.') })),
         h('div', { class: 'list', style: 'margin-top:8px' }, nc.map((x) => h('div', {}, h('a', { class: 'grow', href: '#/members/' + x.user_id }, h('b', { text: x.name }), h('small', { style: 'display:block', text: [x.title, x.area, x.network, x.note].filter(Boolean).join(' · ') })),
           u.role === 'super_admin' ? h('button', { type: 'button', class: 'btn btn--ghost btn--s', onclick: () => api('/hq/seats/' + x.seat_id + '/dashboard', { hidden: false }).then(loadGlance) }, t('Count again')) : null)))) : ''));
+    /* v109.65: every country WODDI is in, with who is there */
+    const chip = (c) => h('a', { class: 'panel', href: '#/members?kind=leaders&seat_country=' + c.code + C, style: 'display:flex;gap:10px;align-items:center;padding:10px 12px;text-decoration:none;color:inherit' },
+      h('span', { style: 'font-size:20px' }, flag(c.code)), h('div', { class: 'grow', style: 'min-width:0' }, h('b', { style: 'display:block;overflow-wrap:anywhere', text: c.name }),
+        h('small', { class: 'muted', text: [c.WGMN ? 'WGMN ' + fmt(c.WGMN) : '', c.WNNN ? 'WNNN ' + fmt(c.WNNN) : '', c.envoys ? tf('Envoys {1}', fmt(c.envoys)) : ''].filter(Boolean).join(' · ') || t('No leaders yet') })));
+    const grp = (label, list) => list.length ? h('div', { style: 'display:grid;gap:10px' }, h('small', { class: 'eyebrow', text: tf('{1} ({2})', t(label), fmt(list.length)) }),
+      h('div', { style: 'display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))' }, list.map(chip))) : null;
+    presBox.replaceChildren(P.total ? h('div', { style: 'display:grid;gap:18px' },
+      h('p', { class: 'muted', style: 'margin:0', text: tf('{1} countries in all: {2} in Africa and {3} in the diaspora. A country counts when an official WGMN or WNNN leader or a WODDI Envoy is there.', fmt(P.total), fmt(P.africa), fmt(P.diaspora)) }),
+      grp('Africa', P.list.filter((c) => c.africa)), grp('Diaspora', P.list.filter((c) => !c.africa))) : empty('globe', t('No country yet'), ''));
     const ec = h('div'); bars(ec, { rows: E.by_country.map((c) => ({ label: c.name || c.code || t('No country'), lead: c.code ? flag(c.code) : null, segments: [{ name: 'Envoys', color: seriesColor.WGMN, value: Number(c.n) }] })) });
     envoyBox.replaceChildren(h('div', { style: 'display:grid;gap:18px' }, h('div', { class: 'row row--2' },
       h('div', { class: 'list list--stack' }, L('#/envoys', 'WODDI Envoys', E.total, ''), L('#/envoys', 'Signed in this week', E.active_7d, ''), L('#/envoys', 'Never signed in', E.never, E.never ? 'bad' : ''),
@@ -113,6 +125,7 @@ export async function render(root) {
   }).catch((e) => { glance.replaceChildren(empty('x', 'This did not load', e.message)); kpis.replaceChildren(); });
   const envoyBox = h('div', {}, sk.rows(4));
   root.append(hero, countdownCard(), pushNudge(), kpis, card('Volunteer leaders', 'WGMN and WNNN leaders on the official list. Every figure opens the leaders behind it.', glance, legend([{ name: 'WGMN', color: seriesColor.WGMN }, { name: 'WNNN', color: seriesColor.WNNN }])),
+    card('Countries we are in', 'Every country with an official WGMN or WNNN leader or a WODDI Envoy. Open a country to see its leaders.', presBox),
     card('WODDI Envoys', 'Who signed in, who accepted the appointment form, and where they are', envoyBox),
     card('Meetings', 'Coming up and just held: who was invited, who replied, who opened the link and who attended', meet, h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings', text: 'Schedule or open meetings' })),
     card('Video meeting minutes', 'Minutes, the leaders who attended, documents and recordings sent by volunteer leaders', minutesBox, h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings/requests', text: 'All video meetings' })),
@@ -122,7 +135,7 @@ export async function render(root) {
     card('Recent activity', null, feed));
 
   async function load() {
-    seg.replaceChildren(); kpis.replaceChildren(sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi()); feed.replaceChildren(sk.rows(5));
+    seg.replaceChildren(); kpis.replaceChildren(sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi()); feed.replaceChildren(sk.rows(5));
     let d;
     try { d = await api('/hq/dashboard?days=' + days); }
     catch (e) { feed.replaceChildren(empty('x', 'Could not load this', e.message, h('button', { class: 'btn btn--quiet btn--s', onclick: load }, 'Try again'))); loadGlance(); return; }

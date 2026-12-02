@@ -12,9 +12,9 @@ function signin_shape(array $r): array {
 }
 
 route('GET', '/hq/staff', function () {
-  $me = require_hq();
+  $me = require_hq(); owner_id();
   $list = rows("SELECT u.*, (SELECT COUNT(*) FROM webauthn_credentials w WHERE w.user_id=u.id) prints FROM users u WHERE u.role IN ('hq_admin','super_admin') AND u.status<>'deleted' ORDER BY u.role DESC, u.first_name, u.last_name");
-  return ['items' => array_map(fn($r) => signin_shape($r) + ['first_name' => $r['first_name'], 'last_name' => $r['last_name'], 'email' => $r['email'], 'phone' => (string) $r['phone'], 'designation' => (string) ($r['designation'] ?? '')], $list), 'can_manage' => $me['role'] === 'super_admin', 'me' => (int) $me['id']];
+  return ['items' => array_map(fn($r) => signin_shape($r) + ['first_name' => $r['first_name'], 'last_name' => $r['last_name'], 'email' => $r['email'], 'phone' => (string) $r['phone'], 'designation' => (string) ($r['designation'] ?? ''), 'is_owner' => (int) ($r['is_owner'] ?? 0) === 1, 'locked_by_lockdown' => (int) ($r['locked_by_lockdown'] ?? 0) === 1], $list), 'can_manage' => $me['role'] === 'super_admin', 'me' => (int) $me['id'], 'is_owner' => is_owner($me)];
 });
 /* A new HQ staff login. Only a super administrator can make one. The temporary password is shown once and must be changed at first sign-in. */
 route('POST', '/hq/staff', function () {
@@ -37,9 +37,9 @@ route('POST', '/hq/staff/(\d+)', function ($id) {
   $me = require_hq(); if ($me['role'] !== 'super_admin') fail(403, 'Only a super administrator can change HQ staff logins.', 'forbidden');
   $u = row("SELECT * FROM users WHERE id=? AND role IN ('hq_admin','super_admin')", [(int) $id]); if (!$u) fail(404, 'That staff login was not found.', 'not_found');
   if ((int) $id === (int) $me['id']) fail(422, 'You cannot change your own login here.', 'self');
-  if ($u['role'] === 'super_admin') fail(403, 'A super administrator login cannot be switched off here.', 'forbidden');
+  owner_guard($me, (int) $id, 'switch off');      // v109.65: the owner may switch off another super administrator; nobody switches off the owner
   $on = !empty(body()['active']);
-  q('UPDATE users SET status=? WHERE id=?', [$on ? 'active' : 'suspended', (int) $id]); if (!$on) q('DELETE FROM sessions WHERE user_id=?', [(int) $id]);
+  q('UPDATE users SET status=?, locked_by_lockdown=0 WHERE id=?', [$on ? 'active' : 'suspended', (int) $id]); if (!$on) q('DELETE FROM sessions WHERE user_id=?', [(int) $id]);
   log_activity((int) $me['id'], (int) $id, $on ? 'hq_staff_restored' : 'hq_staff_switched_off');
   return ['ok' => true];
 });
@@ -61,7 +61,8 @@ route('GET', '/hq/leader-logins', function () {
 function person_delete(array $me, int $id, string $why): array {
   $u = row('SELECT * FROM users WHERE id=?', [$id]); if (!$u || $u['status'] === 'deleted') fail(404, 'That person was not found.', 'not_found');
   if ($id === (int) $me['id']) fail(422, 'You cannot delete your own login.', 'self');
-  if ($u['role'] === 'super_admin') fail(403, 'A super administrator login cannot be deleted.', 'forbidden');
+  if ($id === owner_id()) fail(403, 'This is the WDOS owner account. It cannot be deleted.', 'owner');
+  if ($u['role'] === 'super_admin' && !is_owner($me)) fail(403, 'Only the WDOS owner can delete a super administrator login.', 'owner_only');
   if (empty(body()['confirm'])) fail(422, 'Confirm that you want to delete this login.', 'confirm');
   $was = trim($u['first_name'] . ' ' . $u['last_name']) . ' <' . $u['email'] . '>' . ($u['phone'] ? ' ' . $u['phone'] : '');
   q('UPDATE seats SET ends_at=? WHERE user_id=? AND ends_at IS NULL', [now(), $id]);
@@ -69,7 +70,7 @@ function person_delete(array $me, int $id, string $why): array {
   q('UPDATE referral_links SET active=0 WHERE owner_id=?', [$id]);
   q('DELETE FROM sessions WHERE user_id=?', [$id]);
   foreach (['webauthn_credentials', 'push_subscriptions'] as $t) { try { q("DELETE FROM $t WHERE user_id=?", [$id]); } catch (PDOException $e) { /* table not there */ } }
-  q("UPDATE users SET status='deleted', email=?, phone='', password_hash=NULL, must_change_password=0 WHERE id=?", ["deleted-$id@deleted.wdos.invalid", $id]);
+  q("UPDATE users SET status='deleted', email=?, phone='', password_hash=NULL, google_sub=NULL, must_change_password=0 WHERE id=?", ["deleted-$id@deleted.wdos.invalid", $id]);
   log_activity((int) $me['id'], $id, $why, $was);
   if (function_exists('lm_vacancy_scan')) after_response(function () { lm_vacancy_scan(); });
   return ['ok' => true, 'deleted' => trim($u['first_name'] . ' ' . $u['last_name'])];
@@ -79,11 +80,13 @@ route('POST', '/hq/staff/(\d+)/edit', function ($id) {
   $me = require_hq(); $id = (int) $id;
   if ($me['role'] !== 'super_admin' && $id !== (int) $me['id']) fail(403, 'Only a super administrator can change another staff login.', 'forbidden');
   $u = row("SELECT * FROM users WHERE id=? AND role IN ('hq_admin','super_admin') AND status<>'deleted'", [$id]); if (!$u) fail(404, 'That staff login was not found.', 'not_found');
+  owner_guard($me, $id, 'change');
   $first = str_in('first_name', 80); $last = str_in('last_name', 80); $email = strtolower(str_in('email', 190));
   if (mb_strlen($first) < 2 || mb_strlen($last) < 2) fail(422, 'Enter the first name and surname.', 'name');
   if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail(422, 'Enter a valid email address. The staff member signs in with it.', 'email');
   if (val('SELECT 1 FROM users WHERE email=? AND id<>?', [$email, $id])) fail(409, 'Another account already uses this email.', 'email_taken');
   q('UPDATE users SET first_name=?, last_name=?, email=?, phone=?, designation=? WHERE id=?', [$first, $last, $email, preg_replace('/[^\d+]/', '', str_in('phone', 32)), str_in('designation', 160), $id]);
+  if ($email !== $u['email']) q('UPDATE users SET google_sub=NULL WHERE id=?', [$id]);      // v109.65: Google follows the sign-in email
   if ($email !== $u['email'] && $id !== (int) $me['id']) q('DELETE FROM sessions WHERE user_id=?', [$id]);   // a new sign-in name: she signs in again with it
   log_activity((int) $me['id'], $id, 'hq_staff_changed', $u['email'] !== $email ? $u['email'] . ' to ' . $email : $email);
   return ['ok' => true];

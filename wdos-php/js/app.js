@@ -14,7 +14,7 @@ export const kindIcon = (k) => KIND_ICON[k] || 'bell';
 
 /* ---------------------------------------------------------------- routes -- */
 const pages = {
-  welcome: () => import('./pages/welcome.js'), login: () => import('./pages/login.js'), envoyjoin: () => import('./pages/envoyjoin.js'), envoyguide: () => import('./pages/envoyguide.js'), bday: () => import('./pages/bday.js'), envoyform: () => import('./pages/envoyform.js'), envoyforms: () => import('./pages/envoyforms.js'), leadmap: () => import('./pages/leadmap.js'), rooms: () => import('./pages/rooms.js'), leaderboard: () => import('./pages/leaderboard.js'), leaderfile: () => import('./pages/leaderfile.js'), system: () => import('./pages/system.js'), drive: () => import('./pages/drive.js'), placement: () => import('./pages/placement.js'),
+  welcome: () => import('./pages/welcome.js'), login: () => import('./pages/login.js'), staffinvite: () => import('./pages/staffinvite.js'), envoyjoin: () => import('./pages/envoyjoin.js'), envoyguide: () => import('./pages/envoyguide.js'), bday: () => import('./pages/bday.js'), envoyform: () => import('./pages/envoyform.js'), envoyforms: () => import('./pages/envoyforms.js'), leadmap: () => import('./pages/leadmap.js'), rooms: () => import('./pages/rooms.js'), leaderboard: () => import('./pages/leaderboard.js'), leaderfile: () => import('./pages/leaderfile.js'), system: () => import('./pages/system.js'), drive: () => import('./pages/drive.js'), placement: () => import('./pages/placement.js'),
   hq: () => import('./pages/hq.js'), members: () => import('./pages/members.js'), announcements: () => import('./pages/announcements.js'),
   leader: () => import('./pages/leader.js'), home: () => import('./pages/home.js'),
   reporting: () => import('./pages/reporting.js'), tasks: () => import('./pages/tasks.js'), meetings: () => import('./pages/meetings.js'), structure: () => import('./pages/structure.js'),
@@ -25,7 +25,8 @@ const pages = {
 function resolve(path) {
   const seg = path.split('/').filter(Boolean); const u = app.user;
   const pub = (name, params = {}) => ({ name, params, shell: false });
-  if (seg[0] === 'verify') return pub('verify', { code: seg[1] || '' });      // anyone, signed in or not, can check a certificate's QR code
+  if (seg[0] === 'verify') return pub('verify', { code: seg[1] || '' });
+  if (seg[0] === 'staff-invite') return pub('staffinvite', { token: seg[1] || '' });      // v109.65: an HQ staff invitation, signed in or not      // anyone, signed in or not, can check a certificate's QR code
   if (!u) {
     if (seg[0] === 'login') return pub('login');
     if (seg[0] === 'envoy' && seg[1] === 'join') return pub('envoyjoin');

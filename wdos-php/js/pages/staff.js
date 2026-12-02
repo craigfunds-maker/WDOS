@@ -2,6 +2,7 @@
 import { h, t, card, sk, empty, fmt, fmtDate, ago, toast, input, field, netTag, editForm, delButton } from '../ui.js';
 import { api } from '../api.js';
 import { download } from './coverage.js';
+import { inviteCard, securityCard, roleButton } from '../staffsec.js';
 
 const csv = (rows) => rows.map((r) => r.map((v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
 /* A temporary password is shown once, with a copy button, and is gone when the box is closed. */
@@ -16,7 +17,8 @@ export async function render(root) {
   const staff = h('div', {}, sk.rows(3)), leaders = h('div', {}, sk.rows(5)), tempBox = h('div'), formHost = h('div'); let leaderRows = [];
   const find = input({ type: 'search', placeholder: 'Find a leader by name, email or area', style: 'max-width:340px' });
   const access = h('div', {}, sk.rows(3));
-  root.append(tempBox,
+  const sec = securityCard(() => { loadStaff(); loadAccess(); });
+  root.append(tempBox, inviteCard(() => { loadStaff(); }), sec,
     card('HQ staff logins', 'People who can open the HQ admin dashboard', h('div', { style: 'display:grid;gap:16px;grid-template-columns:minmax(0,1fr)' }, staff, formHost)),
     card('What each staff login opens', 'A super administrator ticks the areas each person may use. The server refuses the others, so a hidden button is never the only protection.', access),
     card('How each leader signs in', 'WDOS does not keep any password in a form that can be read, so nobody, including HQ, can look one up. You can see what each leader signs in with, and give a new temporary password when she is locked out.', h('div', { style: 'display:grid;gap:12px;grid-template-columns:minmax(0,1fr)' }, h('a', { class: 'btn btn--ghost btn--s', href: '#/hq/logins', style: 'justify-self:start' }, t('Logins for many leaders at once, as a PDF')), find, leaders),
@@ -26,13 +28,13 @@ export async function render(root) {
   async function loadStaff() {
     let d; try { d = await api('/hq/staff'); } catch (e) { staff.replaceChildren(empty('x', 'The staff list did not load', e.message)); return; }
     staff.replaceChildren(h('div', { class: 'list list--wrap' }, d.items.map((p) => h('div', { style: 'flex-wrap:wrap' }, h('div', { class: 'grow', style: 'min-width:220px' }, h('b', { text: p.name + (p.id === d.me ? ' (you)' : '') }), h('small', { style: 'overflow-wrap:anywhere', text: `${p.signs_in_with} · ${p.password}` }), h('small', { class: 'faint', text: 'Last seen ' + (p.last_seen_at ? ago(p.last_seen_at) : 'never') })),
-      h('span', { class: 'tag ' + (p.role === 'super_admin' ? 'tag--wgmn' : ''), text: p.role === 'super_admin' ? 'Super administrator' : 'HQ staff' }), p.status === 'suspended' ? h('span', { class: 'tag tag--bad', text: 'Switched off' }) : null,
+      h('span', { class: 'tag ' + (p.role === 'super_admin' ? 'tag--wgmn' : ''), text: p.role === 'super_admin' ? 'Super administrator' : 'HQ staff' }), p.is_owner ? h('span', { class: 'tag tag--wnnn', text: t('Owner') }) : null, p.locked_by_lockdown && p.status === 'suspended' ? h('span', { class: 'tag tag--bad', text: t('Locked down') }) : null, p.status === 'suspended' ? h('span', { class: 'tag tag--bad', text: 'Switched off' }) : null,
       /* v109.54: change a staff login's name, email, phone or designation; delete it */
       (() => { const slot = h('div', { style: 'flex-basis:100%' });
-        const edit = (d.can_manage || p.id === d.me) ? h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: () => { if (slot.firstChild) { slot.replaceChildren(); return; }
+        const edit = ((d.can_manage && !p.is_owner && (p.role !== 'super_admin' || d.is_owner)) || p.id === d.me) ? h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: () => { if (slot.firstChild) { slot.replaceChildren(); return; }
           slot.replaceChildren(editForm('Change this staff login', [{ k: 'first_name', label: 'First name', value: p.first_name, max: 80 }, { k: 'last_name', label: 'Surname', value: p.last_name, max: 80 }, { k: 'email', label: 'Email (she signs in with it)', type: 'email', value: p.email }, { k: 'phone', label: 'Phone (optional)', type: 'tel', value: p.phone, max: 32 }, { k: 'designation', label: 'Designation', value: p.designation, max: 160 }],
             async (v) => { await api(`/hq/staff/${p.id}/edit`, v); toast(t('Saved'), `${v.first_name} ${v.last_name}`, 'ok'); slot.replaceChildren(); loadStaff(); loadAccess(); }, () => slot.replaceChildren())); } }, t('Edit')) : null;
-        const tools = d.can_manage && p.id !== d.me && p.role !== 'super_admin' ? [confirmBtn('New temporary password', () => reset(p)), confirmBtn(p.status === 'suspended' ? 'Switch back on' : 'Switch off', async () => { try { await api('/hq/staff/' + p.id, { active: p.status === 'suspended' }); loadStaff(); } catch (e) { toast('Not changed', e.message, 'bad'); } }),
+        const tools = d.can_manage && p.id !== d.me && !p.is_owner && (p.role !== 'super_admin' || d.is_owner) ? [...(d.is_owner ? roleButton(p, () => { loadStaff(); loadAccess(); sec.reload(); }) : []), confirmBtn('New temporary password', () => reset(p)), confirmBtn(p.status === 'suspended' ? 'Switch back on' : 'Switch off', async () => { try { await api('/hq/staff/' + p.id, { active: p.status === 'suspended' }); loadStaff(); } catch (e) { toast('Not changed', e.message, 'bad'); } }),
           delButton('Delete login', async () => { await api(`/hq/staff/${p.id}/delete`, { confirm: true }); toast(t('Login deleted'), p.name, 'ok'); loadStaff(); loadAccess(); })] : [];
         return h('div', { style: 'display:contents' }, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, edit, ...tools), slot); })()))));
     if (!formHost.firstChild) {

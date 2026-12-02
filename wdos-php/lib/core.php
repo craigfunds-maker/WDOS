@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Configuration comes from environment variables (Render) or from
  * config.local.php beside index.html (shared hosting / cPanel). */
 
-const WDOS_BUILD = 'v109.64';
+const WDOS_BUILD = 'v109.65';
 
 function cfg(string $key, ?string $default = null): ?string {
   static $local = null;
@@ -131,7 +131,7 @@ function current_user(): ?array {
   $s = row('SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>?', [hash('sha256', $tok), now()]);
   if (!$s) return null;
   $u = row('SELECT * FROM users WHERE id=?', [(int) $s['user_id']]);
-  if ($u && in_array($u['status'], ['suspended', 'withdrawn'], true)) { $u = null; return null; }
+  if ($u && in_array($u['status'], ['suspended', 'withdrawn', 'deleted'], true)) { $u = null; return null; }
   // v109.47: refreshed every two minutes, so a green "online" dot (seen in the last five minutes) is true; one row a day for "most active"
   if ($u && (!$u['last_seen_at'] || strtotime($u['last_seen_at'] . ' UTC') < time() - 120)) {
     q('UPDATE users SET last_seen_at=? WHERE id=?', [now(), (int) $u['id']]);

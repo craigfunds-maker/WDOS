@@ -4,7 +4,7 @@ import { api, fingerprintSupported, fingerprintLogin, bio } from '../api.js';
 import { app, signedIn, go } from '../app.js';
 import { pubBar, pubFoot } from './welcome.js';
 
-const HASH_ERRORS = { google_off: 'Google sign-in is not switched on yet.', google_failed: 'Google sign-in did not complete. Try again.', google_unverified: 'Google has not verified that email address.', suspended: 'This account is suspended. Contact WODDI HQ.', envoy_closed: 'WODDI is not taking new envoys through this page at the moment. Write to WODDI HQ.' };
+const HASH_ERRORS = { invite_gone: 'This invitation was already used, cancelled or has expired. Ask WODDI HQ for a new one.', invite_google_mismatch: 'That Google account uses a different email from the one invited. Choose the Google account for the invited email, or accept with a password.', invite_email_taken: 'A WDOS account already uses this email. Ask WODDI HQ to give that account HQ access.', lockdown: 'WDOS is in lockdown. No new HQ login can be opened until the owner lifts it.', google_off: 'Google sign-in is not switched on yet.', google_failed: 'Google sign-in did not complete. Try again.', google_unverified: 'Google has not verified that email address.', suspended: 'This account is suspended. Contact WODDI HQ.', envoy_closed: 'WODDI is not taking new envoys through this page at the moment. Write to WODDI HQ.' };
 
 export async function render(root, params) {
   const err = said(h('p', { class: 'err', role: 'alert' }));
