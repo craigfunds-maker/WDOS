@@ -4,7 +4,7 @@ declare(strict_types=1);
  * inside WDOS cannot be reached. It runs only from the server (cPanel Cron Jobs or Terminal), never from the web: the lib folder
  * is closed to browsers by .htaccess, and the script stops unless PHP runs from the command line.
  *
- *   php ~/public_html/lib/breakglass.php --confirm=RECOVER --owner-email=you@example.org
+ *   /opt/cpanel/ea-php83/root/usr/bin/php /home/woddicrm/public_html/lib/breakglass.php --confirm=RECOVER --owner-email=you@example.org
  *
  * What it does, in order:
  *  1. switches off every HQ login except the owner's, signs them out and cancels every unused invitation (the kill switch);

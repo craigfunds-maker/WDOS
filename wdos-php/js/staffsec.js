@@ -95,7 +95,8 @@ export function securityCard(onChange) {
       h('div', { style: 'display:grid;gap:8px;margin-top:10px' },
         h('small', { text: t('Recovery then runs from the server, which only people with the cPanel login can reach. The emergency script switches off every other HQ login, signs everyone out (including whoever holds the owner account), removes the owner account\'s password, Google link and fingerprints, and emails a fresh password link to the owner email you give it.') }),
         h('small', { text: t('In cPanel, open Cron Jobs and add this once, with "Once Per Minute". Remove it after the email arrives (the script refuses to run twice within 30 minutes):') }),
-        h('code', { style: 'overflow-wrap:anywhere;font-size:13px', text: 'php ~/public_html/lib/breakglass.php --confirm=RECOVER --owner-email=YOUR-EMAIL' }),
+        h('code', { style: 'overflow-wrap:anywhere;font-size:13px', text: '/opt/cpanel/ea-php83/root/usr/bin/php /home/woddicrm/public_html/lib/breakglass.php --confirm=RECOVER --owner-email=YOUR-EMAIL' }),
+        h('small', { class: 'muted', text: t('Put your own email address in place of YOUR-EMAIL. This is the same PHP the regular WDOS cron line uses.') }),
         h('small', { class: 'muted', text: t('Then also change the cPanel password, the Google Cloud and email account passwords any former staff knew, and the HQ email address under System rules.') }))));
     if (d.events.length) parts.push(h('details', { class: 'panel', style: 'padding:10px 14px' }, h('summary', { style: 'cursor:pointer' }, h('b', { text: t('Recent security changes') })),
       h('div', { class: 'list', style: 'margin-top:8px' }, d.events.map((e) => h('div', {}, h('div', { class: 'grow' }, h('b', { text: e.action.replace(/_/g, ' ') }), h('small', { style: 'overflow-wrap:anywhere', text: [e.actor, e.detail].filter(Boolean).join(' · ') })), h('small', { class: 'faint', text: ago(e.created_at) }))))));
