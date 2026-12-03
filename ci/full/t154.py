@@ -195,6 +195,7 @@ sql("delete from cron_runs where job='exec_summary'"); before=sql("select count(
 # ---- 9. the voice and text assistant (HQ and every leader), in the language she chose
 A=lambda s_,q,l='en': s_.post(B+'/assistant/ask',json={'text':q,'lang':l}).json()
 r=A(hq,'How many volunteer leaders do I have in Nigeria?'); chk('HQ: leaders in a country', r.get('intent')=='count_leaders' and str(r['data']['total']) in r['answer'] and r['data']['place']['cc']=='NG', r)
+r2=A(hq,'How many volunteer leaders in Niger State?'); chk('Niger State is a Nigerian state, not the country Niger', r2['data']['place']['cc']=='NG' and r2['data']['place']['state']=='Niger', r2['data']['place'])
 chk('Nigeria is not read as Niger State', r['data']['place']['state']=='' and 'Niger:' not in r['answer'], r['data']['place'])
 stn=sql("select ou.name from seats s join org_units ou on ou.id=s.org_unit_id where s.ends_at is null and ou.level='state_region' limit 1")
 r=A(hq,f'how many volunteer leaders are in {stn} state'); chk('HQ: leaders in a state', r.get('intent')=='count_leaders' and r['data']['place']['state'].lower()==stn.lower() and r['data']['total']>=1, r)

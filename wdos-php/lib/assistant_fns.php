@@ -81,6 +81,11 @@ function as_place(string $text, ?array $home): array {
   $alias = ['uk' => 'GB', 'britain' => 'GB', 'england' => 'GB', 'usa' => 'US', 'america' => 'US', 'ivory coast' => 'CI', 'congo kinshasa' => 'CD', 'naijeriya' => 'NG', 'najeriya' => 'NG', 'nàìjíríà' => 'NG', 'nigéria' => 'NG', 'نيجيريا' => 'NG', 'ghana' => 'GH', 'غانا' => 'GH', 'kenya' => 'KE', 'كينيا' => 'KE'];
   $hit = as_pick($text, array_values($names)); if ($hit !== '') $cc = (string) array_search($hit, $names, true);
   if ($cc === '') foreach ($alias as $a => $code) if (as_word_in($text, $a)) { $cc = $code; break; }
+  // "Niger State", "Ondo state": a country's name followed by "state" is a state of her own country (or Nigeria), not the country
+  if ($cc !== '' && as_word_in($text, mb_strtolower($hit, 'UTF-8') . ' state', true)) {
+    $own = (string) ($home['cc'] ?? 'NG'); $own = $own !== '' ? $own : 'NG';
+    if (in_array(mb_strtolower($hit), array_map('mb_strtolower', lm_child_names(['cc' => $own, 'state' => '', 'lga' => '', 'comm' => '', 'chapter' => 0], ['WGMN', 'WNNN'])), true)) $cc = '';
+  }
   $n = ['cc' => $cc, 'state' => '', 'lga' => '', 'comm' => '', 'chapter' => 0];
   $search = $cc !== '' ? $cc : (string) ($home['cc'] ?? 'NG');
   $states = lm_child_names(['cc' => $search, 'state' => '', 'lga' => '', 'comm' => '', 'chapter' => 0], ['WGMN', 'WNNN']);
