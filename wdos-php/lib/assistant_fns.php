@@ -317,6 +317,7 @@ function as_ai_plan(array $u, string $text, string $lang, array $history): ?arra
   $sys = "You are the WDOS ASSISTANT PLANNER for WODDI, a women's network with two networks (WGMN, women 30+; WNNN, women 18 to 29) in five levels: Country, State or Region, LGA or District, Ward or Community Cluster, Chapter. "
     . "The person asking is $who. Work out what she wants and reply with ONE JSON object only, no other words:\n"
     . '{"intent": one of ' . json_encode(AS_INTENTS) . ', "country": "", "state": "", "lga": "", "ward": "", "network": "WGMN" or "WNNN" or "", "page": "", "people": [], "question_en": "her question in plain English"}' . "\n"
+    . "Choose navigate ONLY when she plainly asks to open, go to or be taken to a page. A question about a structure, a place, leaders, seats or coverage (\"structure for all Nigerians\", \"how is Lagos doing\") is question, never navigate; WDOS adds a link to the page itself. "
     . "Meanings: count_leaders, count_members, count_chapters = a number for a place; vacant = which leadership seats are empty; report_due = her monthly report deadline or status; tasks = her tasks; "
     . "navigate = open a page (set page to one of these keys: " . json_encode(as_pages($u), JSON_UNESCAPED_UNICODE) . "); call = ring one person (people = [her name]) or HQ (people = [\"HQ\"]); group_call = call several people; "
     . "summary = how she or WODDI is doing; question = anything else about the structure, leaders, chapters, members, reports or tasks (overviews, comparisons, rankings, what to do next); help = what can you do. "
@@ -349,9 +350,14 @@ function as_facts(array $u, array $n, string $net): array {
     $d = world_drill($n['cc'], ['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']]);
     $f['level_names_in_this_country'] = $d['country']['levels'];
     $f['seats_at_this_place'] = array_map(fn($s) => ['network' => $s['network'], 'seat' => $s['title'], 'held_by' => $s['holder'] ?: 'VACANT'], array_values(array_filter($d['here'], fn($s) => in_array($s['network'], $nets, true))));
-    $kids = $d['children']; usort($kids, fn($a, $b) => $b['filled'] <=> $a['filled'] ?: strcmp($a['name'], $b['name']));
-    $f['places_one_level_below'] = ['level' => $d['level_name'], 'count' => count($kids), 'with_all_seats_vacant' => count(array_filter($kids, fn($c) => $c['filled'] === 0)),
-      'list' => array_map(fn($c) => ['name' => $c['name'], 'seats_filled' => $c['filled'] . ' of ' . $c['seats']], array_slice($kids, 0, 40))];
+    // for each place one level down: its own seats, and every leader serving inside it at any level (so rankings are true)
+    $col = [1 => 'state', 2 => 'lga', 3 => 'comm'][$d['depth']] ?? null; $kids = $d['children'];
+    foreach ($kids as &$k) { $k['leaders_inside'] = ['WGMN' => 0, 'WNNN' => 0]; if (!$col) continue; $pl = $n; $pl[$col] = $k['name'];
+      foreach (lm_seats() as $s) if (in_array($s['network'], $nets, true) && !in_array($s['status'], ['on_leave', 'suspended'], true) && lm_inside($s['place'], $pl)) $k['leaders_inside'][$s['network']]++; }
+    unset($k);
+    usort($kids, fn($a, $b) => array_sum($b['leaders_inside']) <=> array_sum($a['leaders_inside']) ?: strcmp($a['name'], $b['name']));
+    $f['places_one_level_below'] = ['level' => $d['level_name'], 'count' => count($kids), 'with_no_leader_at_all' => array_values(array_map(fn($c) => $c['name'], array_filter($kids, fn($c) => array_sum($c['leaders_inside']) === 0))),
+      'list_sorted_by_leaders_inside' => array_map(fn($c) => ['name' => $c['name'], 'leaders_inside_all_levels' => array_sum($c['leaders_inside']), 'wgmn' => $c['leaders_inside']['WGMN'], 'wnnn' => $c['leaders_inside']['WNNN'], 'own_seats_filled' => $c['filled'] . ' of ' . $c['seats']], array_slice($kids, 0, 60))];
     if ($d['chapters']) $f['chapters_here'] = array_slice(array_map(fn($c) => ['name' => $c['name'], 'network' => $c['network'], 'members' => $c['members'], 'status' => $c['status'], 'leader' => $c['leader'] ?: 'none'], $d['chapters']), 0, 30);
   }
   $w = "u.status='active' AND u.role NOT IN ('hq_admin','super_admin')"; $p = []; $w2 = "status NOT IN ('merged','closed')"; $p2 = [];
@@ -367,7 +373,9 @@ function as_facts(array $u, array $n, string $net): array {
 function as_ai_answer(array $u, string $question, array $facts, string $lang, array $history): string {
   $ln = defined('AI_LANG_NAMES') && isset(AI_LANG_NAMES[$lang]) ? AI_LANG_NAMES[$lang] : 'English';
   $sys = "You are the WDOS ASSISTANT for WODDI, a women's network. Answer her question in $ln using ONLY the WDOS figures given. Never invent a number, name or place. "
-    . "If the figures do not hold the answer, say what WDOS does hold that is closest, and what she can open to see more. Be warm, direct and short: two to five sentences, or a short list where she asks for a list or ranking. "
+    . "You may add up, compare, rank and count the figures given: the lists are complete for the place unless they say otherwise. Answer the question directly; do not say a figure is \"not explicitly stated\" when you can work it out from the lists. "
+    . "For a structure or overview question, give: the levels and their local names, how many leaders by network, how many of the places below have leaders and which have none, and the vacant seats at this level. "
+    . "If the figures truly do not hold the answer, say what WDOS does hold that is closest, and what she can open to see more. Be warm, direct and short: two to five sentences, or a short list where she asks for a list or ranking. "
     . "It will be read aloud, so no tables, no markdown symbols, no em dashes.";
   $usr = ($history ? "Earlier conversation:\n" . as_history($history) . "\n\n" : '') . "=== WDOS FIGURES ===\n" . json_encode($facts, JSON_UNESCAPED_UNICODE) . "\n=== END ===\nHer question: " . $question;
   try { $r = Ai::chat('assistant_answer', $sys, $usr, ['class' => 'aggregate', 'max_tokens' => 420, 'ttl' => 300, 'user_id' => (int) $u['id']]); } catch (Throwable $e) { return ''; }
