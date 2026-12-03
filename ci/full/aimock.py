@@ -34,6 +34,22 @@ class H(BaseHTTPRequestHandler):
                 lang=sysm.split('flier into ')[1].split('.')[0]; src=json.loads(usr)
                 out=json.dumps({'headline':'['+lang+'] '+src.get('headline',''),'body':'['+lang+'] '+src.get('body','')},ensure_ascii=False)
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'WDOS ASSISTANT PLANNER' in sysm:
+                msg=usr.split('Her message')[-1].split(':',1)[-1].strip().lower(); hist=usr.lower()
+                plan={'intent':'question','country':'','state':'','lga':'','ward':'','network':'','page':'','people':[],'question_en':msg}
+                if 'nigeria' in msg or 'nigerian' in msg or 'naija' in msg: plan['country']='Nigeria'
+                if 'lagos' in msg: plan['state']='Lagos'
+                if msg.startswith('and in') and 'nigeria' in hist and not plan['country']: plan['country']='Nigeria'
+                if 'open' in msg and 'seat tracker' in msg: plan.update(intent='navigate',page='#/hq/seat-tracker')
+                if 'open' in msg and 'global structure' in msg: plan.update(intent='navigate',page='#/hq/world')
+                if 'ring' in msg and 'headquarters' in msg: plan.update(intent='call',people=['HQ'])
+                known=('structure' in msg or 'nigerians' in msg or msg.startswith('and in') or plan['intent']!='question')
+                out=json.dumps(plan) if known else 'I am not sure.'
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You are the WDOS ASSISTANT for WODDI' in sysm:
+                f=json.loads(usr.split('=== WDOS FIGURES ===')[1].split('=== END ===')[0])
+                out='In '+f['place']+', WDOS records '+str(f['volunteer_leaders']['total'])+' volunteer leaders and '+str(f['registered_members'])+' registered members.'
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
             if 'You check volunteer work' in sysm:
                 out=json.dumps({'verdict':'needs_correction','summary':'The attendance list asked for is missing.','points':['Attach the attendance list for the meeting.','Say how many women attended.']}) if 'MOCK-INCOMPLETE' in usr else json.dumps({'verdict':'ok','summary':'Complete.','points':[]})
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return

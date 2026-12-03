@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Configuration comes from environment variables (Render) or from
  * config.local.php beside index.html (shared hosting / cPanel). */
 
-const WDOS_BUILD = 'v109.71';
+const WDOS_BUILD = 'v109.72';
 
 function cfg(string $key, ?string $default = null): ?string {
   static $local = null;
@@ -196,7 +196,7 @@ function seat_title(array $seat): string {
 function country_name(?string $code): string {
   if (!$code) return '';
   $n = (string) (val("SELECT name FROM org_units WHERE level='country' AND country_code=?", [$code]) ?? '');
-  return $n !== '' || !function_exists('world_all') ? $n : (string) (world_all()[$code]['name'] ?? '');      // v109.71: every country of the world has a name
+  return $n !== '' || !function_exists('world_all') ? $n : (string) (world_all()[$code]['name'] ?? '');      // v109.72: every country of the world has a name
 }
 function public_user(array $u): array {
   $seat = current_seat((int) $u['id']);

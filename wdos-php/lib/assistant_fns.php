@@ -57,6 +57,7 @@ const AS_WORDS = [
   'tasks' => ['task', 'tâche', 'tarefa', 'kazi', 'aiki', 'iṣẹ', 'ọrụ', 'مهام', 'مهمة'],
   'report' => ['report', 'rapport', 'relatório', 'ripoti', 'rahoto', 'ìròyìn', 'iroyin', 'akụkọ', 'تقرير'],
   'summary' => ['summary', 'how am i doing', 'how are we doing', 'résumé', 'resumo', 'muhtasari', 'taƙaitaccen', 'àkópọ̀', 'nchịkọta', 'ملخص'],
+  'structure' => ['structure', 'hierarchy', 'coverage', 'overview', 'set-up', 'setup', 'seats', 'organisation', 'organization', 'structure de', 'estrutura', 'muundo', 'tsari', 'tsarin', 'ètò', 'eto', 'nhazi', 'هيكل', 'الهيكل'],
   'help' => ['help', 'what can you do', 'aide', 'ajuda', 'msaada', 'taimako', 'ìrànlọ́wọ́', 'enyemaka', 'مساعدة'],
 ];
 function as_low(string $s): string { return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $s)), 'UTF-8'); }
@@ -80,6 +81,7 @@ function as_place(string $text, ?array $home): array {
   $names += ['NG' => 'Nigeria', 'GB' => 'United Kingdom', 'US' => 'United States', 'CI' => 'Côte d\'Ivoire', 'CD' => 'DR Congo'];
   $alias = ['uk' => 'GB', 'britain' => 'GB', 'england' => 'GB', 'usa' => 'US', 'america' => 'US', 'ivory coast' => 'CI', 'congo kinshasa' => 'CD', 'naijeriya' => 'NG', 'najeriya' => 'NG', 'nàìjíríà' => 'NG', 'nigéria' => 'NG', 'نيجيريا' => 'NG', 'ghana' => 'GH', 'غانا' => 'GH', 'kenya' => 'KE', 'كينيا' => 'KE'];
   $hit = as_pick($text, array_values($names)); if ($hit !== '') $cc = (string) array_search($hit, $names, true);
+  if ($cc === '') foreach ($names as $code => $nm) { if (mb_strlen($nm) >= 4 && preg_match('/(?<![\p{L}])' . preg_quote(mb_strtolower($nm, 'UTF-8'), '/') . '(?:n|ns|an|ans|ian|ians)(?![\p{L}])/u', $text)) { $cc = $code; $hit = $nm; break; } }      // Nigerians, Kenyans, Ghanaians
   if ($cc === '') foreach ($alias as $a => $code) if (as_word_in($text, $a)) { $cc = $code; break; }
   // "Niger State", "Ondo state": a country's name followed by "state" is a state of her own country (or Nigeria), not the country
   if ($cc !== '' && as_word_in($text, mb_strtolower($hit, 'UTF-8') . ' state', true)) {
@@ -210,6 +212,23 @@ function as_summary(array $u): array {
   try { $n = leader_ai_note((int) $u['id'], (int) $u['id']); } catch (Throwable $e) { return ['answer' => 'Once you hold a leadership seat, I can tell you how your reports and tasks stand.']; }
   return ['answer' => implode(' ', array_map(fn($l) => ltrim(trim($l), '- '), array_filter(explode("\n", $n['note'])))), 'link' => ['#/tasks/history', 'Open my task history']];
 }
+/** The structure of a place: its leaders by level and network, its own seats, and how far the level below is filled. */
+function as_structure(array $u, string $text): array {
+  [$hq, $home] = as_scope($u); [$n, $note] = as_allowed(as_place($text, $home), $hq, $home);
+  if (!$n) return ['answer' => $note];
+  if ($n['cc'] === '') { $T = world_structure()['totals'];
+    return ['answer' => "WODDI's structure is the same in every country: Country, Region, District, Community Cluster and Chapter, two seats per network at each unit and one per network at a chapter. WODDI is present in {$T['present']} of the {$T['countries']} countries; {$T['filled']} of the {$T['seats']} country seats are filled and {$T['by_status']['vacant']} are vacant.",
+      'link' => ['#/hq/world', 'Open the global structure']]; }
+  $lead = as_count($u, $text, 'leaders'); $d = world_drill($n['cc'], ['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']]); $L = $d['country']['levels'];
+  $here = count(array_filter($d['here'], fn($x) => $x['holder']));
+  $kf = array_sum(array_column($d['children'], 'filled')); $ks = array_sum(array_column($d['children'], 'seats')); $kv = count(array_filter($d['children'], fn($c) => $c['vacant'] > 0));
+  $txt = trim($note . ' ') . $d['here_name'] . ' follows ' . implode(', then ', [$L['state_region'], $L['lga'], $L['community_cluster'], 'Chapter']) . '. '
+    . preg_replace('/^.*?You have/s', 'It has', (string) $lead['answer']) . ' Its own seats: ' . $here . ' of ' . count($d['here']) . ' filled.'
+    . ($d['children'] ? ' Below it, ' . count($d['children']) . ' ' . $d['level_name'] . ' units hold ' . $kf . ' of ' . $ks . ' seats filled; ' . $kv . ' of them have vacancies.' : (count($d['chapters']) ? ' It has ' . count($d['chapters']) . ' chapters.' : ''));
+  return ['answer' => $txt, 'data' => $lead['data'] ?? null, 'link' => $hq ? ['#/hq/world/' . $n['cc'] . '?' . http_build_query(array_filter(['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']])), 'Open it on the structure'] : ['#/leadmap', 'Open the leadership map']];
+}
+/** Has the question named a place WDOS knows? */
+function as_names_place(array $u, string $text): bool { [, $home] = as_scope($u); $p = as_place($text, $home); return $p['cc'] !== '' || $p['state'] !== '' || $p['lga'] !== ''; }
 const AS_EXAMPLES = ['How many volunteer leaders do I have in Lagos?', 'Which leadership positions are vacant in Ikeja?', 'When is my report due?', 'What tasks do I have?', 'Take me to meetings', 'Call Amara', 'Start a group call with Amara and Ngozi', 'How many chapters are in my area?', 'How am I doing?'];
 
 /** Work out what she asked, from the words alone. Null when nothing is recognised. */
@@ -227,9 +246,11 @@ function as_route(array $u, string $text): ?array {
   if (as_has($t, 'navigate')) { $n = as_navigate($u, $t); if ($n) return $n + ['intent' => 'navigate']; }
   if (as_has($t, 'tasks') && !as_has($t, 'navigate')) return as_tasks($u) + ['intent' => 'tasks'];
   if (as_has($t, 'summary')) return as_summary($u) + ['intent' => 'summary'];
+  if (as_has($t, 'structure') && !as_has($t, 'navigate')) return as_structure($u, $t) + ['intent' => 'structure'];
   if (as_has($t, 'leaders') && (as_word_in($t, 'how') || as_word_in($t, 'who'))) return as_count($u, $t, 'leaders') + ['intent' => 'count_leaders'];
   if (as_has($t, 'report')) return as_due($u) + ['intent' => 'report_due'];
   $n = as_navigate($u, $t); if ($n && mb_strlen($t) <= 40) return $n + ['intent' => 'navigate'];
+  if (as_names_place($u, $t)) return as_structure($u, $t) + ['intent' => 'structure'];      // a place on its own: "Lagos", "Kenya", "leaders for all Nigerians"
   return null;
 }
 /** Through the AI: the question in English, so the same rules can answer it. Never an answer of its own. */
@@ -239,6 +260,15 @@ function as_to_english(string $text, string $lang): string {
   catch (Throwable $e) { return ''; }
   return !empty($r['ok']) ? trim((string) $r['text']) : '';
 }
+/** Through the AI: the question rewritten as one of the questions WDOS answers. The AI only chooses; the figures come from WDOS. */
+function as_classify(string $text): string {
+  if (!class_exists('Ai') || !Ai::enabled() || !Ai::lanes()) return '';
+  $sys = 'A leader of a women\'s network asks the WDOS assistant something. Rewrite it as ONE of these English questions, keeping any place or person name exactly: '
+    . '"how many volunteer leaders in PLACE", "how many members in PLACE", "how many chapters in PLACE", "which leadership positions are vacant in PLACE", "structure of PLACE", "when is my report due", '
+    . '"what tasks do I have", "take me to PAGE", "call NAME", "group call with NAMES", "how am I doing", "help". Leave PLACE out when none is named. Reply with the question only.';
+  try { $r = Ai::chat('assistant_classify', $sys, $text, ['class' => 'aggregate', 'max_tokens' => 40, 'ttl' => 86400]); } catch (Throwable $e) { return ''; }
+  $q = !empty($r['ok']) ? trim((string) $r['text'], " \t\n\r\"'.") : ''; return mb_strlen($q) <= 160 ? $q : '';
+}
 /** The answer in her language, where the AI service is there; otherwise in English. */
 function as_in_lang(string $text, string $lang): string {
   if ($lang === 'en' || $text === '' || !class_exists('Ai') || !Ai::enabled() || !Ai::lanes() || !defined('AI_LANG_NAMES') || !isset(AI_LANG_NAMES[$lang])) return $text;
@@ -246,14 +276,129 @@ function as_in_lang(string $text, string $lang): string {
   catch (Throwable $e) { return $text; }
   return !empty($r['ok']) && trim((string) $r['text']) !== '' ? trim((string) $r['text']) : $text;
 }
-function as_ask(array $u, string $text, string $lang): array {
-  $lang = preg_match('/^[a-z]{2}$/', $lang) ? $lang : 'en';
-  $r = as_route($u, $text); $via = 'rules';
+function as_ask(array $u, string $text, string $lang, array $history = []): array {
+  $lang = preg_match('/^[a-z]{2}$/', $lang) ? $lang : 'en'; $r = null; $via = 'ai';
+  // v109.71b: the AI understands her first, whatever her wording or language; WDOS's own records give every figure
+  if (as_ai_on() && trim($text) !== '') { $plan = as_ai_plan($u, $text, $lang, $history); if ($plan) $r = as_run_plan($u, $plan, $text, $lang, $history); }
+  // without the AI, or when its plan cannot be carried out: the word rules, then the AI's rewording into a question WDOS knows
+  if (!$r) { $r = as_route($u, $text); $via = 'rules'; }
   if (!$r && $lang !== 'en') { $en = as_to_english($text, $lang); if ($en !== '') { $r = as_route($u, $en); $via = 'ai'; } }
-  if (!$r) { $en = as_to_english($text, 'en'); if ($en !== '' && as_low($en) !== as_low($text)) { $r = as_route($u, $en); $via = 'ai'; } }
+  if (!$r) { $q = as_classify($text); if ($q !== '') { $r = as_route($u, $q); $via = 'ai'; } }
+  if (!$r && as_ai_on()) {      // still nothing fixed: the AI answers from the facts of her area (HQ: the place named, or the world)
+    [$hq, $home] = as_scope($u); $n = $hq ? as_place(as_low($text), null) : $home;
+    if ($n) { $ans = as_ai_answer($u, $text, as_facts($u, $n, ''), $lang, $history); if ($ans !== '') { $r = ['answer' => $ans, 'native' => true, 'intent' => 'question']; $via = 'ai'; } }
+  }
   if (!$r) $r = ['answer' => 'I did not understand that yet. You can ask me, for example: ' . implode(' · ', array_slice(AS_EXAMPLES, 0, 5)), 'intent' => 'unknown'];
-  $english = $r['answer']; $r['answer'] = as_in_lang($english, $lang); $r['answer_en'] = $english; $r['via'] = $via; $r['lang'] = $lang;
+  $english = $r['answer']; $r['answer'] = !empty($r['native']) ? $english : as_in_lang($english, $lang); unset($r['native']); $r['answer_en'] = $english; $r['via'] = $via; $r['lang'] = $lang;
   if (!empty($r['link'])) $r['link'] = ['to' => $r['link'][0], 'label' => as_in_lang($r['link'][1], $lang)];
   // questions are not written to the activity feed: they are private to her, and would crowd out the work leaders do
   return $r;
+}
+
+/* ======================================== v109.71b: the AI-first assistant (Azeez, 3 Dec: "super intelligent and AI-powered") ========================================
+ * 1. The AI reads her question (any wording, any of the eight languages, with the last few turns so "and in Lagos?" works) and returns a plan:
+ *    what she wants, the place, the network, the page, the people.
+ * 2. WDOS carries out the plan against its own records, inside her area.
+ * 3. For anything that is not a fixed action (structure, comparisons, "which state has the most", advice on what to do next), WDOS gathers
+ *    the facts of that place and the AI answers from those facts alone, in her language. The AI never invents a figure: it sees only WDOS's.
+ * Where the AI service does not answer, the word rules above still serve. */
+const AS_INTENTS = ['count_leaders', 'count_members', 'count_chapters', 'vacant', 'report_due', 'tasks', 'navigate', 'call', 'group_call', 'summary', 'question', 'help'];
+function as_ai_on(): bool { return class_exists('Ai') && Ai::enabled() && (bool) Ai::lanes(); }
+/** The pages she may be taken to, for the planner. */
+function as_pages(array $u): array { $o = []; foreach (is_hq($u) ? array_merge(AS_NAV_HQ, AS_NAV) : AS_NAV as [$h, $l]) $o[$h] = $l; return $o; }
+function as_json(string $t): ?array { if (!preg_match('/\{.*\}/s', $t, $m)) return null; $j = json_decode($m[0], true); return is_array($j) ? $j : null; }
+function as_history(array $h): string {
+  $o = []; foreach (array_slice($h, -6) as $x) if (is_array($x) && isset($x['text'])) $o[] = (($x['who'] ?? '') === 'me' ? 'She asked: ' : 'WDOS answered: ') . mb_substr(trim((string) $x['text']), 0, 300);
+  return implode("\n", $o);
+}
+function as_ai_plan(array $u, string $text, string $lang, array $history): ?array {
+  [$hq, $home] = as_scope($u);
+  $who = $hq ? 'a member of WODDI Headquarters (sees every country)' : 'a volunteer leader whose area is ' . ($home ? lm_place_name($home) : 'not set');
+  $sys = "You are the WDOS ASSISTANT PLANNER for WODDI, a women's network with two networks (WGMN, women 30+; WNNN, women 18 to 29) in five levels: Country, State or Region, LGA or District, Ward or Community Cluster, Chapter. "
+    . "The person asking is $who. Work out what she wants and reply with ONE JSON object only, no other words:\n"
+    . '{"intent": one of ' . json_encode(AS_INTENTS) . ', "country": "", "state": "", "lga": "", "ward": "", "network": "WGMN" or "WNNN" or "", "page": "", "people": [], "question_en": "her question in plain English"}' . "\n"
+    . "Meanings: count_leaders, count_members, count_chapters = a number for a place; vacant = which leadership seats are empty; report_due = her monthly report deadline or status; tasks = her tasks; "
+    . "navigate = open a page (set page to one of these keys: " . json_encode(as_pages($u), JSON_UNESCAPED_UNICODE) . "); call = ring one person (people = [her name]) or HQ (people = [\"HQ\"]); group_call = call several people; "
+    . "summary = how she or WODDI is doing; question = anything else about the structure, leaders, chapters, members, reports or tasks (overviews, comparisons, rankings, what to do next); help = what can you do. "
+    . "Places: write names as the person wrote them, in English spelling (\"Nigerians\" or \"Naija\" means Nigeria). Use the earlier conversation to fill a place she leaves out in a follow-up.";
+  $usr = ($history ? "Earlier conversation:\n" . as_history($history) . "\n\n" : '') . "Her message (language $lang): " . $text;
+  try { $r = Ai::chat('assistant_plan', $sys, $usr, ['class' => 'aggregate', 'max_tokens' => 220, 'ttl' => 600, 'user_id' => (int) $u['id']]); } catch (Throwable $e) { return null; }
+  $j = !empty($r['ok']) ? as_json((string) $r['text']) : null;
+  return $j && in_array($j['intent'] ?? '', AS_INTENTS, true) ? $j : null;
+}
+/** The place a plan names, resolved against WDOS's own lists. */
+function as_plan_place(array $p, ?array $home): array {
+  $s = mb_strtolower(trim(implode(' ', array_filter([(string) ($p['ward'] ?? ''), (string) ($p['lga'] ?? ''), (string) ($p['state'] ?? ''), (string) ($p['country'] ?? '')]))), 'UTF-8');
+  if ($s === '') return ['cc' => '', 'state' => '', 'lga' => '', 'comm' => '', 'chapter' => 0];
+  $n = as_place(' ' . $s . ' ', $home);
+  if (($p['state'] ?? '') !== '' && $n['state'] === '' && ($p['country'] ?? '') === '') { $n2 = as_place(' ' . mb_strtolower((string) $p['state']) . ' state ', $home); if ($n2['state'] !== '') $n = $n2; }
+  return $n;
+}
+/** Everything WDOS knows about a place that a question about it may need, kept small enough for the AI. */
+function as_facts(array $u, array $n, string $net): array {
+  [$hq] = as_scope($u); $nets = $net ? [$net] : ['WGMN', 'WNNN']; $f = ['place' => $n['cc'] === '' ? 'the whole world (all countries)' : lm_place_name($n)];
+  $seats = ['WGMN' => 0, 'WNNN' => 0]; $lv = [];
+  foreach (lm_seats() as $s) { if (in_array($s['status'], ['on_leave', 'suspended'], true) || !in_array($s['network'], $nets, true)) continue; if ($n['cc'] !== '' && !lm_inside($s['place'], $n)) continue; $seats[$s['network']]++; $lv[$s['level']][$s['network']] = ($lv[$s['level']][$s['network']] ?? 0) + 1; }
+  $f['volunteer_leaders'] = ['total' => array_sum($seats), 'by_network' => $seats, 'by_level' => $lv];
+  if ($n['cc'] === '') {
+    $w = world_structure(); $T = $w['totals'];
+    $f['world'] = ['countries_in_world' => $T['countries'], 'countries_present' => $T['present'], 'country_seats' => $T['seats'], 'country_seats_filled' => $T['filled'], 'country_seats_by_status' => $T['by_status'], 'african_union_states' => $T['au_states'], 'au_states_present' => $T['au_present']];
+    $top = $w['countries']; usort($top, fn($a, $b) => $b['members'] <=> $a['members']);
+    $f['countries'] = array_map(fn($c) => ['country' => $c['name'], 'members' => $c['members'], 'country_seats_filled' => $c['filled'] . ' of 4', 'leaders_below_country' => $c['leaders_below'], 'chapters' => $c['chapters']], array_slice(array_filter($top, fn($c) => $c['present']), 0, 30));
+  } else {
+    $d = world_drill($n['cc'], ['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']]);
+    $f['level_names_in_this_country'] = $d['country']['levels'];
+    $f['seats_at_this_place'] = array_map(fn($s) => ['network' => $s['network'], 'seat' => $s['title'], 'held_by' => $s['holder'] ?: 'VACANT'], array_values(array_filter($d['here'], fn($s) => in_array($s['network'], $nets, true))));
+    $kids = $d['children']; usort($kids, fn($a, $b) => $b['filled'] <=> $a['filled'] ?: strcmp($a['name'], $b['name']));
+    $f['places_one_level_below'] = ['level' => $d['level_name'], 'count' => count($kids), 'with_all_seats_vacant' => count(array_filter($kids, fn($c) => $c['filled'] === 0)),
+      'list' => array_map(fn($c) => ['name' => $c['name'], 'seats_filled' => $c['filled'] . ' of ' . $c['seats']], array_slice($kids, 0, 40))];
+    if ($d['chapters']) $f['chapters_here'] = array_slice(array_map(fn($c) => ['name' => $c['name'], 'network' => $c['network'], 'members' => $c['members'], 'status' => $c['status'], 'leader' => $c['leader'] ?: 'none'], $d['chapters']), 0, 30);
+  }
+  $w = "u.status='active' AND u.role NOT IN ('hq_admin','super_admin')"; $p = []; $w2 = "status NOT IN ('merged','closed')"; $p2 = [];
+  foreach (['cc' => 'country_code', 'state' => 'state_region', 'lga' => 'lga', 'comm' => 'community'] as $k => $col) if ($n[$k] !== '') { $w .= " AND u.$col=?"; $p[] = $n[$k]; $w2 .= " AND $col=?"; $p2[] = $n[$k]; }
+  if ($net) { $w .= ' AND u.network=?'; $p[] = $net; $w2 .= ' AND network=?'; $p2[] = $net; }
+  $f['registered_members'] = (int) val("SELECT COUNT(*) FROM users u WHERE $w", $p);
+  $c = row("SELECT COUNT(*) n, COALESCE(SUM(status IN ('eligible','active','full')),0) ok, COALESCE(SUM(members),0) m FROM chapters WHERE $w2", $p2);
+  $f['chapters'] = ['total' => (int) $c['n'], 'with_at_least_' . policy_int('chapter_min_active') . '_members' => (int) $c['ok'], 'members_placed' => (int) $c['m'], 'rule' => 'a chapter is active at ' . policy_int('chapter_min_active') . ' members and full at ' . policy_int('chapter_capacity')];
+  [$from, , $due] = rp_period('monthly'); $f['monthly_report'] = ['month' => substr($from, 0, 7), 'due_on' => $due];
+  $f['titles'] = ['WGMN' => 'Country Representative, State or Regional Coordinator, LGA or District Coordinator, Community Cluster Coordinator, Chapter Coordinator; each with a Deputy or Assistant except the chapter', 'WNNN' => 'Country Lead, State or Regional Lead, LGA or District Lead, Community Cluster Lead, Chapter Lead; each with a Deputy or Assistant except the chapter'];
+  return $f;
+}
+function as_ai_answer(array $u, string $question, array $facts, string $lang, array $history): string {
+  $ln = defined('AI_LANG_NAMES') && isset(AI_LANG_NAMES[$lang]) ? AI_LANG_NAMES[$lang] : 'English';
+  $sys = "You are the WDOS ASSISTANT for WODDI, a women's network. Answer her question in $ln using ONLY the WDOS figures given. Never invent a number, name or place. "
+    . "If the figures do not hold the answer, say what WDOS does hold that is closest, and what she can open to see more. Be warm, direct and short: two to five sentences, or a short list where she asks for a list or ranking. "
+    . "It will be read aloud, so no tables, no markdown symbols, no em dashes.";
+  $usr = ($history ? "Earlier conversation:\n" . as_history($history) . "\n\n" : '') . "=== WDOS FIGURES ===\n" . json_encode($facts, JSON_UNESCAPED_UNICODE) . "\n=== END ===\nHer question: " . $question;
+  try { $r = Ai::chat('assistant_answer', $sys, $usr, ['class' => 'aggregate', 'max_tokens' => 420, 'ttl' => 300, 'user_id' => (int) $u['id']]); } catch (Throwable $e) { return ''; }
+  return !empty($r['ok']) ? str_replace(['—', '–', '**', '#'], [',', '-', '', ''], trim((string) $r['text'])) : '';
+}
+/** Carry out a plan. Returns an answer in English (or already in her language when 'native' is set). */
+function as_run_plan(array $u, array $p, string $text, string $lang, array $history): ?array {
+  [$hq, $home] = as_scope($u); $net = in_array($p['network'] ?? '', ['WGMN', 'WNNN'], true) ? $p['network'] : '';
+  $place = as_plan_place($p, $home); $q = trim((string) ($p['question_en'] ?? '')) ?: $text;
+  $placeText = ' ' . trim(implode(' ', array_filter([$place['comm'], $place['lga'], $place['state'], $place['cc'] ? country_name($place['cc']) : '']))) . ' ' . ($net ? mb_strtolower($net) : '') . ' ';
+  switch ($p['intent']) {
+    case 'help': return ['answer' => 'You can ask me anything about your leaders, seats, chapters, members, reports and tasks, or tell me to open a page or ring someone. For example: ' . implode(' · ', AS_EXAMPLES), 'intent' => 'help'];
+    case 'count_leaders': return as_count($u, mb_strtolower($placeText), 'leaders') + ['intent' => 'count_leaders'];
+    case 'count_members': return as_count($u, mb_strtolower($placeText), 'members') + ['intent' => 'count_members'];
+    case 'count_chapters': return as_count($u, mb_strtolower($placeText), 'chapters') + ['intent' => 'count_chapters'];
+    case 'vacant': return as_vacant($u, mb_strtolower($placeText)) + ['intent' => 'vacant'];
+    case 'report_due': return as_due($u) + ['intent' => 'report_due'];
+    case 'tasks': return as_tasks($u) + ['intent' => 'tasks'];
+    case 'summary': return as_summary($u) + ['intent' => 'summary'];
+    case 'navigate': { $pg = (string) ($p['page'] ?? ''); $pages = as_pages($u); if (isset($pages[$pg])) return ['answer' => 'Opening ' . $pages[$pg] . '.', 'action' => ['type' => 'navigate', 'to' => $pg], 'intent' => 'navigate']; $n = as_navigate($u, as_low($q)); return $n ? $n + ['intent' => 'navigate'] : null; }
+    case 'call': case 'group_call': {
+      $names = array_values(array_filter(array_map('strval', (array) ($p['people'] ?? []))));
+      if ($p['intent'] === 'call' && $names && preg_match('/^(hq|headquarters|woddi hq)$/i', $names[0])) return as_call($u, 'call hq', false) + ['intent' => 'call'];
+      return as_call($u, mb_strtolower(($p['intent'] === 'group_call' ? 'group call ' : 'call ') . implode(' and ', $names)), $p['intent'] === 'group_call') + ['intent' => $p['intent']];
+    }
+    case 'question': {
+      [$n, $note] = as_allowed($place, $hq, $home); if (!$n) return ['answer' => $note, 'intent' => 'question'];
+      $ans = as_ai_answer($u, $q, as_facts($u, $n, $net), $lang, $history); if ($ans === '') return null;
+      $link = $hq ? ($n['cc'] ? ['#/hq/world/' . $n['cc'] . '?' . http_build_query(array_filter(['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']])), 'Open it on the structure'] : ['#/hq/world', 'Open the global structure']) : ['#/leadmap', 'Open the leadership map'];
+      return ['answer' => ($note !== '' ? $note . ' ' : '') . $ans, 'native' => true, 'intent' => 'question', 'link' => $link];
+    }
+  }
+  return null;
 }

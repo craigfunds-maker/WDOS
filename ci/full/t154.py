@@ -218,6 +218,15 @@ r=A(ld,'Ripoti yangu inatakiwa lini?','sw'); chk('Swahili question understood', 
 r=A(ld,'Rahoto na yaushe ne?','ha'); chk('Hausa question understood', r.get('intent')=='report_due', r)
 r=A(hq,'how are we doing'); chk('HQ summary by voice', r.get('intent')=='summary' and len(r['answer'])>20, r)
 r=A(ld,'help'); chk('help lists examples', 'report' in r['answer'].lower())
+
+# v109.71b: the AI plans what she means; WDOS gives the figures; the AI answers from them
+r=A(hq,'Structure for all Nigerians'); chk('AI understands "Structure for all Nigerians"', r.get('intent')=='question' and r.get('via')=='ai' and 'Nigeria' in r['answer'] and 'volunteer leaders' in r['answer'], r)
+tot=hq.post(B+'/assistant/ask',json={'text':'How many volunteer leaders do I have in Nigeria?','lang':'en'}).json()['data']['total']
+chk('the AI answer carries WDOS\'s own figure', str(tot)+' volunteer leaders' in r['answer'], (tot, r['answer']))
+r2=hq.post(B+'/assistant/ask',json={'text':'and in Lagos?','lang':'en','history':[{'who':'me','text':'Structure for all Nigerians'},{'who':'wdos','text':r['answer']}]}).json()
+chk('a follow-up uses the conversation', r2.get('intent')=='question' and 'Lagos' in r2['answer'], r2)
+r=A(hq,'please open the seat tracker for me'); chk('AI plan: navigate', r.get('action')=={'type':'navigate','to':'#/hq/seat-tracker'}, r)
+r=A(ld,'ring headquarters now'); chk('AI plan: call HQ', r.get('action',{}).get('to')=='hq', r)
 mem=requests.Session(); mem.headers.update({'X-WDOS':'1'})
 chk('a plain member has no assistant', mem.post(B+'/assistant/ask',json={'text':'help'}).status_code in (401,403))
 sql(f"update users set email='leader@test.local' where id={LID}")

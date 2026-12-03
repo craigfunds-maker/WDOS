@@ -7,6 +7,7 @@ route('POST', '/assistant/ask', function () {
   throttle('assist:' . (int) $u['id'], 120, 3600); throttle_hit('assist:' . (int) $u['id']);
   $text = mb_substr(trim((string) (body()['text'] ?? '')), 0, 400);
   $lang = (string) (body()['lang'] ?? ($u['lang'] ?? 'en')) ?: 'en';
-  return as_ask($u, $text, $lang);
+  $hist = is_array(body()['history'] ?? null) ? array_slice(body()['history'], -6) : [];      // the last turns, so a follow-up ("and in Lagos?") is understood
+  return as_ask($u, $text, $lang, $hist);
 });
 route('GET', '/assistant/examples', fn() => ['examples' => AS_EXAMPLES]);

@@ -46,14 +46,16 @@ export function mountAssistant() {
   }
   async function ask(text) {
     text = String(text || '').trim(); if (!text) return; input.value = ''; bubble(text, true);
-    const wait = bubble('…');
-    let r; try { r = await api('/assistant/ask', { text, lang: i18n.lang }); } catch (e) { wait.textContent = e.message; return; }
+    const wait = bubble(t('Thinking…'));
+    let r; try { r = await api('/assistant/ask', { text, lang: i18n.lang, history: history.slice(-6) }); } catch (e) { wait.textContent = e.message; return; }
+    history.push({ who: 'me', text }, { who: 'wdos', text: r.answer });
     wait.textContent = r.answer;
     if (r.link) wait.append(h('div', {}, h('a', { href: r.link.to, onclick: () => { panel.hidden = true; }, text: r.link.label })));
     if (say.checked) speak(r.answer, r.lang || i18n.lang);
     if (r.action) setTimeout(() => act(r.action), say.checked && r.action.type !== 'navigate' ? 900 : 300);
   }
   send.addEventListener('click', () => ask(input.value)); input.addEventListener('keydown', (e) => { if (e.key === 'Enter') ask(input.value); });
+  const history = [];      // this conversation, so follow-up questions are understood
   let rec = null;
   micBtn.addEventListener('click', () => {
     if (!Rec) return;
