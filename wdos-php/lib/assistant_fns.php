@@ -62,16 +62,16 @@ const AS_WORDS = [
 function as_low(string $s): string { return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $s)), 'UTF-8'); }
 function as_has(string $text, string $kind): bool { foreach (AS_WORDS[$kind] as $w) if (as_word_in($text, $w)) return true; return false; }
 /** A word or phrase inside the text, at a word boundary for Latin letters (so "ring" does not match "during"). */
-function as_word_in(string $text, string $w): bool {
+function as_word_in(string $text, string $w, bool $whole = false): bool {
   $w = mb_strtolower($w, 'UTF-8'); if ($w === '') return false;
-  if (preg_match('/^[\p{Latin}\p{M}\d\' ]+$/u', $w)) return (bool) preg_match('/(?<![\p{L}])' . preg_quote($w, '/') . (mb_strlen($w) <= 3 ? '(?![\p{L}])' : '') . '/u', $text);      // short words whole, longer ones also as the start of a word (task, tasks)
+  if (preg_match('/^[\p{Latin}\p{M}\d\' ]+$/u', $w)) return (bool) preg_match('/(?<![\p{L}])' . preg_quote($w, '/') . (($whole || mb_strlen($w) <= 3) ? '(?![\p{L}])' : '') . '/u', $text);      // short words whole, longer ones also as the start of a word (task, tasks)
   return mb_strpos($text, $w) !== false;
 }
 
 /* ---- places named in the question ---------------------------------------------------------------------------- */
 /** The longest name from the list that appears in the text. */
 function as_pick(string $text, array $names): string {
-  $best = ''; foreach ($names as $n) { $n = (string) $n; if (mb_strlen($n) < 3) continue; $k = mb_strtolower($n, 'UTF-8'); if (mb_strlen($k) > mb_strlen($best) && as_word_in($text, $k)) $best = $n; } return $best;
+  $best = ''; foreach ($names as $n) { $n = (string) $n; if (mb_strlen($n) < 3) continue; $k = mb_strtolower($n, 'UTF-8'); if (mb_strlen($k) > mb_strlen($best) && as_word_in($text, $k, true)) $best = $n; }      /* place names whole: Niger State is not in "Nigeria" */ return $best;
 }
 /** The place a question is about: a country, then a state or region, an LGA or district, a ward or cluster, by name. */
 function as_place(string $text, ?array $home): array {
@@ -122,7 +122,7 @@ function as_count(array $u, string $text, string $what): array {
     foreach (lm_seats() as $s) { if (in_array($s['status'], ['on_leave', 'suspended'], true)) continue; if ($n['cc'] !== '' && !lm_inside($s['place'], $n)) continue; if ($net && $s['network'] !== $net) continue;
       $by[$s['network']]++; $lv[$s['level']] = ($lv[$s['level']] ?? 0) + 1; }
     $tot = $by['WGMN'] + $by['WNNN']; $names = world_level_names($n['cc'] ?: 'NG');
-    $parts = []; foreach (LM_LEVELS as $l) if (!empty($lv[$l])) $parts[] = $lv[$l] . ' at ' . strtolower($n['cc'] ? $names[$l] : ST_LEVELS[$l] ?? $l) . ' level';
+    $parts = []; foreach (LM_LEVELS as $l) if (!empty($lv[$l])) $parts[] = $lv[$l] . ' at ' . ($n['cc'] ? $names[$l] : (ST_LEVELS[$l] ?? $l)) . ' level';
     return ['answer' => trim($note . ' ') . "You have $tot volunteer leader" . ($tot === 1 ? '' : 's') . " in $where" . ($net ? " in $net" : '') . ($net ? '.' : ": {$by['WGMN']} WGMN and {$by['WNNN']} WNNN.") . ($parts ? ' That is ' . implode(', ', $parts) . '.' : ''),
       'data' => ['total' => $tot, 'by_network' => $by, 'by_level' => $lv, 'place' => $n], 'link' => $hq && $n['cc'] ? ['#/hq/world/' . $n['cc'] . '?' . http_build_query(array_filter(['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']])), 'Open it on the structure'] : ['#/leadmap', 'Open the leadership map']];
   }
@@ -149,7 +149,7 @@ function as_vacant(array $u, string $text): array {
   $here = array_values(array_filter($d['here'], fn($s) => !$s['holder']));
   $kids = array_values(array_filter($d['children'], fn($c) => $c['vacant'] > 0)); usort($kids, fn($a, $b) => $b['vacant'] <=> $a['vacant']);
   $txt = trim($note . ' ') . ($here ? 'In ' . $d['here_name'] . ', ' . count($here) . ' seat' . (count($here) === 1 ? ' is' : 's are') . ' vacant: ' . implode(', ', array_map(fn($s) => $s['network'] . ' ' . $s['title'], $here)) . '.' : 'Every seat in ' . $d['here_name'] . ' is filled.');
-  if ($kids) $txt .= ' Below it, ' . count($kids) . ' ' . strtolower($d['level_name']) . (count($kids) === 1 ? ' has' : 's have') . ' vacancies, most in ' . implode(', ', array_map(fn($c) => $c['name'] . ' (' . $c['vacant'] . ')', array_slice($kids, 0, 4))) . '.';
+  if ($kids) $txt .= ' Below it, ' . count($kids) . ' ' . $d['level_name'] . (count($kids) === 1 ? ' has' : ' units have') . ' vacancies, most in ' . implode(', ', array_map(fn($c) => $c['name'] . ' (' . $c['vacant'] . ')', array_slice($kids, 0, 4))) . '.';
   return ['answer' => $txt, 'data' => ['vacant_here' => $here, 'children' => array_slice($kids, 0, 10)], 'link' => $hq ? ['#/hq/world/' . $n['cc'] . '?' . http_build_query(array_filter(['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']])), 'Open it on the structure'] : ['#/leadmap', 'Open the leadership map, with a referral link for each vacant seat']];
 }
 function as_due(array $u): array {
