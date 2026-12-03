@@ -294,27 +294,50 @@ if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.getVoices();
 /** Read text aloud, sentence by sentence (one long utterance stops halfway in Chrome), after the engine has settled from any cancel
  *  (an utterance spoken in the same moment as a cancel can be dropped). If the device has not started within four seconds she is told
  *  to check her sound, so silence is never a mystery. Returns false when there is no voice for the language. */
-let sayTimer = null, sayKeep = null;
+let sayTimer = null, sayKeep = null, sayGen = 0, sayAudio = null;
+/** v109.77: read aloud with WODDI's own voice first (an MP3 from the WDOS voice service, played like any sound, so it works even where
+ *  the device has no working voice), in parts that play one after the other, the next one fetched while the current one plays.
+ *  Where the service cannot speak the language, the device's own voice reads it. */
 export function sayAloud(text, lang = i18n.lang, onEnd = () => {}) {
-  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') { toast(t('This device cannot read aloud'), t('The words are on the screen.')); return false; }
-  const v = voiceFor(lang); if (v === null && lang !== 'en') { toast(t('This phone has no voice for') + ' ' + LANGS[lang], t('The words are on the screen.')); return false; }
-  try { speechSynthesis.cancel(); } catch { /* none */ } clearTimeout(sayTimer); clearInterval(sayKeep);
-  const clean = String(text).replace(/\bWDOS\b/g, SAY_WDOS[lang] || 'W Doss').replace(/[•#*_]/g, ' ').replace(/\s+/g, ' ').trim();
-  const parts = []; (clean.match(/[^.!?؟\n]+[.!?؟]*/g) || [clean]).forEach((p) => { p = p.trim(); while (p.length > 220) { const i = p.lastIndexOf(' ', 220) > 80 ? p.lastIndexOf(' ', 220) : 220; parts.push(p.slice(0, i)); p = p.slice(i).trim(); } if (p) parts.push(p); });
-  let started = false;
-  sayTimer = setTimeout(() => {
-    parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = VOICE[lang] || 'en-GB'; u.rate = 0.95; u.volume = 1;
-      u.onstart = () => { started = true; };
-      if (i === parts.length - 1) { u.onend = () => { clearInterval(sayKeep); onEnd(); }; u.onerror = (e) => { clearInterval(sayKeep); if (e.error !== 'interrupted' && e.error !== 'canceled') toast(t('Reading aloud stopped'), t('The words are on the screen.')); onEnd(); }; }
-      speechSynthesis.speak(u); });
-    try { speechSynthesis.resume(); } catch { /* none */ }
-    sayKeep = setInterval(() => { if (!speechSynthesis.speaking) { clearInterval(sayKeep); return; } try { speechSynthesis.resume(); } catch { /* none */ } }, 5000);      // Chrome pauses long speech
-    setTimeout(() => { if (!started && !speechSynthesis.speaking) { toast(t('Your device did not start reading aloud'), t('Check that the sound is on, the volume is up and this tab is not muted, then press Listen again.'), 'bad'); onEnd(); } }, 4000);
-  }, 150);
+  stopSay(); const gen = ++sayGen;
+  const clean = String(text).replace(/[•#*_]/g, ' ').replace(/\s+/g, ' ').trim(); if (!clean) return false;
+  const parts = []; let cur = '';
+  (clean.match(/[^.!?؟]+[.!?؟]*/g) || [clean]).forEach((p) => { p = p.trim(); if ((cur + ' ' + p).length > 600 && cur) { parts.push(cur); cur = p; } else cur = (cur ? cur + ' ' : '') + p; }); if (cur) parts.push(cur);
+  const fetchPart = (i) => fetch('/api/tts', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-WDOS': '1' }, body: JSON.stringify({ text: parts[i], lang }) }).then((r) => r.ok ? r.json() : null).then((d) => (d && d.audio) || null).catch(() => null);
+  let next = fetchPart(0);
+  (async () => {
+    for (let i = 0; i < parts.length; i++) {
+      const src = await next; if (gen !== sayGen) return;
+      if (!src) { if (i === 0) { deviceSay(clean, lang, onEnd, gen); return; } break; }      // no voice service for this language: the device reads it
+      if (i + 1 < parts.length) next = fetchPart(i + 1);
+      const ok = await new Promise((res) => { sayAudio = new Audio(src); sayAudio.onended = () => res(true); sayAudio.onerror = () => res(false);
+        sayAudio.play().then(() => {}).catch(() => { toast(t('Your device did not play the sound'), t('Check that the sound is on, the volume is up and this tab is not muted.'), 'bad'); res(false); }); });
+      if (!ok || gen !== sayGen) break;
+    }
+    if (gen === sayGen) { sayAudio = null; onEnd(); }
+  })();
   return true;
 }
+function stopSay() { sayGen++; clearTimeout(sayTimer); clearInterval(sayKeep); if (sayAudio) { try { sayAudio.pause(); } catch { /* none */ } sayAudio = null; } try { speechSynthesis.cancel(); } catch { /* none */ } }
+export { stopSay };
+/** The device's own voice: sentence by sentence (one long utterance stops halfway in Chrome), kept going, and a clear message if it stays silent. */
+function deviceSay(clean, lang, onEnd, gen) {
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') { toast(t('This device cannot read aloud'), t('The words are on the screen.')); onEnd(); return; }
+  const v = voiceFor(lang); if (v === null && lang !== 'en') { toast(t('This phone has no voice for') + ' ' + LANGS[lang], t('The words are on the screen.')); onEnd(); return; }
+  const said = clean.replace(/\bWDOS\b/g, SAY_WDOS[lang] || 'W Doss');
+  const parts = []; (said.match(/[^.!?؟]+[.!?؟]*/g) || [said]).forEach((p) => { p = p.trim(); while (p.length > 220) { const i = p.lastIndexOf(' ', 220) > 80 ? p.lastIndexOf(' ', 220) : 220; parts.push(p.slice(0, i)); p = p.slice(i).trim(); } if (p) parts.push(p); });
+  let started = false;
+  sayTimer = setTimeout(() => { if (gen !== sayGen) return;
+    parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = VOICE[lang] || 'en-GB'; u.rate = 0.95; u.volume = 1;
+      u.onstart = () => { started = true; };
+      if (i === parts.length - 1) { u.onend = () => { clearInterval(sayKeep); onEnd(); }; u.onerror = () => { clearInterval(sayKeep); onEnd(); }; }
+      speechSynthesis.speak(u); });
+    sayKeep = setInterval(() => { if (!speechSynthesis.speaking) { clearInterval(sayKeep); return; } try { speechSynthesis.resume(); } catch { /* none */ } }, 5000);
+    setTimeout(() => { if (gen === sayGen && !started && !speechSynthesis.speaking) { toast(t('Your device did not start reading aloud'), t('Check that the sound is on, the volume is up and this tab is not muted, then press Listen again.'), 'bad'); onEnd(); } }, 4000);
+  }, 150);
+}
 let guideAudio = null;
-const stopAllListening = () => { try { speechSynthesis.cancel(); } catch { /* no voice engine */ } if (guideAudio) { guideAudio.pause(); guideAudio = null; }
+const stopAllListening = () => { stopSay(); if (guideAudio) { guideAudio.pause(); guideAudio = null; }
   document.querySelectorAll('.listen[aria-pressed="true"]').forEach((x) => { x.setAttribute('aria-pressed', 'false'); x.lastChild.textContent = t(x.dataset.label || 'Listen'); }); };
 function speak(b, raw, stop) {
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') { toast('This phone cannot read aloud', 'The words are on the screen.'); return false; }

@@ -3,7 +3,7 @@
  * switched off with the speaker button), each answer has its own play button, and suggestion chips start a conversation in one tap.
  * It listens in the language she chose for WDOS, answers from WDOS's own records inside her area, and acts: opens a page, rings a
  * person, or starts a group call. */
-import { h, t, icon, toast, i18n, sayAloud } from './ui.js';
+import { h, t, icon, toast, i18n, sayAloud, stopSay } from './ui.js';
 import { api } from './api.js';
 import { app, go } from './app.js';
 
@@ -14,7 +14,7 @@ const CHIPS_LEAD = ['When is my report due?', 'What tasks do I have?', 'Which se
 let mounted = false;
 
 let speakingBtn = null;
-function stopSpeaking() { try { speechSynthesis.cancel(); } catch { /* none */ } if (speakingBtn) { speakingBtn.classList.remove('is-on'); speakingBtn = null; } }
+function stopSpeaking() { stopSay(); if (speakingBtn) { speakingBtn.classList.remove('is-on'); speakingBtn = null; } }
 /* v109.75: read aloud through WDOS's one reader (ui.js sayAloud): the clearest voice on the device, sentence by sentence, and a
    clear message when the device stays silent */
 function speak(text, lang, btn) {

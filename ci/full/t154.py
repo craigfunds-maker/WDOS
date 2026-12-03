@@ -236,6 +236,8 @@ sql("update seats set dashboard_hidden=1 where id=(select id from (select id fro
 g=hq.get(B+'/hq/leaders-glance').json(); ex=hq.post(B+'/hq/ai/executive',json={}).json()['figures']; wt=hq.get(B+'/hq/world').json()['totals']
 chk('a seat HQ marks "not counted" drops from every figure alike', g['total']==ex['leaders']['serving'] and g['presence']['total']==wt['present'], (g['total'],ex['leaders']['serving']))
 sql("update seats set dashboard_hidden=0")
+r=hq.post(B+'/tts',json={'text':'Hello from WDOS.','lang':'en'}); chk('the voice service answers; without its keys it says so, and the page reads with the device voice', r.ok and r.json().get('audio') is None and r.json().get('reason')=='no_voice_service', r.text[:200])
+chk('the voice service needs a sign-in', requests.post(B+'/tts',json={'text':'x'},headers={'X-WDOS':'1'}).status_code==401)
 mem=requests.Session(); mem.headers.update({'X-WDOS':'1'})
 chk('a plain member has no assistant', mem.post(B+'/assistant/ask',json={'text':'help'}).status_code in (401,403))
 sql(f"update users set email='leader@test.local' where id={LID}")
