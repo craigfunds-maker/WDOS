@@ -64,7 +64,7 @@ function ofw_target_progress(array $t): array {
     $c = ofw_seat_count($scope, (string) $t['level'], (string) $t['network']); $value = $c['filled']; $goal = $goal ?? $c['seats'];
     $how = 'Leaders seated at this level, counted from the seat tracker (two seats a place, ' . ($t['network'] ?: 'both networks') . ').';
   } elseif ($t['metric'] === 'chapters') {
-    $w = "c.status='active' AND c.activated_at>=? AND (SELECT COUNT(*) FROM chapter_members cm WHERE cm.chapter_id=c.id AND cm.ended_at IS NULL) BETWEEN 30 AND 50"; $p = [$t['start_on']];
+    $w = "c.status IN ('eligible','active','full') AND COALESCE(c.activated_at, c.created_at)>=? AND (SELECT COUNT(*) FROM chapter_members cm WHERE cm.chapter_id=c.id AND cm.ended_at IS NULL) BETWEEN 30 AND 50"; $p = [$t['start_on']];
     if ($t['network'] !== '') { $w .= ' AND c.network=?'; $p[] = $t['network']; }
     if ($t['scope'] === 'country') { $w .= ' AND c.country_code=?'; $p[] = $t['country_code']; }
     $value = (int) val("SELECT COUNT(*) FROM chapters c WHERE $w", $p); $how = 'Chapters opened since the start date that are established: 30 to 50 members (decision D03).';
@@ -208,7 +208,7 @@ function ofw_letter_send(int $id): void {
 /* ---- 30. chapter health ---- */
 function ofw_chapter_health(string $where = '1=1', array $p = []): array {
   $since30 = gmdate('Y-m-d H:i:s', time() - 30 * 86400); $since90 = gmdate('Y-m-d H:i:s', time() - 90 * 86400); $out = [];
-  foreach (rows("SELECT c.* FROM chapters c WHERE c.status='active' AND $where ORDER BY c.country_code, c.state_region, c.name", $p) as $c) {
+  foreach (rows("SELECT c.* FROM chapters c WHERE c.status IN ('developing','eligible','active','full') AND $where ORDER BY c.country_code, c.state_region, c.name", $p) as $c) {
     $cid = (int) $c['id']; $cap = (int) ($c['target_capacity'] ?: 50);
     $m = row("SELECT COUNT(*) n, SUM(u.last_seen_at>=?) active, SUM(cm.started_at>=?) newer FROM chapter_members cm JOIN users u ON u.id=cm.user_id WHERE cm.chapter_id=? AND cm.ended_at IS NULL AND u.status='active'", [$since30, $since90, $cid]);
     $n = (int) $m['n'];

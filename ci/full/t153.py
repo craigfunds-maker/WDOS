@@ -31,4 +31,6 @@ t=[x for x in hq.get(B+'/targets').json()['items'] if x['title']=='Chapters (syn
 chk('a chapter with 30 members counts as established, one with 29 does not', t['value']==1, t)
 ch={c['code']:c for c in hq.get(B+'/chapter-health').json()['items']}
 chk('below 30 a chapter cannot be functional or thriving', ch['SYN-29']['category'] not in ('functional','thriving') and 'minimum of 30' in ch['SYN-29']['action'], ch['SYN-29'])
+sql("insert into chapters (code,network,country_code,state_region,lga,seq,name,status,members,created_at,target_capacity) values ('SYN-DEV','WGMN','NG','Lagos','Ikeja',2,'SYN-DEV','developing',0,utc_timestamp(),50)")
+chk('a developing chapter (the stage most live chapters are in) has a health score too', any(c['code']=='SYN-DEV' for c in hq.get(B+'/chapter-health').json()['items']))
 print('FAILURES',bad,'OK',ok)
