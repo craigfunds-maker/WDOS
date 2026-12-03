@@ -286,13 +286,24 @@ function world_ensure_country(string $cc): int {
   return $id;
 }
 
+
+/** v109.73: the ONE definition of "a country WODDI is in", used by the dashboard tile, the global structure, the executive summary and
+ *  the assistant alike: an official WGMN or WNNN leader serving there, or an active WODDI Envoy (Azeez, 2 Dec 2026). Code => counts. */
+function presence_countries(): array {
+  static $c = null; if ($c !== null) return $c; $c = [];
+  $base = "FROM seats s JOIN users u ON u.id=s.user_id JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND u.status='active' AND s.dashboard_hidden=0";
+  foreach (rows("SELECT o.country_code code, s.network, COUNT(DISTINCT s.user_id) n $base AND o.country_code<>'' GROUP BY o.country_code, s.network") as $r) $c[(string) $r['code']][$r['network']] = (int) $r['n'];
+  try { foreach (rows("SELECT COALESCE(e.country_code,u.country_code) code, COUNT(*) n FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND COALESCE(e.country_code,u.country_code)<>'' GROUP BY code") as $r) $c[(string) $r['code']]['envoys'] = (int) $r['n']; } catch (PDOException $e) { /* no envoys table */ }
+  unset($c['']); return $c;
+}
+
 /* ---- coverage of the country-level seats ------------------------------------------------------------------------ */
 /** The status of every country-level seat in the world: 197 countries x 2 networks x 2 seats. Worked out from the seats, activations and referrals. */
 function world_country_seats(): array {
   $serving = []; $cut = gmdate('Y-m-d H:i:s', time() - 30 * 86400);
   foreach (rows("SELECT s.id, s.user_id, s.position_code, s.network, s.status, s.acceptance, ou.country_code, u.first_name, u.last_name, u.last_seen_at
                  FROM seats s JOIN org_units ou ON ou.id=s.org_unit_id JOIN users u ON u.id=s.user_id
-                 WHERE s.ends_at IS NULL AND s.position_code IN ('country_rep','deputy_country_rep')") as $s) $serving[$s['country_code'] . '|' . $s['network'] . '|' . $s['position_code']][] = $s;
+                 WHERE s.ends_at IS NULL AND s.dashboard_hidden=0 AND u.status='active' AND s.position_code IN ('country_rep','deputy_country_rep')") as $s) $serving[$s['country_code'] . '|' . $s['network'] . '|' . $s['position_code']][] = $s;
   $pipe = [];
   foreach (rows("SELECT a.id, a.status, a.outcome, a.network, a.position_code, ou.country_code FROM activations a JOIN org_units ou ON ou.id=a.org_unit_id
                  WHERE a.position_code IN ('country_rep','deputy_country_rep') AND NOT (a.status='completed' AND a.outcome<>'selected')") as $a) {
@@ -314,7 +325,7 @@ function world_country_seats(): array {
 /** The world at a glance: every country with its continent, zone, level names, the four country seats per network, and what lies below it. */
 function world_structure(): array {
   $seats = world_country_seats(); $by = []; foreach ($seats as $s) $by[$s['cc']][] = $s;
-  $below = []; foreach (rows("SELECT ou.country_code cc, s.network, COUNT(*) n FROM seats s JOIN org_units ou ON ou.id=s.org_unit_id JOIN positions p ON p.code=s.position_code WHERE s.ends_at IS NULL AND p.level<>'country' GROUP BY ou.country_code, s.network") as $r) $below[$r['cc']][$r['network']] = (int) $r['n'];
+  $below = []; foreach (rows("SELECT ou.country_code cc, s.network, COUNT(DISTINCT s.user_id) n FROM seats s JOIN users u ON u.id=s.user_id JOIN org_units ou ON ou.id=s.org_unit_id JOIN positions p ON p.code=s.position_code WHERE s.ends_at IS NULL AND s.dashboard_hidden=0 AND u.status='active' AND p.level<>'country' GROUP BY ou.country_code, s.network") as $r) $below[$r['cc']][$r['network']] = (int) $r['n'];
   $chap = []; foreach (rows("SELECT country_code cc, COUNT(*) n, COALESCE(SUM(members),0) m FROM chapters WHERE status NOT IN ('merged','closed') GROUP BY country_code") as $r) $chap[$r['cc']] = ['chapters' => (int) $r['n'], 'members' => (int) $r['m']];
   $mem = []; foreach (rows("SELECT country_code cc, COUNT(*) n FROM users WHERE status='active' AND country_code IS NOT NULL AND country_code<>'' GROUP BY country_code") as $r) $mem[$r['cc']] = (int) $r['n'];
   $countries = []; $tot = array_fill_keys(array_keys(COVERAGE_STATUS), 0);
@@ -323,12 +334,13 @@ function world_structure(): array {
     $filled = $cnt['appointed'] + $cnt['active'] + $cnt['inactive'];
     $countries[] = $c + ['levels' => world_level_names($c['code']), 'levels_source' => world_level_source($c['code']), 'seats' => $list, 'counts' => $cnt, 'filled' => $filled, 'of' => 4,
       'leaders_below' => ($below[$c['code']]['WGMN'] ?? 0) + ($below[$c['code']]['WNNN'] ?? 0), 'chapters' => $chap[$c['code']]['chapters'] ?? 0, 'members' => $mem[$c['code']] ?? 0,
-      'present' => isset($mem[$c['code']]) || $filled > 0 || isset($chap[$c['code']])];
+      'present' => isset(presence_countries()[$c['code']]), 'members_only' => !isset(presence_countries()[$c['code']]) && isset($mem[$c['code']])];
   }
   $filledAll = $tot['appointed'] + $tot['active'] + $tot['inactive'];
   $au = array_values(array_filter($countries, fn($c) => $c['au']));
   return ['countries' => $countries, 'statuses' => COVERAGE_STATUS, 'steps' => RECRUIT_STEPS, 'status_step' => COVERAGE_STEP,
-    'totals' => ['countries' => count($countries), 'present' => count(array_filter($countries, fn($c) => $c['present'])), 'seats' => count($seats), 'filled' => $filledAll, 'by_status' => $tot,
+    'totals' => ['countries' => count($countries), 'present' => count(array_filter($countries, fn($c) => $c['present'])), 'members_only' => count(array_filter($countries, fn($c) => $c['members_only'])),
+      'present_rule' => 'A country counts when an official WGMN or WNNN leader serves there or a WODDI Envoy lives there (the same rule as the dashboard tile).', 'seats' => count($seats), 'filled' => $filledAll, 'by_status' => $tot,
       'au_states' => count(world_au()), 'au_present' => count(array_filter($au, fn($c) => $c['present'])), 'au_seats' => count($au) * 4, 'au_filled' => array_sum(array_column($au, 'filled')),
       'continents' => array_count_values(array_column($countries, 'continent'))]];
 }
@@ -340,7 +352,7 @@ function world_drill(string $cc, array $path): array {
   $seatsHere = function (array $place) use ($nets) {
     $o = []; $dd = lm_depth($place); $lvl = LM_LEVELS[$dd - 1];
     foreach ($nets as $net) foreach (LM_SEATS[$lvl] as $pos) {
-      $s = null; foreach (lm_seats() as $x) if ($x['network'] === $net && $x['depth'] === $dd && lm_same($x['place'], $place) && (LM_ALIAS[$x['position_code']] ?? $x['position_code']) === $pos) { $s = $x; break; }
+      $s = null; foreach (lm_seats() as $x) if (empty($x['hidden']) && $x['network'] === $net && $x['depth'] === $dd && lm_same($x['place'], $place) && (LM_ALIAS[$x['position_code']] ?? $x['position_code']) === $pos) { $s = $x; break; }
       $o[] = ['network' => $net, 'position' => $pos, 'title' => lm_title($pos, $net, $place['cc']), 'holder' => $s ? trim($s['person']['first_name'] . ' ' . $s['person']['last_name']) : null, 'status' => $s ? ($s['status'] === 'suspended' ? 'needs_replacement' : 'active') : 'vacant'];
     }
     return $o;

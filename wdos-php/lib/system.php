@@ -119,9 +119,7 @@ route('GET', '/hq/leaders-glance', function () {
   $extra['countries'] = $n("SELECT COUNT(DISTINCT o.country_code) $base");
   $extra['envoy'] = envoy_figures();
   // v109.65: every country WODDI is in: an official leader (either network) or a WODDI Envoy lives there (Azeez, 2 Dec 2026)
-  $pres = [];
-  foreach (rows("SELECT o.country_code code, s.network, COUNT(DISTINCT s.user_id) n $base AND o.country_code<>'' GROUP BY o.country_code, s.network") as $r) $pres[$r['code']][$r['network']] = (int) $r['n'];
-  foreach (rows("SELECT COALESCE(e.country_code,u.country_code) code, COUNT(*) n FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND COALESCE(e.country_code,u.country_code)<>'' GROUP BY code") as $r) $pres[$r['code']]['envoys'] = (int) $r['n'];
+  $pres = presence_countries();      // v109.73: one definition for every figure of "countries we are in"
   $list = [];
   foreach ($pres as $cc => $v) { $cc = (string) $cc; if ($cc === '') continue;
     $name = (string) (val("SELECT name FROM org_units WHERE level='country' AND country_code=? LIMIT 1", [$cc]) ?: country_name($cc));

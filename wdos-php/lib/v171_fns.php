@@ -235,7 +235,7 @@ function oversight_rows(array $f = []): array {
   $ob = []; foreach (rows('SELECT p.user_id, COUNT(*) n FROM onboarding_progress p JOIN onboarding_steps s ON s.code=p.step_code AND s.required=1 AND s.is_active=1 GROUP BY p.user_id') as $r) $ob[(int) $r['user_id']] = (int) $r['n'];
   $out = []; $seen = [];
   foreach (lm_seats() as $s) {
-    if (isset($seen[$s['user_id']]) || in_array($s['status'], ['on_leave', 'suspended'], true)) continue; $seen[$s['user_id']] = true;
+    if (isset($seen[$s['user_id']]) || !empty($s['hidden']) || in_array($s['status'], ['on_leave', 'suspended'], true)) continue; $seen[$s['user_id']] = true;      // the same leaders the dashboard counts
     if (!empty($f['network']) && $s['network'] !== $f['network']) continue;
     if (!empty($f['cc']) && $s['place']['cc'] !== $f['cc']) continue;
     if (!empty($f['level']) && $s['level'] !== $f['level']) continue;
@@ -261,8 +261,8 @@ function exec_figures(): array {
   $chap = row("SELECT COUNT(*) total, COALESCE(SUM(status IN ('eligible','active','full')),0) open_ok, COALESCE(SUM(members>=?),0) at_min FROM chapters WHERE status NOT IN ('merged','closed')", [policy_int('chapter_min_active')]);
   $pend = 0; try { $pend = (int) val("SELECT COUNT(*) FROM chapter_proposals WHERE status IN ('submitted','screening')"); } catch (PDOException $e) { $pend = 0; }
   return ['as_of' => gmdate('Y-m-d H:i'), 'reporting_month' => substr($from, 0, 7), 'report_due' => $due,
-    'structure' => ['countries_in_world' => $ws['countries'], 'countries_present' => $ws['present'], 'country_seats' => $ws['seats'], 'country_seats_filled' => $ws['filled'], 'au_states' => $ws['au_states'], 'au_states_present' => $ws['au_present'], 'seats_by_status' => $ws['by_status']],
-    'leaders' => ['serving' => $n, 'signed_in_14_days' => $c(fn($r) => $r['last_seen_at'] && $r['last_seen_at'] >= gmdate('Y-m-d H:i:s', time() - 14 * 86400)), 'average_compliance_score' => $n ? (int) round(array_sum(array_column($rows, 'score')) / $n) : null,
+    'structure' => ['countries_in_world' => $ws['countries'], 'countries_we_are_in' => $ws['present'], 'countries_we_are_in_rule' => 'an official WGMN or WNNN leader serves there or a WODDI Envoy lives there', 'countries_with_members_but_no_leader_or_envoy' => $ws['members_only'], 'country_seats' => $ws['seats'], 'country_seats_filled' => $ws['filled'], 'au_states' => $ws['au_states'], 'au_states_present' => $ws['au_present'], 'seats_by_status' => $ws['by_status']],
+    'leaders' => ['serving' => (int) val("SELECT COUNT(DISTINCT s.user_id) FROM seats s JOIN users u ON u.id=s.user_id WHERE s.ends_at IS NULL AND u.status='active' AND s.dashboard_hidden=0"), 'tracked_for_compliance' => $n, 'signed_in_14_days' => $c(fn($r) => $r['last_seen_at'] && $r['last_seen_at'] >= gmdate('Y-m-d H:i:s', time() - 14 * 86400)), 'average_compliance_score' => $n ? (int) round(array_sum(array_column($rows, 'score')) / $n) : null,
       'below_50' => $c(fn($r) => $r['score'] < 50), 'onboarding_complete' => $c(fn($r) => $r['onboarding'] >= 100)],
     'reports' => ['expected' => $n, 'submitted' => $c(fn($r) => in_array($r['report'], ['submitted', 'under_review', 'reviewed'], true)), 'reviewed' => $c(fn($r) => $r['report'] === 'reviewed'), 'nil' => $c(fn($r) => $r['report_nil']),
       'overdue' => $c(fn($r) => $r['report'] === 'overdue'), 'returned' => $c(fn($r) => $r['report'] === 'returned'), 'pending' => $c(fn($r) => $r['report'] === 'pending')],
@@ -275,7 +275,7 @@ function exec_figures(): array {
 function exec_rules_text(array $f): string {
   $s = $f['structure']; $r = $f['reports']; $t = $f['tasks']; $l = $f['leaders']; $ch = $f['chapters'];
   $pct = fn($a, $b) => $b ? round(100 * $a / $b) . '%' : 'not measured';
-  $lines = ['OVERVIEW', "- WODDI is present in {$s['countries_present']} of the world's {$s['countries_in_world']} countries, and in {$s['au_states_present']} of the {$s['au_states']} African Union states.",
+  $lines = ['OVERVIEW', "- WODDI is in {$s['countries_we_are_in']} of the world's {$s['countries_in_world']} countries, and in {$s['au_states_present']} of the {$s['au_states']} African Union states.",
     "- {$s['country_seats_filled']} of the {$s['country_seats']} country-level seats are filled ({$pct($s['country_seats_filled'], $s['country_seats'])}). {$l['serving']} volunteer leaders are serving.",
     'REPORTS', "- {$r['submitted']} of {$r['expected']} monthly reports for {$f['reporting_month']} are in ({$pct($r['submitted'], $r['expected'])}); {$r['reviewed']} reviewed, {$r['overdue']} overdue, {$r['returned']} awaiting clarification, {$r['nil']} nil.",
     'TASKS', "- HQ tasks: {$t['hq_assigned']} assigned, {$t['percent_submitted']}% submitted, {$t['approved']} approved, {$t['overdue']} overdue. {$t['leaders_with_overdue_tasks']} leaders have overdue work.",

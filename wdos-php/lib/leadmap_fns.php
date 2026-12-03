@@ -129,7 +129,7 @@ function lm_countries(): array {
 /** Every serving seat, with its whole place worked out once per request. */
 function lm_seats(bool $fresh = false): array {
   static $c = null; if ($c !== null && !$fresh) return $c; $c = [];
-  foreach (rows("SELECT s.id, s.user_id, s.position_code, s.network, s.area_label, s.status, s.acceptance, s.starts_at, s.chapter_id, s.he_for_she, s.lga s_lga, s.community s_comm, s.org_unit_id,
+  foreach (rows("SELECT s.id, s.user_id, s.position_code, s.network, s.area_label, s.status, s.acceptance, s.starts_at, s.chapter_id, s.he_for_she, s.dashboard_hidden, s.lga s_lga, s.community s_comm, s.org_unit_id,
         p.level, p.rank_no, ou.level ou_level, ou.name ou_name, ou.country_code, u.first_name, u.last_name, u.has_photo, u.last_seen_at, u.phone, u.email, u.country_code u_cc, u.state_region u_state, u.lga u_lga,
         u.community u_comm, c.state_region c_state, c.lga c_lga, c.community c_comm, c.name c_name
       FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units ou ON ou.id=s.org_unit_id JOIN users u ON u.id=s.user_id LEFT JOIN chapters c ON c.id=s.chapter_id
@@ -142,7 +142,7 @@ function lm_seats(bool $fresh = false): array {
     $comm = $depth >= 4 ? (string) ($r['s_comm'] !== '' ? $r['s_comm'] : ($lv === 'community_cluster' ? $r['area_label'] : ($r['c_comm'] ?: $r['u_comm']))) : '';
     $place = ['cc' => $cc, 'state' => $depth >= 2 ? $state : '', 'lga' => $lga, 'comm' => $comm, 'chapter' => $depth === 5 ? (int) $r['chapter_id'] : 0];
     $c[] = ['id' => (int) $r['id'], 'user_id' => (int) $r['user_id'], 'code' => LM_ALIAS[$r['position_code']] ?? $r['position_code'], 'position_code' => $r['position_code'], 'network' => $r['network'],
-      'level' => $lv, 'depth' => $depth, 'rank' => (int) $r['rank_no'], 'place' => $place, 'status' => $r['status'], 'acceptance' => $r['acceptance'], 'since' => $r['starts_at'], 'he_for_she' => (int) $r['he_for_she'] === 1,
+      'level' => $lv, 'depth' => $depth, 'rank' => (int) $r['rank_no'], 'place' => $place, 'status' => $r['status'], 'acceptance' => $r['acceptance'], 'hidden' => (int) ($r['dashboard_hidden'] ?? 0) === 1, 'since' => $r['starts_at'], 'he_for_she' => (int) $r['he_for_she'] === 1,
       'chapter_name' => (string) ($r['c_name'] ?? ''), 'area' => $r['area_label'],
       'person' => ['id' => (int) $r['user_id'], 'first_name' => $r['first_name'], 'last_name' => $r['last_name'], 'has_photo' => (int) $r['has_photo'], 'last_seen_at' => $r['last_seen_at'], 'phone' => (string) $r['phone'],
         'from' => trim(implode(', ', array_filter([$r['u_comm'], $r['u_lga'], $r['u_state']])) . ', ' . country_name((string) $r['u_cc']), ', ')]];

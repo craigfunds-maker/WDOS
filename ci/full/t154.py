@@ -227,6 +227,15 @@ r2=hq.post(B+'/assistant/ask',json={'text':'and in Lagos?','lang':'en','history'
 chk('a follow-up uses the conversation', r2.get('intent')=='question' and 'Lagos' in r2['answer'], r2)
 r=A(hq,'please open the seat tracker for me'); chk('AI plan: navigate', r.get('action')=={'type':'navigate','to':'#/hq/seat-tracker'}, r)
 r=A(ld,'ring headquarters now'); chk('AI plan: call HQ', r.get('action',{}).get('to')=='hq', r)
+
+# v109.73: every figure of "countries we are in" and "volunteer leaders" is the same everywhere (Azeez, 3 Dec)
+g=hq.get(B+'/hq/leaders-glance').json(); ex=hq.post(B+'/hq/ai/executive',json={}).json()['figures']; wt=hq.get(B+'/hq/world').json()['totals']
+chk('countries we are in: dashboard tile = global structure = executive summary', g['presence']['total']==wt['present']==ex['structure']['countries_we_are_in'], (g['presence']['total'],wt['present'],ex['structure']['countries_we_are_in']))
+chk('volunteer leaders: dashboard tile = executive summary', g['total']==ex['leaders']['serving'], (g['total'],ex['leaders']['serving']))
+sql("update seats set dashboard_hidden=1 where id=(select id from (select id from seats where ends_at is null order by id desc limit 1) x)")
+g=hq.get(B+'/hq/leaders-glance').json(); ex=hq.post(B+'/hq/ai/executive',json={}).json()['figures']; wt=hq.get(B+'/hq/world').json()['totals']
+chk('a seat HQ marks "not counted" drops from every figure alike', g['total']==ex['leaders']['serving'] and g['presence']['total']==wt['present'], (g['total'],ex['leaders']['serving']))
+sql("update seats set dashboard_hidden=0")
 mem=requests.Session(); mem.headers.update({'X-WDOS':'1'})
 chk('a plain member has no assistant', mem.post(B+'/assistant/ask',json={'text':'help'}).status_code in (401,403))
 sql(f"update users set email='leader@test.local' where id={LID}")

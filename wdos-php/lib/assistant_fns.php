@@ -126,7 +126,7 @@ function as_count(array $u, string $text, string $what): array {
   $where = as_place_label($n);
   if ($what === 'leaders') {
     $by = ['WGMN' => 0, 'WNNN' => 0]; $lv = [];
-    foreach (lm_seats() as $s) { if (in_array($s['status'], ['on_leave', 'suspended'], true)) continue; if ($n['cc'] !== '' && !lm_inside($s['place'], $n)) continue; if ($net && $s['network'] !== $net) continue;
+    foreach (lm_seats() as $s) { if (!empty($s['hidden']) || in_array($s['status'], ['on_leave', 'suspended'], true)) continue; if ($n['cc'] !== '' && !lm_inside($s['place'], $n)) continue; if ($net && $s['network'] !== $net) continue;
       $by[$s['network']]++; $lv[$s['level']] = ($lv[$s['level']] ?? 0) + 1; }
     $tot = $by['WGMN'] + $by['WNNN']; $names = world_level_names($n['cc'] ?: 'NG');
     $parts = []; foreach (LM_LEVELS as $l) if (!empty($lv[$l])) $parts[] = $lv[$l] . ' at ' . ($n['cc'] ? $names[$l] : (ST_LEVELS[$l] ?? $l)) . ' level';
@@ -339,11 +339,11 @@ function as_plan_place(array $p, ?array $home): array {
 function as_facts(array $u, array $n, string $net): array {
   [$hq] = as_scope($u); $nets = $net ? [$net] : ['WGMN', 'WNNN']; $f = ['place' => $n['cc'] === '' ? 'the whole world (all countries)' : lm_place_name($n)];
   $seats = ['WGMN' => 0, 'WNNN' => 0]; $lv = [];
-  foreach (lm_seats() as $s) { if (in_array($s['status'], ['on_leave', 'suspended'], true) || !in_array($s['network'], $nets, true)) continue; if ($n['cc'] !== '' && !lm_inside($s['place'], $n)) continue; $seats[$s['network']]++; $lv[$s['level']][$s['network']] = ($lv[$s['level']][$s['network']] ?? 0) + 1; }
+  foreach (lm_seats() as $s) { if (!empty($s['hidden']) || in_array($s['status'], ['on_leave', 'suspended'], true) || !in_array($s['network'], $nets, true)) continue; if ($n['cc'] !== '' && !lm_inside($s['place'], $n)) continue; $seats[$s['network']]++; $lv[$s['level']][$s['network']] = ($lv[$s['level']][$s['network']] ?? 0) + 1; }
   $f['volunteer_leaders'] = ['total' => array_sum($seats), 'by_network' => $seats, 'by_level' => $lv];
   if ($n['cc'] === '') {
     $w = world_structure(); $T = $w['totals'];
-    $f['world'] = ['countries_in_world' => $T['countries'], 'countries_present' => $T['present'], 'country_seats' => $T['seats'], 'country_seats_filled' => $T['filled'], 'country_seats_by_status' => $T['by_status'], 'african_union_states' => $T['au_states'], 'au_states_present' => $T['au_present']];
+    $f['world'] = ['countries_in_world' => $T['countries'], 'countries_we_are_in' => $T['present'], 'countries_we_are_in_rule' => 'an official WGMN or WNNN leader or a WODDI Envoy there', 'countries_with_members_only' => $T['members_only'], 'country_seats' => $T['seats'], 'country_seats_filled' => $T['filled'], 'country_seats_by_status' => $T['by_status'], 'african_union_states' => $T['au_states'], 'au_states_present' => $T['au_present']];
     $top = $w['countries']; usort($top, fn($a, $b) => $b['members'] <=> $a['members']);
     $f['countries'] = array_map(fn($c) => ['country' => $c['name'], 'members' => $c['members'], 'country_seats_filled' => $c['filled'] . ' of 4', 'leaders_below_country' => $c['leaders_below'], 'chapters' => $c['chapters']], array_slice(array_filter($top, fn($c) => $c['present']), 0, 30));
   } else {
@@ -353,7 +353,7 @@ function as_facts(array $u, array $n, string $net): array {
     // for each place one level down: its own seats, and every leader serving inside it at any level (so rankings are true)
     $col = [1 => 'state', 2 => 'lga', 3 => 'comm'][$d['depth']] ?? null; $kids = $d['children'];
     foreach ($kids as &$k) { $k['leaders_inside'] = ['WGMN' => 0, 'WNNN' => 0]; if (!$col) continue; $pl = $n; $pl[$col] = $k['name'];
-      foreach (lm_seats() as $s) if (in_array($s['network'], $nets, true) && !in_array($s['status'], ['on_leave', 'suspended'], true) && lm_inside($s['place'], $pl)) $k['leaders_inside'][$s['network']]++; }
+      foreach (lm_seats() as $s) if (empty($s['hidden']) && in_array($s['network'], $nets, true) && !in_array($s['status'], ['on_leave', 'suspended'], true) && lm_inside($s['place'], $pl)) $k['leaders_inside'][$s['network']]++; }
     unset($k);
     usort($kids, fn($a, $b) => array_sum($b['leaders_inside']) <=> array_sum($a['leaders_inside']) ?: strcmp($a['name'], $b['name']));
     $f['places_one_level_below'] = ['level' => $d['level_name'], 'count' => count($kids), 'with_no_leader_at_all' => array_values(array_map(fn($c) => $c['name'], array_filter($kids, fn($c) => array_sum($c['leaders_inside']) === 0))),
