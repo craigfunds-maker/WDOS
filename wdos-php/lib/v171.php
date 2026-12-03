@@ -277,7 +277,12 @@ route('GET', '/hq/oversight/export', function () {
   if (($_GET['format'] ?? 'xlsx') === 'pdf') xp_pdf('WDOS-leader-compliance.pdf', 'Leader reports, tasks and compliance', count($rows) . ' serving leaders', [['table' => [['Leader', 'Place', 'Report', 'Tasks %', 'Overdue', 'Score'], array_map(fn($x) => [$x[0], $x[2], $x[4], $x[5], $x[6], $x[9]], $data)]]]);
   xp_xlsx('WDOS-leader-compliance-' . gmdate('Y-m-d') . '.xlsx', 'Leader compliance', $head, $data);
 });
-route('GET', '/hq/ai/executive', function () { $me = require_hq(); $s = exec_summary_latest(); if (!$s || strtotime($s['created_at']) < time() - 86400) $s = exec_summary_build((int) $me['id']); return $s; });
+route('GET', '/hq/ai/executive', function () {
+  $me = require_hq(); $s = exec_summary_latest();
+  // a summary written before the one definition of "countries we are in" (v109.74) is written again, so it never disagrees with the dashboard
+  if (!$s || strtotime($s['created_at']) < time() - 86400 || !isset($s['figures']['structure']['countries_we_are_in'])) $s = exec_summary_build((int) $me['id']);
+  return $s;
+});
 route('POST', '/hq/ai/executive', function () { $me = require_hq(); return exec_summary_build((int) $me['id']); });
 route('GET', '/hq/ai/leader/(\d+)', function ($id) { $me = require_hq(); return leader_ai_note((int) $id, (int) $me['id']); });
 

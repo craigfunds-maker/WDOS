@@ -288,7 +288,7 @@ const SAY_WDOS = { en: 'W Doss', fr: 'W Dosse', pt: 'W Dós', sw: 'Dablyu Dos', 
  * over the network (network voices fall silent on a weak connection), then a natural or Google voice. undefined while voices load. */
 const voiceFor = (lang) => { const vs = speechSynthesis.getVoices(); if (!vs.length) return undefined; const want = (VOICE[lang] || lang).toLowerCase();
   const mine = vs.filter((v) => (v.lang || '').toLowerCase().replace('_', '-').startsWith(lang)); if (!mine.length) return null;
-  const score = (v) => ((v.lang || '').toLowerCase().replace('_', '-') === want ? 4 : 0) + (v.localService ? 3 : 0) + (/natural|neural/i.test(v.name) ? 2 : 0) + (/google/i.test(v.name) ? 1 : 0);
+  const score = (v) => ((v.lang || '').toLowerCase().replace('_', '-') === want ? 3 : 0) + (v.localService ? 5 : 0) + (/natural|neural/i.test(v.name) ? 2 : 0) + (/google/i.test(v.name) ? 1 : 0);
   return mine.sort((a, b) => score(b) - score(a))[0]; };
 if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.getVoices(); speechSynthesis.addEventListener('voiceschanged', () => speechSynthesis.getVoices()); } catch { /* none */ } }
 /** Read text aloud, sentence by sentence (one long utterance stops halfway in Chrome), after the engine has settled from any cancel
