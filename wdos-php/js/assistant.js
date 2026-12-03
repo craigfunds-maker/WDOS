@@ -3,7 +3,7 @@
  * switched off with the speaker button), each answer has its own play button, and suggestion chips start a conversation in one tap.
  * It listens in the language she chose for WDOS, answers from WDOS's own records inside her area, and acts: opens a page, rings a
  * person, or starts a group call. */
-import { h, t, icon, toast, i18n } from './ui.js';
+import { h, t, icon, toast, i18n, sayAloud } from './ui.js';
 import { api } from './api.js';
 import { app, go } from './app.js';
 
@@ -13,28 +13,14 @@ const CHIPS_HQ = ['Structure for all Nigerians', 'Which leadership positions are
 const CHIPS_LEAD = ['When is my report due?', 'What tasks do I have?', 'Which seats are vacant in my area?', 'How many leaders are in my area?', 'How am I doing?', 'Take me to meetings'];
 let mounted = false;
 
-/* the best voice the device has for her language: a natural or Google voice first */
-function bestVoice(lang) {
-  const vs = ('speechSynthesis' in window) ? speechSynthesis.getVoices() : []; const want = (SPEECH[lang] || 'en-GB').toLowerCase(); const two = want.slice(0, 2);
-  const mine = vs.filter((v) => (v.lang || '').toLowerCase().replace('_', '-').startsWith(two));
-  const score = (v) => (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 3 : 0) + ((v.lang || '').toLowerCase() === want ? 2 : 0) + (/female|zira|aria|jenny|libby|sonia|hazel|susan/i.test(v.name) ? 1 : 0);
-  return mine.sort((a, b) => score(b) - score(a))[0] || null;
-}
-if ('speechSynthesis' in window) { try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); } catch { /* none */ } }
 let speakingBtn = null;
 function stopSpeaking() { try { speechSynthesis.cancel(); } catch { /* none */ } if (speakingBtn) { speakingBtn.classList.remove('is-on'); speakingBtn = null; } }
+/* v109.75: read aloud through WDOS's one reader (ui.js sayAloud): the clearest voice on the device, sentence by sentence, and a
+   clear message when the device stays silent */
 function speak(text, lang, btn) {
-  stopSpeaking();
-  if (!('speechSynthesis' in window) || !text) { toast(t('This device cannot read aloud'), t('The answer is on the screen.'), 'bad'); return; }
-  const clean = String(text).replace(/\bWDOS\b/g, 'W Doss').replace(/[•#*]/g, '');
-  const v = bestVoice(lang);
-  if (!v && lang !== 'en') toast(t('This device has no voice for your language yet'), t('The answer is on the screen.'));
-  // long answers are read sentence by sentence (one long utterance stops halfway in some browsers)
-  const parts = clean.match(/[^.!?؟]+[.!?؟]*/g) || [clean];
+  stopSpeaking(); if (!text) return;
   if (btn) { speakingBtn = btn; btn.classList.add('is-on'); }
-  parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = v ? v.lang : (SPEECH[lang] || 'en-GB'); if (v) u.voice = v; u.rate = 0.95;
-    if (i === parts.length - 1) { u.onend = () => { if (btn) btn.classList.remove('is-on'); if (speakingBtn === btn) speakingBtn = null; }; u.onerror = u.onend; }
-    speechSynthesis.speak(u); });
+  if (!sayAloud(text, lang, () => { if (btn) btn.classList.remove('is-on'); if (speakingBtn === btn) speakingBtn = null; }) && btn) btn.classList.remove('is-on');
 }
 
 export function mountAssistant() {
