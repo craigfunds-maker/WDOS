@@ -1036,3 +1036,7 @@ a,button,label,select,input,textarea,summary,[role=button]{touch-action:manipula
 .aisum__sec--wnnn .aisum__ic{background:rgba(124,181,24,.16);color:#6A9E12}.aisum__sec--bad .aisum__ic{background:rgba(229,72,77,.14);color:#E5484D}
 .aisum__sec ul{margin:0;padding-inline-start:18px;display:grid;gap:5px;font-size:14.5px;line-height:1.45}
 .aisum__n{color:#D4006A;font-weight:700}.aisum__sec--wnnn .aisum__n{color:#6A9E12}
+
+/* v109.78 speaker picker in Ask WDOS */
+.asst__speaker { max-width: 150px; height: 32px; border-radius: 16px; border: 1px solid rgba(255,255,255,.45); background: rgba(255,255,255,.15); color: #fff; font: inherit; font-size: 12px; padding: 0 8px; }
+.asst__speaker option { color: #1b1b1f; background: #fff; }

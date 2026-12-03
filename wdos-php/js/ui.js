@@ -295,6 +295,21 @@ if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.getVoices();
  *  (an utterance spoken in the same moment as a cancel can be dropped). If the device has not started within four seconds she is told
  *  to check her sound, so silence is never a mystery. Returns false when there is no voice for the language. */
 let sayTimer = null, sayKeep = null, sayGen = 0, sayAudio = null;
+/* v109.78: which speaker WDOS talks through. Some computers send all sound to a virtual device by default (screen recorders,
+ * live-translation tools such as tranScreen or Palabra), so nothing reaches the person's ears. WDOS then picks the real speakers or
+ * headphones, and the person can choose a speaker in Ask WDOS. The choice is kept on this device only. */
+const VIRTUAL_OUT = /tranScreen|Palabra|VB-?Audio|CABLE|Virtual|Voicemeeter|BlackHole|Soundflower|Loopback|Krisp|NVIDIA Broadcast|Steam Streaming|Zoom|Teams|OBS/i;
+export async function speakerList() {
+  try { const d = await navigator.mediaDevices.enumerateDevices(); return d.filter((x) => x.kind === 'audiooutput' && x.deviceId !== 'communications'); } catch { return []; }
+}
+export function speakerChoice(id) { try { if (id === undefined) return localStorage.getItem('wdos.speaker') || ''; localStorage.setItem('wdos.speaker', id); } catch { /* private mode */ } return id || ''; }
+async function pickSink() {
+  if (!('setSinkId' in HTMLMediaElement.prototype)) return '';
+  const outs = await speakerList(); if (!outs.length) return '';
+  const chosen = speakerChoice(); if (chosen && outs.some((o) => o.deviceId === chosen)) return chosen;
+  const def = outs.find((o) => o.deviceId === 'default'); if (!def || !def.label || !VIRTUAL_OUT.test(def.label)) return '';
+  const real = outs.find((o) => o.deviceId !== 'default' && o.label && !VIRTUAL_OUT.test(o.label)); return real ? real.deviceId : '';
+}
 /** v109.77: read aloud with WODDI's own voice first (an MP3 from the WDOS voice service, played like any sound, so it works even where
  *  the device has no working voice), in parts that play one after the other, the next one fetched while the current one plays.
  *  Where the service cannot speak the language, the device's own voice reads it. */
@@ -310,7 +325,8 @@ export function sayAloud(text, lang = i18n.lang, onEnd = () => {}) {
       const src = await next; if (gen !== sayGen) return;
       if (!src) { if (i === 0) { deviceSay(clean, lang, onEnd, gen); return; } break; }      // no voice service for this language: the device reads it
       if (i + 1 < parts.length) next = fetchPart(i + 1);
-      const ok = await new Promise((res) => { sayAudio = new Audio(src); sayAudio.onended = () => res(true); sayAudio.onerror = () => res(false);
+      const sink = await pickSink(); if (gen !== sayGen) return;
+      const ok = await new Promise(async (res) => { sayAudio = new Audio(src); sayAudio.onended = () => res(true); sayAudio.onerror = () => res(false); if (sink) { try { await sayAudio.setSinkId(sink); } catch { /* the default speaker plays it */ } }
         sayAudio.play().then(() => {}).catch(() => { toast(t('Your device did not play the sound'), t('Check that the sound is on, the volume is up and this tab is not muted.'), 'bad'); res(false); }); });
       if (!ok || gen !== sayGen) break;
     }

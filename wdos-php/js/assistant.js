@@ -3,7 +3,7 @@
  * switched off with the speaker button), each answer has its own play button, and suggestion chips start a conversation in one tap.
  * It listens in the language she chose for WDOS, answers from WDOS's own records inside her area, and acts: opens a page, rings a
  * person, or starts a group call. */
-import { h, t, icon, toast, i18n, sayAloud, stopSay } from './ui.js';
+import { h, t, icon, toast, i18n, sayAloud, stopSay, speakerList, speakerChoice } from './ui.js';
 import { api } from './api.js';
 import { app, go } from './app.js';
 
@@ -32,12 +32,18 @@ export function mountAssistant() {
   const send = h('button', { class: 'asst__send', type: 'button', 'aria-label': t('Ask') }, icon('send', 18));
   const voiceBtn = h('button', { class: 'asst__hbtn' + (talk ? ' is-on' : ''), type: 'button', 'aria-pressed': String(talk), title: t('Read answers aloud') }, icon('volume', 18), h('span', { text: talk ? t('Voice on') : t('Voice off') }));
   voiceBtn.addEventListener('click', () => { talk = !talk; voiceBtn.classList.toggle('is-on', talk); voiceBtn.setAttribute('aria-pressed', String(talk)); voiceBtn.lastChild.textContent = talk ? t('Voice on') : t('Voice off'); if (!talk) stopSpeaking(); try { localStorage.setItem('wdos.asst.say', talk ? '1' : '0'); } catch { /* ignore */ } });
+  // v109.78: choose the speaker WDOS talks through (shown when this computer has more than one)
+  const speakerSel = h('select', { class: 'asst__speaker', 'aria-label': t('Speaker'), title: t('Speaker WDOS talks through'), hidden: true });
+  const fillSpeakers = async () => { const outs = (await speakerList()).filter((o) => o.deviceId !== 'default' && o.label); if (outs.length < 2 || !('setSinkId' in HTMLMediaElement.prototype)) { speakerSel.hidden = true; return; }
+    const cur = speakerChoice(); speakerSel.replaceChildren(h('option', { value: '', text: t('Speaker: automatic') }), ...outs.map((o) => h('option', { value: o.deviceId, text: o.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '') }))); speakerSel.value = outs.some((o) => o.deviceId === cur) ? cur : ''; speakerSel.hidden = false; };
+  speakerSel.addEventListener('change', () => { speakerChoice(speakerSel.value); sayAloud(t('This is the speaker I will use.'), i18n.lang); });
+  try { navigator.mediaDevices.addEventListener('devicechange', fillSpeakers); } catch { /* none */ } fillSpeakers();
   const status = h('div', { class: 'asst__status', hidden: true }, h('span', { class: 'asst__wave' }, h('i'), h('i'), h('i'), h('i'), h('i')), h('span', { text: t('Listening… speak now') }));
   const chips = h('div', { class: 'asst__chips' }, (app.user && app.user.is_hq ? CHIPS_HQ : CHIPS_LEAD).map((c) => h('button', { class: 'asst__chip', type: 'button', onclick: () => ask(t(c)) }, t(c))));
   const panel = h('section', { class: 'asst__panel', role: 'dialog', 'aria-label': t('WDOS assistant'), hidden: true },
     h('header', { class: 'asst__head' }, h('div', { class: 'asst__orb' }, icon('spark', 20)),
       h('div', { class: 'grow' }, h('b', { text: t('Ask WDOS') }), h('small', { text: t('AI assistant · answers from your live WDOS records') })),
-      voiceBtn, h('button', { class: 'asst__hbtn asst__x', type: 'button', 'aria-label': t('Close'), onclick: () => { panel.hidden = true; stopSpeaking(); } }, icon('x', 18))),
+      speakerSel, voiceBtn, h('button', { class: 'asst__hbtn asst__x', type: 'button', 'aria-label': t('Close'), onclick: () => { panel.hidden = true; stopSpeaking(); } }, icon('x', 18))),
     log, status,
     h('footer', { class: 'asst__foot' }, micBtn, h('div', { class: 'asst__field' }, input, send)),
     !Rec ? h('small', { class: 'asst__note', text: t('This browser cannot listen. Type your question instead.') }) : null);
