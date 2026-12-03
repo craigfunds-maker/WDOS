@@ -346,7 +346,10 @@ function world_drill(string $cc, array $path): array {
     return $o;
   };
   $children = [];
-  if ($d < 4) foreach (lm_child_names($n, $nets) as $name) {
+  // one place, one row: a spelling WDOS also holds for the same place (FCT (Abuja) for the Federal Capital Territory) is not counted twice
+  $childNames = lm_child_names($n, $nets); $keys = array_flip(array_map('lm_k', $childNames));
+  $childNames = array_values(array_filter($childNames, fn($x) => !(in_array(lm_k($x), ['fct', 'fct(abuja)', 'fctabuja', 'abuja', 'federalcapitalterritoryabuja'], true) && isset($keys['federalcapitalterritory']))));
+  if ($d < 4) foreach ($childNames as $name) {
     $child = $n; $child[['state', 'lga', 'comm'][$d - 1] ?? 'comm'] = $name;
     $seats = $seatsHere($child); $children[] = ['name' => $name, 'filled' => count(array_filter($seats, fn($s) => $s['holder'])), 'seats' => count($seats), 'vacant' => count(array_filter($seats, fn($s) => !$s['holder']))];
   }

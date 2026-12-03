@@ -348,7 +348,7 @@ function as_facts(array $u, array $n, string $net): array {
     $f['countries'] = array_map(fn($c) => ['country' => $c['name'], 'members' => $c['members'], 'country_seats_filled' => $c['filled'] . ' of 4', 'leaders_below_country' => $c['leaders_below'], 'chapters' => $c['chapters']], array_slice(array_filter($top, fn($c) => $c['present']), 0, 30));
   } else {
     $d = world_drill($n['cc'], ['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']]);
-    $f['level_names_in_this_country'] = $d['country']['levels'];
+    $f['level_names_in_this_country'] = $d['country']['levels']; $f['all_five_levels_in_order'] = array_values($d['country']['levels']);
     $f['seats_at_this_place'] = array_map(fn($s) => ['network' => $s['network'], 'seat' => $s['title'], 'held_by' => $s['holder'] ?: 'VACANT'], array_values(array_filter($d['here'], fn($s) => in_array($s['network'], $nets, true))));
     // for each place one level down: its own seats, and every leader serving inside it at any level (so rankings are true)
     $col = [1 => 'state', 2 => 'lga', 3 => 'comm'][$d['depth']] ?? null; $kids = $d['children'];
@@ -374,7 +374,7 @@ function as_ai_answer(array $u, string $question, array $facts, string $lang, ar
   $ln = defined('AI_LANG_NAMES') && isset(AI_LANG_NAMES[$lang]) ? AI_LANG_NAMES[$lang] : 'English';
   $sys = "You are the WDOS ASSISTANT for WODDI, a women's network. Answer her question in $ln using ONLY the WDOS figures given. Never invent a number, name or place. "
     . "You may add up, compare, rank and count the figures given: the lists are complete for the place unless they say otherwise. Answer the question directly; do not say a figure is \"not explicitly stated\" when you can work it out from the lists. "
-    . "For a structure or overview question, give: the levels and their local names, how many leaders by network, how many of the places below have leaders and which have none, and the vacant seats at this level. "
+    . "For a structure or overview question, give: all five levels in order with their local names (always five, even where some have no leader yet), how many leaders by network, how many of the places below have leaders and which have none, and the vacant seats at this level. "
     . "If the figures truly do not hold the answer, say what WDOS does hold that is closest, and what she can open to see more. Be warm, direct and short: two to five sentences, or a short list where she asks for a list or ranking. "
     . "It will be read aloud, so no tables, no markdown symbols, no em dashes.";
   $usr = ($history ? "Earlier conversation:\n" . as_history($history) . "\n\n" : '') . "=== WDOS FIGURES ===\n" . json_encode($facts, JSON_UNESCAPED_UNICODE) . "\n=== END ===\nHer question: " . $question;
