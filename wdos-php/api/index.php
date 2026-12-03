@@ -482,7 +482,8 @@ require __DIR__ . '/../lib/handoff.php';
 require __DIR__ . '/../lib/staff.php';
 require __DIR__ . '/../lib/staffadmin.php';
 require __DIR__ . '/../lib/opsfw.php';
-require __DIR__ . '/../lib/v171.php';             // v109.71            // v109.68      // v109.65
+require __DIR__ . '/../lib/v171.php';
+require __DIR__ . '/../lib/access.php';           // v109.80: who has signed in to their dashboard             // v109.71            // v109.68      // v109.65
 require __DIR__ . '/../lib/logins.php';
 require __DIR__ . '/../lib/envoy_import.php';  // v109.29: state envoys from a register, signing in with their phone      // v109.25: logins for many leaders at once, as a PDF
 require __DIR__ . '/../lib/guide.php';

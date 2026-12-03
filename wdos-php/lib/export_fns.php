@@ -54,9 +54,23 @@ function xp_pdf(string $file, string $title, string $sub, array $blocks): void {
     if (isset($b['p'])) foreach (xp_wrap((string) $b['p'], 100) as $l) $line($l, 10);
     if (isset($b['kv'])) foreach ($b['kv'] as [$k, $v]) { $vals = xp_wrap((string) $v, 70); $line(mb_substr((string) $k, 0, 40) . ':  ' . array_shift($vals), 10); foreach ($vals as $l) $line('      ' . $l, 10); }
     if (isset($b['table'])) {
-      [$head, $rows] = $b['table']; $n = max(1, count($head)); $w = (int) floor(96 / $n);
+      [$head, $rows] = $b['table']; $n = max(1, count($head));
+      if (isset($b['widths']) && count($b['widths']) === $n) {      // v109.80: set column widths, and long cells wrap onto more lines instead of being cut
+        $ws = array_map('intval', $b['widths']); $unit = 495 / max(1, array_sum($ws));      // each width unit is a share of the 495-point line
+        $row = function (array $r, bool $bold) use ($ws, $unit, &$cur, &$y, &$pages) {
+          $cells = []; foreach (array_values($r) as $i => $v) $cells[] = xp_wrap((string) $v, max(4, (int) floor($ws[$i] * $unit / 4.3))) ?: [''];
+          $h = max(array_map('count', $cells)); if ($y - 12 * $h - 4 < 50) { $pages[] = $cur; $cur = []; $y = 800; }
+          if ($bold) $cur[] = sprintf('0.95 0.9 0.93 rg 46 %d 503 %d re f 0 0 0 rg', $y - 12 * $h - 3, 12 * $h + 2);
+          for ($k = 0; $k < $h; $k++) { $y -= 12; $x = 50.0;
+            foreach ($cells as $i => $c) { if (($c[$k] ?? '') !== '') $cur[] = sprintf('BT /%s 8 Tf %.1F %d Td (%s) Tj ET', $bold ? 'F2' : 'F1', $x, $y, xp_pdf_text($c[$k])); $x += $ws[$i] * $unit; } }
+          $y -= 3; $cur[] = sprintf('0.85 0.85 0.85 RG 0.4 w 46 %d m 549 %d l S 0 0 0 RG', $y + 1, $y + 1);
+        };
+        $row($head, true); foreach ($rows as $r) $row($r, false);
+      } else {
+      $w = (int) floor(96 / $n);
       $fmt = fn(array $r) => implode('  ', array_map(fn($v) => str_pad(mb_substr((string) $v, 0, $w - 2), $w - 2), array_values($r)));
       $line($fmt($head), 8, true); foreach ($rows as $r) $line($fmt($r), 8);
+      }
     }
   }
   $pages[] = $cur;

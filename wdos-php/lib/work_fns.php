@@ -176,11 +176,15 @@ function work_automations(array &$done): void {
       });
       if ($r !== null) $done['task_due'] = $r;
     }
-    // meeting reminders: a week before and three days before (v109.56, the countdown), the day before, one hour before, and as
-    // it starts. Each goes out once, in the app, by push and by email; the email carries the flier and the reply buttons.
-    foreach (rows("SELECT m.*, h.first_name h_first, h.last_name h_last FROM meetings m JOIN users h ON h.id=m.host_id WHERE m.status='scheduled' AND m.starts_at>? AND m.starts_at<=?", [gmdate('Y-m-d H:i:s', time() - 1800), gmdate('Y-m-d H:i:s', time() + 7 * 86400)]) as $m) {
+    // meeting reminders. v109.80 (Azeez, 3 Dec 2026): a countdown every morning from the invitation to the day before ("5 days to go",
+    // then "Tomorrow"), a reminder on the morning of the day, an hour before, 15 minutes before, and "We are live" at the start time.
+    // Each goes out once, in the app, by push and by email; the email carries the flier and the reply buttons. Mornings start at
+    // 07:00 UTC (08:00 in Lagos); the days are counted on the calendar, so a meeting on Monday is "4 days to go" all of Thursday.
+    $morning = (int) gmdate('G') >= 7; $todayUtc = strtotime(gmdate('Y-m-d') . ' 00:00:00 UTC');
+    foreach (rows("SELECT m.*, h.first_name h_first, h.last_name h_last FROM meetings m JOIN users h ON h.id=m.host_id WHERE m.status='scheduled' AND m.starts_at>? AND m.starts_at<=?", [gmdate('Y-m-d H:i:s', time() - 3 * 3600), gmdate('Y-m-d H:i:s', time() + 90 * 86400)]) as $m) {
       $ts = strtotime($m['starts_at'] . ' UTC'); $in = $ts - time(); $what = $m['mode'] === 'in_person' ? 'address' : 'link';
-      // v109.58: once it has started, those who have not joined through WDOS are called again, in the app and on the phone
+      $days = (int) round((strtotime(gmdate('Y-m-d', $ts) . ' 00:00:00 UTC') - $todayUtc) / 86400);
+      // v109.58: once it has been going 5 minutes, those who have not joined through WDOS are called again, in the app and on the phone
       if ($in <= -300) {
         if (strtotime($m['ends_at'] . ' UTC') <= time() || !claim_send('meet_late_' . $m['id'])) continue;
         [$w, $p] = meeting_invited_sql($m); $GLOBALS['wdos_push_image'] = function_exists('flier_push_image') && flier_has($m) ? flier_push_image($m) : '';
@@ -188,12 +192,13 @@ function work_automations(array &$done): void {
         $done['meeting_late_' . $m['id']] = "$n called"; continue;
       }
       // v109.53: the time in each person's own time zone
-      if ($in <= 600) { $key = 'meet_now_'; $t = 'Starting now: '; $b = fn($tz) => 'It begins at ' . tz_when($ts, $tz, false) . '. Open WDOS and press Join meeting.'; }
+      if ($in <= 120) { $key = 'meet_live_'; $t = 'We are live: '; $b = fn($tz) => 'The meeting has started (' . tz_when($ts, $tz, false) . '). Join now through WDOS.'; }
       elseif ($in <= 1200) { $key = 'meet_15_'; $t = 'In 15 minutes: '; $b = fn($tz) => 'Begins at ' . tz_when($ts, $tz, false) . ". Get ready and join through WDOS."; }
-      elseif ($in <= 3600) { $key = 'meet_rem_'; $t = 'Starting soon: '; $b = fn($tz) => 'Begins at ' . tz_when($ts, $tz, false) . ". Open WDOS for the $what."; }
-      elseif ($in > 6 * 86400) { $key = 'meet_wk_'; $t = '7 days to go: '; $b = fn($tz) => 'On ' . tz_when($ts, $tz, true, true) . '. Open WDOS to see the flier and say if you will attend.'; }
-      elseif ($in > 2 * 86400 && $in <= 3 * 86400) { $key = 'meet_3d_'; $t = '3 days to go: '; $b = fn($tz) => 'On ' . tz_when($ts, $tz, true, true) . '. Open WDOS to see the flier and say if you will attend.'; }
-      elseif ($in > 82800 && $in <= 86400) { $key = 'meet_day_'; $t = 'Tomorrow: '; $b = fn($tz) => 'On ' . tz_when($ts, $tz, true, true) . '. Open WDOS to read the agenda and say if you will attend.'; }
+      elseif ($in <= 3900) { $key = 'meet_rem_'; $t = 'In one hour: '; $b = fn($tz) => 'Begins at ' . tz_when($ts, $tz, false) . ". Open WDOS for the $what."; }
+      elseif ($days === 0 && $morning) { $key = 'meet_today_'; $t = 'Today: '; $b = fn($tz) => 'The meeting is today at ' . tz_when($ts, $tz, false) . ". Open WDOS for the $what and the agenda."; }
+      elseif ($days >= 1 && gmdate('Y-m-d', strtotime($m['created_at'] . ' UTC')) === gmdate('Y-m-d')) continue;      // invited today: the invitation is today's message
+      elseif ($days === 1 && $morning) { $key = 'meet_d1_'; $t = 'Tomorrow: '; $b = fn($tz) => 'On ' . tz_when($ts, $tz, true, true) . '. Open WDOS to read the agenda and say if you will attend.'; }
+      elseif ($days >= 2 && $morning) { $key = 'meet_d' . $days . '_' . gmdate('Ymd') . '_'; $t = $days . ' days to go: '; $b = fn($tz) => 'On ' . tz_when($ts, $tz, true, true) . '. Open WDOS to see the flier and say if you will attend.'; }
       else continue;
       if (!claim_send($key . $m['id'])) continue;
       $n = meeting_broadcast($m, $t . mb_substr($m['title'], 0, 120), $b, true);
