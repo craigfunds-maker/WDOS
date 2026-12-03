@@ -1,17 +1,46 @@
 /* v109.71: every serving leader's monthly report, tasks and compliance on one page, scored and filtered, with the AI executive
  * summary at the top and an AI note on any one leader. Exports to Excel and PDF. */
-import { h, t, tf, card, api, toast, table, kpiCard, meter, tag, fmtDate } from '../opsui.js';
-import { sk, empty } from '../ui.js';
+import { h, t, tf, icon, card, api, toast, table, kpiCard, meter, tag, fmtDate } from '../opsui.js';
+import { sk, empty, listenBtn } from '../ui.js';
 
 const REP = { pending: ['Pending', 'pending'], submitted: ['Submitted', 'submitted'], under_review: ['Under review', 'submitted'], reviewed: ['Reviewed', 'approved'], returned: ['Clarification requested', 'returned'], overdue: ['Overdue', 'overdue'] };
 
+/* v109.72: the AI executive summary, designed: a coloured header, the key figures as tiles with meters, each part of the summary as its
+ * own card with an icon, numbers picked out, and a Listen button that reads the whole summary aloud in her language. */
+const SEC = { OVERVIEW: ['globe', 'Overview', 'wgmn'], REPORTS: ['book', 'Reports', 'wnnn'], TASKS: ['tasks', 'Tasks', 'wgmn'], COMPLIANCE: ['check', 'Compliance', 'wnnn'], CHAPTERS: ['grid', 'Chapters', 'wgmn'], 'LEADERS NEEDING ATTENTION': ['users', 'Leaders needing attention', 'bad'], ACTIONS: ['award', 'Actions for HQ', 'wnnn'] };
+const bold = (txt) => { const out = []; String(txt).split(/(\d[\d,.]*%?)/).forEach((p, i) => out.push(i % 2 ? h('b', { class: 'aisum__n', text: p }) : p)); return out; };
+function sumTiles(f) {
+  if (!f) return null; const S = f.structure || {}, R = f.reports || {}, T = f.tasks || {}, L = f.leaders || {}, C = f.chapters || {};
+  const pc = (a, b) => (b ? Math.round(100 * a / b) : 0);
+  const tile = (ic, label, big, sub, p, tone) => h('div', { class: 'aisum__tile aisum__tile--' + tone }, h('div', { class: 'aisum__tl' }, icon(ic, 16), h('span', { text: t(label) })), h('div', { class: 'aisum__big', text: big }), h('small', { text: sub }), p === null ? null : meter(p, p >= 70 ? 'ok' : 'no'));
+  return h('div', { class: 'aisum__tiles' },
+    tile('globe', 'Countries reached', `${S.countries_present ?? 0}/${S.countries_in_world ?? 197}`, tf('{1}% of the world', pc(S.countries_present, S.countries_in_world)), pc(S.countries_present, S.countries_in_world), 'wgmn'),
+    tile('users', 'Country seats filled', `${S.country_seats_filled ?? 0}/${S.country_seats ?? 788}`, tf('{1} leaders serving', L.serving ?? 0), pc(S.country_seats_filled, S.country_seats), 'wnnn'),
+    tile('book', 'Monthly reports in', `${R.submitted ?? 0}/${R.expected ?? 0}`, tf('{1} overdue · {2} reviewed', R.overdue ?? 0, R.reviewed ?? 0), pc(R.submitted, R.expected), 'wgmn'),
+    tile('tasks', 'HQ tasks submitted', (T.percent_submitted ?? 0) + '%', tf('{1} assigned · {2} overdue', T.hq_assigned ?? 0, T.overdue ?? 0), T.hq_assigned ? T.percent_submitted : null, 'wnnn'),
+    tile('check', 'Average compliance', String(L.average_compliance_score ?? '—'), tf('{1} leaders below 50', L.below_50 ?? 0), L.average_compliance_score ?? 0, 'wgmn'),
+    tile('grid', 'Chapters at 30+', `${C.at_minimum_30 ?? 0}/${C.total ?? 0}`, tf('{1} proposals waiting', C.proposals_waiting ?? 0), pc(C.at_minimum_30, C.total), 'wnnn'));
+}
+function sumSections(text) {
+  const secs = []; let cur = null;
+  String(text).split('\n').map((l) => l.trim()).filter(Boolean).forEach((l) => { const k = l.replace(/[:*#]/g, '').trim().toUpperCase();
+    if (/^[A-Z][A-Z ,&]+$/.test(l.replace(/[:*#]/g, '').trim())) { cur = { k, items: [] }; secs.push(cur); } else { if (!cur) { cur = { k: 'OVERVIEW', items: [] }; secs.push(cur); } cur.items.push(l.replace(/^[-*•]\s*/, '')); } });
+  return h('div', { class: 'aisum__grid' }, secs.map((sx) => { const m = SEC[sx.k] || ['spark', sx.k.charAt(0) + sx.k.slice(1).toLowerCase(), 'wgmn'];
+    return h('section', { class: 'aisum__sec aisum__sec--' + m[2] + (sx.k === 'ACTIONS' || sx.k === 'LEADERS NEEDING ATTENTION' ? ' aisum__sec--wide' : '') }, h('h3', {}, h('span', { class: 'aisum__ic' }, icon(m[0], 16)), t(m[1])),
+      h('ul', {}, sx.items.map((it) => h('li', {}, ...bold(it))))); }));
+}
 export function execCard() {
-  const body = h('div', {}, sk.rows(5)); const meta = h('small', { class: 'faint' });
-  const paint = (s) => { meta.textContent = (s.source === 'ai' ? t('Written by the WDOS AI from the figures') : t('Written by WDOS from the figures (the AI service did not answer)')) + ' · ' + fmtDate(s.created_at);
-    body.replaceChildren(h('div', { class: 'aisum', style: 'display:grid;gap:4px' }, String(s.summary).split('\n').filter((l) => l.trim()).map((l) => /^[A-Z][A-Z ,&]+$/.test(l.trim()) ? h('b', { style: 'margin-top:8px', text: t(l.trim()) }) : h('p', { style: 'margin:0', text: l.replace(/^[-*]\s*/, '• ') })))); };
-  const refresh = h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: async () => { refresh.disabled = true; body.replaceChildren(sk.rows(4)); try { paint(await api('/hq/ai/executive', {})); } catch (e) { body.replaceChildren(empty('x', t('The summary did not load'), e.message)); } finally { refresh.disabled = false; } } }, t('Write it again now'));
+  const body = h('div', { class: 'aisum__body' }, sk.rows(5)); const meta = h('small', { class: 'aisum__meta' }); let last = null;
+  const paint = (s) => { last = s; meta.replaceChildren(h('span', { class: 'aisum__pill', text: s.source === 'ai' ? t('Written by AI from live WDOS figures') : t('Written by WDOS from the figures') }), ' ' + fmtDate(s.created_at));
+    body.replaceChildren(...[sumTiles(s.figures), sumSections(s.summary)].filter(Boolean)); };
+  const refresh = h('button', { class: 'btn btn--ghost btn--s aisum__btn', type: 'button', onclick: async () => { refresh.disabled = true; body.replaceChildren(sk.rows(4)); try { paint(await api('/hq/ai/executive', {})); } catch (e) { body.replaceChildren(empty('x', t('The summary did not load'), e.message)); } finally { refresh.disabled = false; } } }, icon('spark', 16), ' ', t('Refresh'));
+  const listen = listenBtn(() => last ? String(last.summary).replace(/^[-*•]\s*/gm, '') : '', 'Listen');
   api('/hq/ai/executive').then(paint).catch((e) => body.replaceChildren(empty('x', t('The summary did not load'), e.message)));
-  return card('AI executive summary', 'Every leader\'s reports, tasks and compliance, the structure and the chapters, summarised for the Founder and HQ. Refreshed every morning.', h('div', { style: 'display:grid;gap:10px' }, body, h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, refresh, h('a', { class: 'btn btn--quiet btn--s', href: '#/hq/oversight', text: t('Every leader, one by one') }), meta)));
+  return h('section', { class: 'card aisum' },
+    h('header', { class: 'aisum__head' }, h('div', { class: 'aisum__orb' }, icon('spark', 24)),
+      h('div', { class: 'grow' }, h('h2', { text: t('AI executive summary') }), h('p', { text: t('Every leader\'s reports, tasks and compliance, the structure and the chapters, summarised for the Founder and HQ. Refreshed every morning.') }), meta),
+      h('div', { class: 'aisum__acts' }, listen, refresh, h('a', { class: 'btn btn--s aisum__btn', href: '#/hq/oversight' }, icon('users', 16), ' ', t('Every leader')))),
+    body);
 }
 
 export async function render(root) {
