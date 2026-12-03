@@ -118,7 +118,9 @@ function chapter_create(string $net, string $cc, string $state, string $lga, str
 }
 /** The first chapter of this catchment with room, lowest number first; a new one if the rules allow; otherwise 0. */
 function chapter_with_room(string $net, string $cc, string $state, string $lga, string $community, bool $lock = false): int {
-  $id = (int) val('SELECT id FROM chapters WHERE network=? AND country_code=? AND state_region=? AND lga=? AND community=? AND status IN ' . CHAPTER_OPEN . ' AND members<COALESCE(target_capacity, ?) ORDER BY seq LIMIT 1' . ($lock ? ' FOR UPDATE' : ''),
+  // v109.71: automatic placement by location fills geographical chapters only; institutional, professional, enterprise, faith,
+  // association and virtual chapters take members by choice
+  $id = (int) val("SELECT id FROM chapters WHERE network=? AND country_code=? AND state_region=? AND lga=? AND community=? AND status IN " . CHAPTER_OPEN . " AND chapter_type='geographical' AND members<COALESCE(target_capacity, ?) ORDER BY seq LIMIT 1" . ($lock ? ' FOR UPDATE' : ''),
     [$net, $cc, $state, $lga, $community, chapter_cap($cc)]);
   if ($id) return $id;
   return policy('chapter_auto_create') === 'on' ? chapter_create($net, $cc, $state, $lga, $community, null) : 0;
@@ -213,7 +215,8 @@ function chapters_backfill(int $maxChapters = 40): int {
 }
 function chapter_shape(array $c): array {
   $cap = chapter_capacity_of($c); $n = (int) $c['members'];
-  return ['target_capacity' => !empty($c['target_capacity']) ? (int) $c['target_capacity'] : null, 'capacity_exception' => (int) ($c['capacity_exception'] ?? 0) === 1, 'zone_id' => !empty($c['zone_id']) ? (int) $c['zone_id'] : null, 'status_note' => (string) ($c['status_note'] ?? ''), 'catchment' => (string) ($c['catchment'] ?? ''), 'id' => (int) $c['id'], 'code' => $c['code'], 'name' => $c['name'], 'network' => $c['network'], 'country_code' => $c['country_code'], 'country' => country_name($c['country_code']),
+  return ['chapter_type' => (string) ($c['chapter_type'] ?? 'geographical'), 'type_label' => defined('CHAPTER_TYPES') ? (CHAPTER_TYPES[$c['chapter_type'] ?? 'geographical'] ?? 'Geographical') : 'Geographical', 'host_name' => (string) ($c['host_name'] ?? ''),
+    'target_capacity' => !empty($c['target_capacity']) ? (int) $c['target_capacity'] : null, 'capacity_exception' => (int) ($c['capacity_exception'] ?? 0) === 1, 'zone_id' => !empty($c['zone_id']) ? (int) $c['zone_id'] : null, 'status_note' => (string) ($c['status_note'] ?? ''), 'catchment' => (string) ($c['catchment'] ?? ''), 'id' => (int) $c['id'], 'code' => $c['code'], 'name' => $c['name'], 'network' => $c['network'], 'country_code' => $c['country_code'], 'country' => country_name($c['country_code']),
     'state_region' => $c['state_region'], 'lga' => $c['lga'], 'community' => $c['community'], 'zone' => $c['zone'], 'seq' => (int) $c['seq'], 'status' => $c['status'], 'status_label' => CHAPTER_STATUS[$c['status']] ?? $c['status'],
     'members' => $n, 'capacity' => $cap, 'minimum' => policy_int('chapter_min_active'), 'plan_next' => $n >= policy_int('chapter_plan_next') && $n < $cap, 'diaspora' => is_diaspora($c['country_code']), 'created_at' => $c['created_at'], 'activated_at' => $c['activated_at']];
 }
@@ -518,7 +521,7 @@ function leader_workspace(array $u, array $seat): array {
   try {
     [$cw, $cp] = chapter_scope_sql($seat);
     $ch = row("SELECT COUNT(*) total, COALESCE(SUM(c.status='full'),0) at_capacity, COALESCE(SUM(c.status='developing'),0) developing FROM chapters c WHERE c.status NOT IN ('merged','closed') AND ($cw)", $cp);
-    $tasks = row("SELECT COUNT(*) open_tasks, COALESCE(SUM(t.due_on<?),0) overdue FROM tasks t WHERE t.status IN ('open','in_progress','submitted') AND (t.assignee_id=? OR t.assigned_by=?)", [gmdate('Y-m-d'), (int) $seat['user_id'], (int) $seat['user_id']]);
+    $tasks = row("SELECT COUNT(*) open_tasks, COALESCE(SUM(t.due_on<?),0) overdue FROM tasks t WHERE t.status IN ('open','in_progress','submitted','under_review','returned') AND (t.assignee_id=? OR t.assigned_by=?)", [gmdate('Y-m-d'), (int) $seat['user_id'], (int) $seat['user_id']]);
     $rep = row("SELECT COUNT(*) due, COALESCE(SUM(r.submitted_at IS NOT NULL),0) submitted FROM report_instances r JOIN org_units o ON o.id=r.org_unit_id WHERE r.network=? AND o.path LIKE ? AND r.due_on IS NOT NULL AND r.due_on>=? AND r.due_on<=?", [$seat['network'], $seat['unit_path'] . '%', gmdate('Y-m-d', time() - 90 * 86400), gmdate('Y-m-d')]);
     return ['chapters' => (int) $ch['total'], 'at_capacity' => (int) $ch['at_capacity'], 'developing' => (int) $ch['developing'], 'open_tasks' => (int) $tasks['open_tasks'], 'overdue' => (int) $tasks['overdue'],
       'reports_due' => (int) $rep['due'], 'reports_submitted' => (int) $rep['submitted'], 'reports_rate' => (int) $rep['due'] ? (int) round(100 * (int) $rep['submitted'] / (int) $rep['due']) : null,

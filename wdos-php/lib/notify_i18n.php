@@ -111,7 +111,7 @@ const NOTE_TEMPLATES = [
     'fr' => ['{1} ne s\'est pas connectée depuis 3 jours', 'Elle a rejoint par votre lien mais n\'a pas ouvert WDOS depuis 3 jours. Envoyez-lui un court message de suivi.'],
     'pt' => ['{1} não entra há 3 dias', 'Ela juntou-se pelo seu link mas não abre o WDOS há 3 dias. Envie-lhe uma mensagem curta de acompanhamento.'],
     'sw' => ['{1} hajaingia kwa siku 3', 'Alijiunga kupitia kiungo chako lakini hajafungua WDOS kwa siku 3. Mtumie ujumbe mfupi wa kufuatilia.']]],
-  ['/^(.+) did not finish her activation$/u', '/^Her 3-day activation time ended before she finished\./u', [
+  ['/^(.+) did not finish her activation$/u', '/^Her activation days ended before she finished\./u', [
     'ar' => ['{1} لم تُكمل التفعيل', 'انتهت مدة تفعيلها ذات الأيام الثلاثة قبل أن تُكمله. أرسلي لها رسالة متابعة قصيرة لتشجيعها.'],
     'fr' => ['{1} n\'a pas terminé son activation', 'Le temps de son activation de 3 jours s\'est terminé avant qu\'elle ne finisse. Envoyez-lui un court message pour l\'encourager.'],
     'pt' => ['{1} não terminou a ativação', 'O tempo da ativação de 3 dias terminou antes de ela concluir. Envie-lhe uma mensagem curta para a encorajar.'],
@@ -163,7 +163,7 @@ const NOTE_META = [
   ['course_open', 'Monthly course opened', 'New course open: {1}', 'Course {1} of 12 is now open for you. Five short lessons, then a quiz for your certificate.', 'Title: {1} is the course. Message: {1} is its number.'],
   ['envoy_approved', 'Envoy: candidate approved', '{1} is now a volunteer leader', 'HQ approved her as {1}. Thank you for bringing her in.', 'Title: {1} is the candidate. Message: {1} is her seat.'],
   ['ref_nosign', 'Referrer: candidate not signing in', '{1} has not signed in for 3 days', 'She joined through your link but has not opened WDOS in 3 days. Send her a short follow-up message.', '{1} is the candidate.'],
-  ['ref_stalled', 'Referrer: activation not finished', '{1} did not finish her activation', 'Her 3-day activation time ended before she finished. Send her a short follow-up message to encourage her.', '{1} is the candidate.'],
+  ['ref_stalled', 'Referrer: activation not finished', '{1} did not finish her activation', 'Her activation days ended before she finished. Send her a short follow-up message to encourage her.', '{1} is the candidate.'],
   ['ref_passed', 'Referrer: candidate passed activation', '{1} passed her activation', 'She scored {1} of 100. WODDI HQ will now decide on her seat.', 'Title: {1} is the candidate. Message: {1} is her score.'],
   ['ref_outcome', 'Referrer: candidate not appointed', '{1} was not appointed this time', 'WODDI HQ recorded this outcome: {1}. You can send her a short message.', 'Title: {1} is the candidate. Message: {1} is the outcome.'],
 ];

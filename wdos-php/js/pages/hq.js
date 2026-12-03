@@ -124,7 +124,8 @@ export async function render(root) {
       h('div', {}, h('small', { class: 'eyebrow', text: t('By country') }), E.by_country.length ? ec : h('p', { class: 'muted', text: t('No envoys yet.') })))));
   }).catch((e) => { glance.replaceChildren(empty('x', 'This did not load', e.message)); kpis.replaceChildren(); });
   const envoyBox = h('div', {}, sk.rows(4));
-  root.append(hero, countdownCard(), pushNudge(), kpis, card('Volunteer leaders', 'WGMN and WNNN leaders on the official list. Every figure opens the leaders behind it.', glance, legend([{ name: 'WGMN', color: seriesColor.WGMN }, { name: 'WNNN', color: seriesColor.WNNN }])),
+  const aiSlot = h('div'); import('./oversight.js').then(({ execCard }) => aiSlot.replaceChildren(execCard())).catch(() => {});      // v109.71: the AI executive summary
+  root.append(hero, countdownCard(), pushNudge(), kpis, aiSlot, card('Volunteer leaders', 'WGMN and WNNN leaders on the official list. Every figure opens the leaders behind it.', glance, legend([{ name: 'WGMN', color: seriesColor.WGMN }, { name: 'WNNN', color: seriesColor.WNNN }])),
     card('Countries we are in', 'Every country with an official WGMN or WNNN leader or a WODDI Envoy. Open a country to see its leaders.', presBox),
     card('WODDI Envoys', 'Who signed in, who accepted the appointment form, and where they are', envoyBox),
     card('Meetings', 'Coming up and just held: who was invited, who replied, who opened the link and who attended', meet, h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings', text: 'Schedule or open meetings' })),

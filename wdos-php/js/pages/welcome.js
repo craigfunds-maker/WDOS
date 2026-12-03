@@ -48,7 +48,7 @@ export async function render(root, params) {
     try { const r = await api('/ref/' + encodeURIComponent(params.ref)); link = r.link; params.network = link.network; }
     catch (e) { root.append(h('div', { class: 'public' }, pubBar(h('a', { class: 'btn btn--quiet', href: '#/login', text: 'Sign in' })), h('main', { class: 'join' }, h('div', { class: 'card', style: 'max-width:560px;margin:40px auto' }, h('div', { class: 'card__body', style: 'display:grid;gap:12px;text-align:center' }, h('h2', { text: 'This invitation link is not active' }), h('p', { class: 'muted', text: 'Ask the person who sent it for a new link, or join WODDI directly.' }), h('div', {}, h('a', { class: 'btn', href: '#/', text: 'Join as a member' }))))), pubFoot())); return; }
   }
-  const envoyLink = !!(link && link.kind === 'envoy');            // an envoy's invitee chooses the position, then goes through the 3-day referral activation
+  const envoyLink = !!(link && link.kind === 'envoy');            // an envoy's invitee chooses the position, then goes through the referral activation (Day 1 to Day 3)
   const candidate = leaderForm || (link && link.position) || envoyLink;
   if (candidate) refMeta = await api(envoyLink ? '/positions?all=1' : '/positions').catch(() => null);   // v109.34: an envoy's candidate sees every volunteer leadership role
   const saved = complete ? {} : await draft.load();
@@ -110,9 +110,12 @@ export async function render(root, params) {
   const geoV = () => encodeURIComponent(app.config.build || '');   // the lists change with each release: never an old cached index
   const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   const stateSlot = h('div'), lgaSlot = h('div');
-  const paintState = () => stateSlot.replaceChildren(h('label', { class: 'field', for: 'f-state' }, h('span', { text: 'State or region' }), stateMode === 'text' ? F.stateText : F.state));
+  /* v109.71: five levels everywhere, the diaspora included, each named as the country names it (Nigeria: State, LGA, Ward; Kenya: County, Sub-County, Ward) */
+  const lvl = (k, dflt) => { const c = countries.find((x) => String(x.id) === F.country.value); return (c && c.levels && c.levels[k]) || dflt; };
+  const paintState = () => { stateSlot.replaceChildren(h('label', { class: 'field', for: 'f-state' }, h('span', { text: t(lvl('state_region', 'State or region')) }), stateMode === 'text' ? F.stateText : F.state));
+    const cl = document.querySelector('label[for="f-community"] > span'); if (cl) cl.textContent = t(lvl('community_cluster', 'Community cluster (ward)')); };
   const diaspora = () => { const c = countries.find((x) => String(x.id) === F.country.value); return !!c && !AFRICA.includes(c.code); };
-  const paintLga = () => { lgaSlot.replaceChildren(h('label', { class: 'field', for: 'f-lga' }, h('span', { text: diaspora() ? 'City' : 'LGA or district' }), lgaMode === 'select' ? F.lgaSel : F.lga)); const cl = document.querySelector('label[for="f-community"] > span'); if (cl) cl.textContent = t(diaspora() ? 'Community cluster (ward, optional)' : 'Community cluster (ward)'); paintEq(); const sl = document.querySelector('label[for="f-state"] > span'); if (sl) sl.textContent = diaspora() ? 'State or province (optional)' : 'State or region'; };
+  const paintLga = () => { lgaSlot.replaceChildren(h('label', { class: 'field', for: 'f-lga' }, h('span', { text: t(lvl('lga', diaspora() ? 'District or city' : 'LGA or district')) }), lgaMode === 'select' ? F.lgaSel : F.lga)); const cl = document.querySelector('label[for="f-community"] > span'); if (cl) cl.textContent = t(diaspora() ? 'Community cluster (ward, optional)' : 'Community cluster (ward)'); paintEq(); const sl = document.querySelector('label[for="f-state"] > span'); if (sl) sl.textContent = diaspora() ? 'State or province (optional)' : 'State or region'; };
   const opt = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
   const normName = (x) => String(x || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(state|region|province|governorate|district|county)\b/g, '').replace(/[^a-z0-9]/g, '');
   const stateCode = () => stateCodes[stateName()] || stateCodes[normName(stateName())] || '';
@@ -230,7 +233,7 @@ export async function render(root, params) {
       F.position = F.position || h('select', { class: 'input', id: 'f-position' }); F.refCat = F.refCat || h('select', { class: 'input', id: 'f-refcat' }, h('option', { value: '', text: 'Choose' }), Object.entries(refMeta.categories).map(([v, l]) => h('option', { value: v, text: l }))); F.refName = F.refName || h('input', { class: 'input', id: 'f-refname', maxlength: 160 });
       const keep = F.position.value; F.position.replaceChildren(h('option', { value: '', text: 'Choose the position' }), ...roleOptions(refMeta.positions, chosen)); F.position.value = keep;
       refBlock = h('fieldset', {}, h('legend', { text: 'The position and where you will serve' }),
-        envoyLink ? h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'muted', style: 'margin:0', text: tf('You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. Your 3-day Referral Activation starts as soon as your account is made.', link.owner) }), h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position being considered for' }), F.position))
+        envoyLink ? h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'muted', style: 'margin:0', text: tf('You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. Your referral activation (Day 1 to Day 3) starts as soon as your account is made.', link.owner) }), h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position being considered for' }), F.position))
         : link ? h('p', { class: 'muted', style: 'margin:0 0 12px', text: tf('You have been referred by {1} for consideration as {2}.', link.owner, link.role + (link.place ? ', ' + link.place : '')) })
           : h('div', { class: 'grid2' }, h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position being considered for' }), F.position), h('label', { class: 'field', for: 'f-refcat' }, h('span', { text: 'Who referred you?' }), F.refCat), h('label', { class: 'field', for: 'f-refname' }, h('span', { text: 'Name of the person who referred you' }), F.refName)),
         envoyLink ? photoField() : null,
@@ -276,7 +279,7 @@ export async function render(root, params) {
       if (!checkAge()) { err.textContent = 'Your date of birth does not match this network. Use the switch link under the date.'; F.dob.focus(); return; }
       const body = { network: chosen, first_name: F.first_name.value, last_name: F.last_name.value, dob: F.dob.value, phone: F.contact.value, country_id: Number(F.country.value) || 0,
         state_id: stateMode === 'select' ? Number(F.state.value) || 0 : 0, state_region: stateMode === 'select' ? '' : stateName(), lga: lgaMode === 'select' ? F.lgaSel.value : F.lga.value, community: F.community.value, ward: diaspora() ? '' : F.ward.value, consent: consent.checked };
-      if (stateMode === 'list' && !body.state_region && !diaspora()) { err.textContent = 'Choose your state or region.'; F.state.focus(); return; }
+      if (stateMode === 'list' && !body.state_region) { err.textContent = t('Choose your') + ' ' + t(lvl('state_region', 'state or region')).toLowerCase() + '.'; F.state.focus(); return; }
       if (lgaMode === 'select' && !body.lga) { err.textContent = 'Choose your LGA.'; F.lgaSel.focus(); return; }
       if (F.vol) body.volunteer_interest = F.vol.value === 'lead' ? F.volRole.value : F.vol.value;
       if (complete && !consent.checked) { err.textContent = t('Please confirm you agree to the Code of Conduct.'); return; }
@@ -331,7 +334,7 @@ export async function render(root, params) {
     const checkStep = (fs) => {
       const has = (el) => fs.contains(el);
       if (has(F.first_name)) { if (F.first_name.value.trim().length < 2 || F.last_name.value.trim().length < 2) { F.first_name.focus(); return 'Enter your first name and surname.'; } if (!F.dob.value) { F.dob.focus(); return 'Enter your date of birth.'; } if (!checkAge()) { F.dob.focus(); return 'Your date of birth does not match this network. Use the switch link under the date.'; } if (F.email && F.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(F.email.value.trim())) { F.email.focus(); return 'That email address is not complete.'; } const digits = F.contact.value.replace(/[^\d]/g, '').length; if (digits < 8 || digits > 15) { F.contact.focus(); return 'Enter your phone number with the country code, for example +234 801 234 5678.'; } }
-      if (has(F.country)) { if (!F.country.value) { F.country.focus(); return 'Choose your country.'; } if (!diaspora() && !stateName() && !(stateMode === 'select' && F.state.value)) { (stateMode === 'text' ? F.stateText : F.state).focus(); return 'Choose your state or region.'; } }
+      if (has(F.country)) { if (!F.country.value) { F.country.focus(); return 'Choose your country.'; } if (!stateName() && !(stateMode === 'select' && F.state.value)) { (stateMode === 'text' ? F.stateText : F.state).focus(); return 'Choose your state or region.'; } }
       if (F.vol && has(F.vol) && F.vol.value === 'lead' && !F.volRole.value) { F.volRole.focus(); return 'Choose the leadership role you are interested in.'; }
       if (F.password && has(F.password)) { if (F.password.value.length < 6) { F.password.focus(); return 'Choose a password or PIN of at least 6 letters or numbers.'; } }
       if (F.position && has(F.position) && envoyLink && !F.position.value) return 'Choose the position you are being considered for.';

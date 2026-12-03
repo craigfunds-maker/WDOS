@@ -44,7 +44,7 @@ route('POST', '/hq/placement/open', function () {
   log_activity((int) $me['id'], null, 'chapter_created', (string) val('SELECT name FROM chapters WHERE id=?', [$first]) . ' (from the placement list)');
   $placed = 0; $made = 1;
   foreach (rows("SELECT * FROM users WHERE status='active' AND chapter_id IS NULL AND network=? AND country_code=? AND COALESCE(state_region,'')=? AND COALESCE(lga,'')=? AND COALESCE(community,'')=? AND participant_class='member' AND role='member' ORDER BY id LIMIT 600", [$net, $cc, $state, $lga, $cm]) as $u) {
-    $cid = (int) val('SELECT id FROM chapters WHERE network=? AND country_code=? AND state_region=? AND lga=? AND community=? AND status IN ' . CHAPTER_OPEN . ' AND members<COALESCE(target_capacity, ?) ORDER BY seq LIMIT 1', [$net, $cc, $state, $lga, $cm, chapter_cap($cc)]);
+    $cid = (int) val('SELECT id FROM chapters WHERE network=? AND country_code=? AND state_region=? AND lga=? AND community=? AND status IN ' . CHAPTER_OPEN . ' AND chapter_type=\'geographical\' AND members<COALESCE(target_capacity, ?) ORDER BY seq LIMIT 1', [$net, $cc, $state, $lga, $cm, chapter_cap($cc)]);
     if (!$cid) { $cid = chapter_create($net, $cc, $state, $lga, $cm, (int) $me['id']); $made++; }
     q("INSERT INTO chapter_members (chapter_id,user_id,network,placed_by,reason,started_at) VALUES (?,?,?,?,'Placed by HQ when the chapter opened',?)", [$cid, (int) $u['id'], $net, 'hq:' . (int) $me['id'], now()]);
     q('UPDATE users SET chapter_id=? WHERE id=?', [$cid, (int) $u['id']]); chapter_refresh($cid); $placed++;

@@ -140,7 +140,7 @@ route('POST', '/hq/members/(\d+)/seat-state', function ($id) {
   } elseif (isset($ends[$to])) {
     q('UPDATE seats SET ends_at=?, end_reason=?, status_note=? WHERE id=?', [now(), $to, $note, (int) $s['id']]);
     // open tasks she was given as a leader go back to the people who assigned them
-    foreach (rows("SELECT DISTINCT assigned_by FROM tasks WHERE assignee_id=? AND assigned_by<>? AND status IN ('open','in_progress','submitted')", [(int) $id, (int) $id]) as $t) notify((int) $t['assigned_by'], 'task', 'A leader you gave tasks to has left her seat', 'Open your tasks to reassign what is still open.', '#/tasks');
+    foreach (rows("SELECT DISTINCT assigned_by FROM tasks WHERE assignee_id=? AND assigned_by<>? AND status IN ('open','in_progress','submitted','under_review','returned')", [(int) $id, (int) $id]) as $t) notify((int) $t['assigned_by'], 'task', 'A leader you gave tasks to has left her seat', 'Open your tasks to reassign what is still open.', '#/tasks');
   } else fail(422, 'Choose a state.', 'state');
   log_activity((int) $me['id'], (int) $id, 'seat_state', ($live[$to] ?? $ends[$to]) . ($note !== '' ? ' · ' . $note : ''));
   notify((int) $id, 'appointment', 'Your leadership appointment: ' . ($live[$to] ?? $ends[$to]), in_array($to, ['on_leave', 'suspended'], true) || isset($ends[$to]) ? 'Your leadership dashboard is closed while this applies. Your membership is not affected.' : 'Your leadership dashboard is open.', '#/');

@@ -25,7 +25,7 @@ ld.post(B+f'/tasks/{t2}/evidence',json={'note':'Meeting held.'})
 r=ld.post(B+f'/tasks/{t2}/status',json={'to':'completed'}); time.sleep(1.5)
 d=ld.get(B+f'/tasks/{t2}').json(); c=d['check']
 chk('incomplete work is flagged with corrections', c and c['verdict']=='needs_correction' and c['status']=='open' and len(c['points'])==2, c)
-chk('and sent back to her (in progress again)', d['task']['status']=='in_progress', d['task']['status'])
+chk('and sent back to her (returned for correction, v109.71)', d['task']['status']=='returned', d['task']['status'])
 chk('the corrections are written on the task', any('work check' in x['body'] for x in d['comments']), d['comments'])
 chk('she is told it needs correction', sql(f"select count(*) from notifications where user_id={lid} and title like 'Needs correction:%'")>='1')
 chk('HQ is told the check flagged it', sql("select count(*) from notifications where title like 'Work check flagged:%'")>='1')

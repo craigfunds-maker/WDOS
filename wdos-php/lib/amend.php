@@ -135,13 +135,13 @@ route('GET', '/chapters/(\d+)', function ($id) {
   $out['recovery_by_leader'] = policy('recovery_by_leader') === 'on' && $acc === 'leader' && $full;
   if ($full && !empty($c['zone_id'])) $out['zone'] = row("SELECT z.id, z.name, z.supervisor_id, CONCAT(u.first_name,' ',u.last_name) supervisor FROM chapter_zones z LEFT JOIN users u ON u.id=z.supervisor_id WHERE z.id=?", [(int) $c['zone_id']]);
   if ($full) {
-    $out['tasks'] = rows("SELECT t.id, t.title, t.status, t.due_on, CONCAT(u.first_name,' ',u.last_name) owner FROM tasks t JOIN users u ON u.id=t.assignee_id WHERE t.chapter_id=? AND t.status IN ('open','in_progress','submitted') ORDER BY (t.due_on IS NULL), t.due_on LIMIT 8", [(int) $id]);
+    $out['tasks'] = rows("SELECT t.id, t.title, t.status, t.due_on, CONCAT(u.first_name,' ',u.last_name) owner FROM tasks t JOIN users u ON u.id=t.assignee_id WHERE t.chapter_id=? AND t.status IN ('open','in_progress','submitted','under_review','returned') ORDER BY (t.due_on IS NULL), t.due_on LIMIT 8", [(int) $id]);
     $out['history'] = rows("SELECT u.first_name, u.last_name, m.started_at, m.ended_at, m.end_reason, m.placed_by, m.reason FROM chapter_members m JOIN users u ON u.id=m.user_id WHERE m.chapter_id=? AND m.ended_at IS NOT NULL ORDER BY m.ended_at DESC LIMIT 30", [(int) $id]);
     $out['stats'] = ['active_7d' => (int) val('SELECT COUNT(*) FROM users WHERE chapter_id=? AND last_seen_at>=?', [(int) $id, gmdate('Y-m-d H:i:s', time() - 7 * 86400)]),
       'journey_active' => (int) val("SELECT COUNT(*) FROM users u JOIN member_journeys j ON j.user_id=u.id WHERE u.chapter_id=? AND j.status='active'", [(int) $id]),
       'journey_open' => (int) val("SELECT COUNT(*) FROM users u JOIN member_journeys j ON j.user_id=u.id WHERE u.chapter_id=? AND j.status<>'active'", [(int) $id]),
       'referrals' => (int) val('SELECT COUNT(*) FROM referrals r JOIN users u ON u.id=r.referrer_id WHERE u.chapter_id=?', [(int) $id]),
-      'tasks_open' => (int) val("SELECT COUNT(*) FROM tasks WHERE chapter_id=? AND status IN ('open','in_progress','submitted')", [(int) $id]),
+      'tasks_open' => (int) val("SELECT COUNT(*) FROM tasks WHERE chapter_id=? AND status IN ('open','in_progress','submitted','under_review','returned')", [(int) $id]),
       'attended' => (int) val("SELECT COUNT(*) FROM meeting_attendance a JOIN users u ON u.id=a.user_id WHERE u.chapter_id=? AND a.status='present' AND a.marked_at>=?", [(int) $id, gmdate('Y-m-d H:i:s', time() - 90 * 86400)]),
       'pending_nearby' => (int) val("SELECT COUNT(*) FROM users WHERE status='active' AND chapter_id IS NULL AND network=? AND country_code=? AND state_region=? AND lga=? AND community=?", [$c['network'], $c['country_code'], $c['state_region'], $c['lga'], $c['community']])];
   }
@@ -378,7 +378,7 @@ route('GET', '/reports/auto', function () {
   $add("SELECT $k k, COUNT(*) referrals FROM referrals r JOIN users u ON u.id=r.referrer_id WHERE $ws GROUP BY $k", $p, ['referrals']);
   $add("SELECT $k k, COUNT(*) leaders FROM seats s JOIN users u ON u.id=s.user_id WHERE s.ends_at IS NULL AND " . str_replace("u.participant_class='member'", '1=1', $ws) . " GROUP BY $k", $p, ['leaders']);
   $add("SELECT $k k, COUNT(*) attended FROM meeting_attendance a JOIN users u ON u.id=a.user_id WHERE a.status='present' AND a.marked_at>=? AND $ws GROUP BY $k", array_merge([gmdate('Y-m-d H:i:s', time() - 90 * 86400)], $p), ['attended']);
-  $add("SELECT $k k, COUNT(*) tasks_open FROM tasks t JOIN users u ON u.id=t.assignee_id WHERE t.status IN ('open','in_progress','submitted') AND $ws GROUP BY $k", $p, ['tasks_open']);
+  $add("SELECT $k k, COUNT(*) tasks_open FROM tasks t JOIN users u ON u.id=t.assignee_id WHERE t.status IN ('open','in_progress','submitted','under_review','returned') AND $ws GROUP BY $k", $p, ['tasks_open']);
   $names = []; if ($next === 'chapter' && $out) foreach (rows('SELECT id, name, status, members FROM chapters WHERE id IN (' . implode(',', array_map('intval', array_keys($out))) . ')') as $c) $names[(string) $c['id']] = $c;
   $rowsOut = [];
   foreach ($out as $key => $r) {

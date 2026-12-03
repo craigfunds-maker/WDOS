@@ -107,7 +107,7 @@ route('POST', '/activation/task/([a-z]{3,20})', function ($key) {
   if (!in_array($key, fw_keys($a['route']), true)) fail(404, 'That task is not part of your activation.', 'not_found');
   $st = fw_state($a); $t = array_column($st['tasks'], null, 'key');
   if (in_array($t[$key]['status'], ['submitted', 'verified'], true)) fail(409, 'You have already sent this task. WODDI HQ may return it to you with remarks.', 'sent');
-  foreach ($st['tasks'] as $x) if ($x['day'] < FW_TASKS[$key][0] && !in_array($x['status'], ['submitted', 'verified'], true)) fail(409, 'Finish Day ' . $x['day'] . ' first: ' . $x['title'] . '.', 'order');
+  foreach ($st['tasks'] as $x) if ($x['key'] !== 'setup' && $x['day'] < FW_TASKS[$key][0] && !in_array($x['status'], ['submitted', 'verified'], true)) fail(409, 'Finish Day ' . $x['day'] . ' first: ' . $x['title'] . '.', 'order');
   [$ev, $files, $officer] = fw_take($key, body(), $a, (int) $u['id']);
   $auto = fw_auto($key, $ev, $a); $was = $t[$key]['status'];
   q('INSERT INTO activation_tasks (activation_id,task_key,status,evidence,files,auto_score,submitted_at,officer_id) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status), evidence=VALUES(evidence), files=VALUES(files), auto_score=VALUES(auto_score),
@@ -266,7 +266,7 @@ route('POST', '/hq/activations/open', function () {
   $unit = row("SELECT id FROM org_units WHERE id=? AND level<>'hq'", [(int) ($b['org_unit_id'] ?? 0)]); if (!$unit) fail(422, 'Choose the country or state.', 'unit');
   $area = str_in('area_label', 120);
   if (in_array($pos['level'], ['lga', 'community_cluster', 'chapter'], true) && $area === '') fail(422, 'Name the LGA, cluster or chapter this position covers.', 'area');
-  // v109.46 (Azeez, 22 Nov): a referred woman does the 3-Day route; only a woman with no referral does the 7-Day route
+  // v109.46 (Azeez, 22 Nov): a referred woman does the referral activation (Day 1 to Day 3); only a woman with no referral does the open activation (Day 1 to Day 7)
   $route = val("SELECT 1 FROM referrals WHERE user_id=? AND (link_id IS NOT NULL OR referrer_name<>'')", [(int) $u['id']]) ? 'ref3' : 'open7';
   $lv = $pos['level'];       // v109.46: the whole place of the seat she is considered for
   $place = ['lga' => in_array($lv, ['lga', 'community_cluster', 'chapter'], true) ? (str_in('lga', 120) ?: ($lv === 'lga' ? $area : (string) $u['lga'])) : '',

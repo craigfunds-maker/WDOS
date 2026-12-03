@@ -49,7 +49,7 @@ route('GET', '/hq/dashboard', function () {
                           FROM users u JOIN org_units ou ON ou.level='country' AND ou.country_code=u.country_code
                           WHERE u.status<>'pending_profile' AND u.network IS NOT NULL GROUP BY u.country_code, ou.name ORDER BY total DESC, ou.name LIMIT 8"),
     'seats_by_level' => $levels,
-    'activations' => function_exists('fw_summary') ? fw_summary($days) : [],      // v109.46: the 3-Day and 7-Day activations, by status, with scores
+    'activations' => function_exists('fw_summary') ? fw_summary($days) : [],      // v109.46: the referral and open activations, by status, with scores
     'recent' => people_brief('1=1', [], 7),
     'activity' => rows("SELECT a.id, a.action, a.detail, a.created_at, COALESCE(NULLIF(TRIM(CONCAT(s.first_name,' ',s.last_name)),''),'A member') AS subject, a.subject_id
                         FROM activity_log a LEFT JOIN users s ON s.id=a.subject_id ORDER BY a.id DESC LIMIT 8"),

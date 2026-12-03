@@ -74,7 +74,7 @@ async function register(body) {
           h('td', {}, h('div', { class: 'tagrow' }, h('span', { class: 'tag' + (a.status === 'submitted' ? ' tag--wgmn' : a.status === 'incomplete' ? ' tag--bad' : ''), text: a.stage }), a.extension_status === 'requested' ? h('span', { class: 'tag tag--bad', text: 'Extension asked' }) : null)),
           h('td', {}, scoreTag(a.score, a.seated)),
           h('td', { class: 'num', text: fmtDate(a.deadline) }), h('td', { text: a.outcome ? d.outcomes[a.outcome] : '' }))))))
-        : empty('route', 'Nothing recorded yet', route === 'ref3' ? 'Candidates appear here as soon as they register through a referral link or the referral form.' : 'Open a 7-Day activation for an applicant after screening, with the button above.')));
+        : empty('route', 'Nothing recorded yet', route === 'ref3' ? 'Candidates appear here as soon as they register through a referral link or the referral form.' : 'Open an activation (Day 1 to Day 7) for an applicant after screening, with the button above.')));
     body.replaceChildren(...parts);
   }
   load();

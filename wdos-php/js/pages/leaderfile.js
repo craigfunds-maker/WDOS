@@ -1,5 +1,5 @@
 /* v109.46: one volunteer leader's activity file, for full accountability: where she comes from, how she came (Envoy or leader referral,
- * 3-Day or 7-Day activation), her seat and the leaders above her, her figures, and every recorded action in the period, newest first.
+ * activation (Day 1 to Day 3, or Day 1 to Day 7)), her seat and the leaders above her, her figures, and every recorded action in the period, newest first.
  * Open to WODDI HQ and to the leaders above her in her own network. */
 import { h, t, tf, icon, avatar, flag, netTag, card, sk, empty, fmtDate, agoIn } from '../ui.js';
 import { api } from '../api.js';

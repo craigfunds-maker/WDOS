@@ -97,7 +97,7 @@ function rp_snapshot(array $node, string $from, string $to, string $template): a
     else { $c['not_submitted']++; if ($late) $c['overdue']++; }
   }
   $i = fn($v) => (int) $v;
-  return [
+  $out = [
     'leadership' => ['filled' => $i($l['filled']), 'active' => $i($l['filled']) - $i($l['inactive']), 'inactive' => $i($l['inactive']), 'appointments' => $i($l['appointments']), 'exits' => $exits],
     'membership' => ['opening' => $i($m['opening']), 'new' => $i($m['newm']), 'closing' => $i($m['closing']), 'active' => $i($m['active'])],
     'compliance' => $c,
@@ -105,6 +105,9 @@ function rp_snapshot(array $node, string $from, string $to, string $template): a
     'tasks' => tasks_snapshot($node, $a, $b), 'meetings' => meetings_snapshot($node, $a, $b),
     'activities' => ['total' => $i($act['total']), 'people_reached' => $i($act['people']), 'follow_ups_open' => $i($act['fu']), 'escalations' => $i($act['esc'])],
   ];
+  // v109.71: the Monthly Reporting Template's own figures, counted from WDOS records so nothing is typed twice
+  if (function_exists('rpx_performance')) { try { $out['performance'] = rpx_performance($node, $from, $to, $out); $out['level_growth'] = rpx_level_growth($node, $from, $to); } catch (Throwable $e) { error_log('[wdos rpx] ' . $e->getMessage()); } }
+  return $out;
 }
 /** Does this report form apply to a seat at this level? The forms name the levels that file them. */
 function rp_applies(array $t, string $positionLevel): bool {
@@ -131,10 +134,12 @@ function rp_reminders_run(): array {
     if ($r && in_array($r['status'], ['submitted', 'approved', 'escalated'], true)) continue;
     $returned = $r && $r['status'] === 'returned';
     if ($days <= 0 && in_array(-$days, array_map('intval', (array) $cfg['before']), true)) {
-      notify((int) $node['user_id'], 'report', $days === 0 ? "Your $label report is due today" : "Your $label report is due in " . (-$days) . ((-$days) === 1 ? ' day' : ' days'), $returned ? 'It was returned for correction. Open it, correct it and resubmit.' : 'Open Reporting to complete and submit it.', '#/reporting'); $n++;
+      $hd = $days === 0 ? "Your $label report is due today" : "Your $label report is due in " . (-$days) . ((-$days) === 1 ? ' day' : ' days'); $tx = $returned ? 'It was returned for correction. Open it, correct it and resubmit.' : 'Open Reporting to complete and submit it.';
+      notify((int) $node['user_id'], 'report', $hd, $tx, '#/reporting'); if (function_exists('person_mail')) person_mail((int) $node['user_id'], 'WDOS: ' . $hd, $hd, '<p>' . htmlspecialchars($tx) . '</p>', '#/reporting'); $n++;
     }
     if ($days > 0 && in_array($days, array_map('intval', (array) $cfg['overdue']), true)) {
-      notify((int) $node['user_id'], 'report', "Your $label report is $days " . ($days === 1 ? 'day' : 'days') . ' overdue', 'Submit it now, or record a nil declaration with the reason.', '#/reporting'); $n++;
+      $hd = "Your $label report is $days " . ($days === 1 ? 'day' : 'days') . ' overdue'; notify((int) $node['user_id'], 'report', $hd, 'Submit it now, or file a Nil Activity Report with the reason.', '#/reporting');
+      if (function_exists('person_mail')) person_mail((int) $node['user_id'], 'WDOS: ' . $hd, $hd, '<p>Submit it now, or file a Nil Activity Report with the reason.</p>', '#/reporting'); $n++;
     }
     if ($days === (int) $cfg['supervisor_day']) {
       $msg = [trim($node['first_name'] . ' ' . $node['last_name']) . "'s $label report is overdue", $node['title'] . ', ' . rp_unit_label($node) . ". It was due $days days ago.", '#/reporting/compliance'];

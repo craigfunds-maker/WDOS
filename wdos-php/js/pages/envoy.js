@@ -1,4 +1,4 @@
-/* The WODDI Envoy's own dashboard: one referral link, the people who joined through it, how far each is in the 3-day activation, tasks, and messages. */
+/* The WODDI Envoy's own dashboard: one referral link, the people who joined through it, how far each is in her activation, Day 1 to Day 3, tasks, and messages. */
 import { h, t, tf, icon, avatar, card, sk, empty, ago, fmt, fmtDate, toast, greeting, netTag } from '../ui.js';
 import { api } from '../api.js';
 import { app } from '../app.js';
@@ -15,7 +15,7 @@ export function stepsBar(a) {
       h('small', { text: t(a.score.decision_label) + ' · ' + tf('Day {1} of {2}', Math.min(n, dn), n) }));
   }
   const dots = h('span', { class: 'steps3', 'aria-label': tf('{1} of 3 days done', a.days_done) }, [1, 2, 3].map((n) => h('i', { class: n <= a.days_done ? 'is-done' : n <= a.days_opened ? 'is-open' : '' })));
-  const label = a.decided ? t('Assessment decided') : a.assessment_submitted ? t('Assessment submitted') : a.days_done >= 3 ? t('3 days done') : a.days_opened ? tf('Day {1} of 3', Math.min(3, a.days_done + 1)) : t('Not started');
+  const label = a.decided ? t('Assessment decided') : a.assessment_submitted ? t('Assessment submitted') : a.days_done >= 3 ? t('Day 3 done') : a.days_opened ? tf('Day {1} of 3', Math.min(3, a.days_done + 1)) : t('Not started');
   return h('span', { style: 'display:inline-flex;gap:8px;align-items:center' }, dots, h('small', { text: label }));
 }
 /* v109.38: Message opens a follow-up with a suggested text that fits where she is */
@@ -28,7 +28,7 @@ function followHref(p) {
 const opts_call = () => !!(app.user && (app.user.can_call || app.user.is_hq));     // v109.45: envoys ring HQ and the people they referred
 export function peopleTable(people, opts = {}) {
   if (!people.length) return empty('users', opts.emptyTitle || 'Nobody has joined through this link yet', opts.emptyText || 'Share the link. Each person who joins appears here, with how far she is in her 3 days.');
-  return h('div', { class: 'tablewrap' }, h('table', { class: 'table table--stack-s' }, h('thead', {}, h('tr', {}, ['Person', 'Joined', '3-day activation and score', 'Last seen', ''].map((c, i) => h('th', { class: i === 1 || i === 3 || i === 4 ? 'hide-s' : '', text: c })))),
+  return h('div', { class: 'tablewrap' }, h('table', { class: 'table table--stack-s' }, h('thead', {}, h('tr', {}, ['Person', 'Joined', 'Activation (Day 1 to Day 3) and score', 'Last seen', ''].map((c, i) => h('th', { class: i === 1 || i === 3 || i === 4 ? 'hide-s' : '', text: c })))),
     h('tbody', {}, people.map((p) => h('tr', { style: 'cursor:default' },
       h('td', {}, h('div', { class: 'who' }, avatar(p, 34), h('div', {}, h('b', { text: `${p.first_name} ${p.last_name}` }), h('small', { class: 'muted', text: [p.network, p.role, p.state_region, p.country].filter(Boolean).join(' · ') }),
         opts.message === false ? null : h('a', { class: 'btn btn--quiet btn--s show-s', 'data-tour': 'envoy-msg', href: followHref(p), style: 'margin-top:6px' }, icon('send', 16), t('Follow up'))))),

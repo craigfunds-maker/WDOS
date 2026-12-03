@@ -15,7 +15,7 @@ const pct = (v) => v === null || v === undefined ? '–' : v + '%';
 const roomChatUrl = (net, place) => { const p = new URLSearchParams({ network: net }); ['cc', 'state', 'lga', 'comm'].forEach((k) => place[k] && p.set(k, place[k])); return '#/rooms/r?' + p.toString(); };
 export const seen = (x) => x ? tf('Seen {1}', agoIn(x)) : t('Not signed in yet');
 
-/** How she came: "Referred by Ada (a WODDI Envoy) · 3-Day Referral Activation, completed". */
+/** How she came: "Referred by Ada (a WODDI Envoy) · referral activation (Day 1 to Day 3), completed". */
 export function cameBy(j) {
   if (!j) return t('Appointed by WODDI HQ');
   const parts = [];
@@ -68,7 +68,7 @@ function linkBox(link) {
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
       h('a', { class: 'btn btn--primary btn--s', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener' }, icon('send', 16), h('span', { text: 'Share on WhatsApp' })),
       navigator.share ? h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => navigator.share({ title: 'WODDI', text: msg }).catch(() => {}), text: 'Share another way' }) : null),
-    h('small', { class: 'faint', text: 'Whoever joins through this link starts her 3-Day Referral Activation for this seat. WODDI HQ approves before she is appointed. You are credited for her.' }));
+    h('small', { class: 'faint', text: 'Whoever joins through this link starts her referral activation (Day 1 to Day 3) for this seat. WODDI HQ approves before she is appointed. You are credited for her.' }));
 }
 
 export async function render(root) {
@@ -117,7 +117,7 @@ export async function render(root) {
     kpi('award', 'Volunteer leaders', d.totals.leaders, [h('span', { text: d.depth ? t('here and below') : t('across WODDI') })]),
     kpi('user', 'Vacant seats', d.totals.vacant_here + d.totals.vacant_next, [h('span', { text: d.depth ? tf('{1} here, {2} one level down', d.totals.vacant_here, d.totals.vacant_next) : tf('{1} country seats', d.totals.vacant_next) })]),
     kpi('users', 'Members', d.totals.members, [h('span', { text: d.network || t('Both networks') })]),
-    kpi('route', 'Candidates in activation', (a.ref3 || 0) + (a.open7 || 0), [h('span', { text: tf('{1} on 3-Day, {2} on 7-Day', a.ref3 || 0, a.open7 || 0) })]));
+    kpi('route', 'Candidates in activation', (a.ref3 || 0) + (a.open7 || 0), [h('span', { text: tf('{1} on the referral activation (Day 1 to Day 3), {2} on the open activation (Day 1 to Day 7)', a.ref3 || 0, a.open7 || 0) })]));
 
   /* ---- the leadership above ---- */
   if (d.above.length) {

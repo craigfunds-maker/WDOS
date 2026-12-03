@@ -10,7 +10,7 @@ const TASK_SELECT = "SELECT t.*, a.first_name a_first, a.last_name a_last, a.has
   FROM tasks t JOIN users a ON a.id=t.assignee_id JOIN users b ON b.id=t.assigned_by";
 
 function task_shape(array $t): array {
-  $open = in_array($t['status'], ['open', 'in_progress', 'submitted'], true);
+  $open = in_array($t['status'], ['open', 'in_progress', 'submitted', 'under_review', 'returned'], true);
   return ['id' => (int) $t['id'], 'title' => $t['title'], 'details' => (string) $t['details'], 'priority' => $t['priority'], 'due_on' => $t['due_on'], 'status' => $t['status'],
     'requires_approval' => (int) $t['requires_approval'] === 1, 'overdue' => $open && $t['due_on'] && $t['due_on'] < work_today(),
     'assignee' => ['id' => (int) $t['assignee_id'], 'first_name' => $t['a_first'], 'last_name' => $t['a_last'], 'has_photo' => (int) $t['a_photo']],
@@ -42,7 +42,8 @@ route('GET', '/tasks', function () {
   $st = (string) ($_GET['status'] ?? '');
   if ($st === 'active') $w .= ' AND t.status IN ' . TASK_OPEN;
   elseif ($st === 'overdue') { $w .= ' AND t.status IN ' . TASK_OPEN . ' AND t.due_on<?'; $p[] = work_today(); }
-  elseif (in_array($st, ['open', 'in_progress', 'submitted', 'completed', 'cancelled'], true)) { $w .= ' AND t.status=?'; $p[] = $st; }
+  elseif (in_array($st, ['open', 'in_progress', 'submitted', 'under_review', 'returned', 'completed', 'cancelled'], true)) { $w .= ' AND t.status=?'; $p[] = $st; }
+  elseif ($st === 'new') { $w .= " AND t.status='open'"; } elseif ($st === 'ongoing') { $w .= " AND t.status IN ('in_progress','returned')"; } elseif ($st === 'done') { $w .= " AND t.status IN ('submitted','under_review','completed')"; }
   if (($s = trim((string) ($_GET['q'] ?? ''))) !== '') { $w .= ' AND t.title LIKE ?'; $p[] = "%$s%"; }
   $total = (int) val("SELECT COUNT(*) FROM tasks t WHERE $w", $p);
   $list = rows(TASK_SELECT . " WHERE $w ORDER BY (t.status IN " . TASK_OPEN . ") DESC, (t.due_on IS NULL), t.due_on, t.id DESC LIMIT 100", $p);
@@ -96,22 +97,28 @@ route('GET', '/tasks/(\d+)', function ($id) {
 route('POST', '/tasks/(\d+)/status', function ($id) {
   $u = require_user(); $t = task_get((int) $id); $r = task_rights($u, $t); $to = str_in('to', 12); $from = $t['status']; $note = str_in('note', 1000);
   $approval = (int) $t['requires_approval'] === 1; $ok = false;
-  if ($to === 'in_progress' && $from === 'open' && $r['mine']) $ok = true;
-  if ($to === 'in_progress' && $from === 'submitted' && $r['manage']) { $ok = true; if (mb_strlen($note) < 3) fail(422, 'Say what needs to be corrected.', 'note'); }           // send back
-  if ($to === 'submitted' && in_array($from, ['open', 'in_progress'], true) && $r['mine'] && $approval) $ok = true;
-  if ($to === 'completed' && in_array($from, ['open', 'in_progress'], true) && $r['mine']) { if ($approval && !$r['manage']) fail(403, 'This task requires approval. Only the assigner or a leader over the unit can complete it.', 'approval'); $ok = true; }
-  if ($to === 'completed' && $from === 'submitted') { if (!$r['manage']) fail(403, 'This task requires approval. Only the assigner or a leader over the unit can complete it.', 'approval'); $ok = true; }
-  if ($to === 'cancelled' && in_array($from, ['open', 'in_progress', 'submitted'], true)) { if (!$r['manage']) fail(403, 'Only the assigner or a leader over the unit can cancel a task.', 'forbidden'); $ok = true; }
+  // v109.71: the Task Assignment Template's statuses: Pending, In progress, Submitted, Under review, Returned for correction, Approved / Completed
+  if ($to === 'in_progress' && in_array($from, ['submitted', 'under_review'], true) && $r['manage'] && !$r['mine']) $to = 'returned';      // "send back" from an older screen
+  if ($to === 'in_progress' && in_array($from, ['open', 'returned'], true) && $r['mine']) $ok = true;
+  if ($to === 'under_review' && $from === 'submitted' && $r['manage']) $ok = true;
+  if ($to === 'returned' && in_array($from, ['submitted', 'under_review'], true) && $r['manage']) { $ok = true; if (mb_strlen($note) < 3) fail(422, 'Say what needs to be corrected.', 'note'); }
+  if ($to === 'submitted' && in_array($from, ['open', 'in_progress', 'returned'], true) && $r['mine'] && $approval) $ok = true;
+  if ($to === 'completed' && in_array($from, ['open', 'in_progress', 'returned'], true) && $r['mine']) { if ($approval && !$r['manage']) fail(403, 'This task requires approval. Only the assigner or a leader over the unit can complete it.', 'approval'); $ok = true; }
+  if ($to === 'completed' && in_array($from, ['submitted', 'under_review'], true)) { if (!$r['manage']) fail(403, 'This task requires approval. Only the assigner or a leader over the unit can complete it.', 'approval'); $ok = true; }
+  if ($to === 'cancelled' && in_array($from, ['open', 'in_progress', 'submitted', 'under_review', 'returned'], true)) { if (!$r['manage']) fail(403, 'Only the assigner or a leader over the unit can cancel a task.', 'forbidden'); $ok = true; }
+  if ($ok && in_array($to, ['submitted', 'completed'], true) && $r['mine'] && function_exists('tc_missing') && ($miss = tc_missing($t)) !== '') fail(422, $miss, 'submission');
   if ($to === 'open' && in_array($from, ['completed', 'cancelled'], true)) { if (!$r['manage']) fail(403, 'Only the assigner or a leader over the unit can reopen a task.', 'forbidden'); $ok = true; }
   if (!$ok) fail(409, "That change is not allowed from the task's current status.", 'transition');
   if ($to === 'completed' && (int) $t['items'] > (int) $t['items_done']) fail(422, 'Tick every checklist item before completing the task.', 'checklist');
   q('UPDATE tasks SET status=?, updated_at=?, completed_at=? WHERE id=?', [$to, now(), $to === 'completed' ? now() : null, (int) $id]);
+  if ($to === 'submitted') try { q('UPDATE tasks SET submitted_at=?, resubmissions=resubmissions+? WHERE id=?', [now(), $from === 'returned' ? 1 : 0, (int) $id]); } catch (PDOException $e) { /* before migration 063 */ }
+  if (function_exists('task_history')) task_history((int) $id, !empty($t['campaign_id']) ? (int) $t['campaign_id'] : null, (int) $u['id'], $to, str_replace('_', ' ', $from) . ' to ' . str_replace('_', ' ', $to) . ($note !== '' ? ': ' . mb_substr($note, 0, 400) : ''));
   if ($note !== '') q('INSERT INTO task_comments (task_id,user_id,body,created_at) VALUES (?,?,?,?)', [(int) $id, (int) $u['id'], $note, now()]);
   log_activity((int) $u['id'], (int) $u['id'] === (int) $t['assignee_id'] ? (int) $t['assigned_by'] : (int) $t['assignee_id'], 'task_status', mb_substr($t['title'], 0, 120) . ': ' . str_replace('_', ' ', $from) . ' to ' . str_replace('_', ' ', $to), 'task', (int) $id);
   $me = work_name($u); $title = mb_substr($t['title'], 0, 110); $url = '#/tasks/' . $id;
   $other = (int) $u['id'] === (int) $t['assignee_id'] ? (int) $t['assigned_by'] : (int) $t['assignee_id'];
   if ($other !== (int) $u['id']) {
-    $msg = ['in_progress' => $from === 'submitted' ? ["Sent back: $title", "$me wrote: $note"] : ["Started: $title", "$me has started this task."], 'submitted' => ["Submitted for review: $title", "$me asks you to approve completion."],
+    $msg = ['in_progress' => ["Started: $title", "$me has started this task."], 'returned' => ["Returned for correction: $title", "$me wrote: $note"], 'under_review' => ["Under review: $title", "$me is reviewing your submission."], 'submitted' => ["Submitted for review: $title", "$me asks you to approve completion."],
       'completed' => ["Completed: $title", $from === 'submitted' ? "$me approved the completion." : "$me marked it completed."], 'cancelled' => ["Cancelled: $title", "$me cancelled this task."], 'open' => ["Reopened: $title", "$me reopened this task."]][$to];
     notify($other, 'task', $msg[0], $msg[1], $url); after_response(fn() => push_drain(10));
   }

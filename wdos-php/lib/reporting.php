@@ -138,7 +138,8 @@ route('POST', '/reporting/report/(\d+)/submit', function ($id) {
   if (!rp_rights($u, $r)['edit'] || !$t) fail(403, 'This report can no longer be submitted.', 'locked');
   [$err, $warn] = rp_validate($r, $t);
   $docs = function_exists('doc_list') ? doc_list('report', (int) $id) : [];
-  if (policy('report_document_required') !== 'no' && (int) $r['is_nil'] !== 1 && !$docs) $err[] = 'Attach the report itself as a PDF or Word (.docx) document before you submit.';
+  // v109.71: on the Monthly Report form the form itself is the report; files are supporting evidence and optional
+  if (empty($t['definition']['form_is_report']) && policy('report_document_required') !== 'no' && (int) $r['is_nil'] !== 1 && !$docs) $err[] = 'Attach the report itself as a PDF or Word (.docx) document before you submit.';
   if ($err) return ['ok' => true, 'submitted' => false, 'errors' => $err, 'warnings' => $warn];
   $node = rp_node_for($r); $snap = $node ? rp_snapshot($node, $r['period_start'], $r['period_end'], $r['template']) : [];
   $onTime = $r['due_on'] ? (int) (rp_today()->format('Y-m-d') <= $r['due_on']) : 1; $again = $r['status'] === 'returned';
@@ -150,6 +151,10 @@ route('POST', '/reporting/report/(\d+)/submit', function ($id) {
   if (!$node || !$node['sup_user'] || !val("SELECT 1 FROM users WHERE id=? AND role IN ('hq_admin','super_admin')", [(int) $node['sup_user']])) notify_hq('report', $title, $bodyText, '#/reporting/r/' . $id);
   if (function_exists('hq_mail')) hq_mail('WDOS report submitted: ' . $r['report_no'] . ' · ' . trim($u['first_name'] . ' ' . $u['last_name']), 'A leader submitted a report', '<p><b>' . htmlspecialchars(trim($u['first_name'] . ' ' . $u['last_name'])) . '</b>' . ($again ? ' resubmitted ' : ' submitted ') . '<b>' . htmlspecialchars($r['report_no']) . '</b>.</p><p>' . htmlspecialchars($r['unit_label']) . '</p><p>' . ($docs ? 'Attached: ' . htmlspecialchars(implode(', ', array_column($docs, 'name'))) : 'No document attached (no-activity declaration).') . '</p>', '#/reporting/r/' . $id);
   log_activity((int) $u['id'], (int) $u['id'], 'report_submitted', $r['report_no'] . ' · ' . $r['unit_label'], 'report', (int) $r['id']);
+  // v109.71: an acknowledgement to the leader, in the app, on the phone and by email
+  try { q('UPDATE report_instances SET acknowledged_at=?, review_opened_at=NULL WHERE id=?', [now(), (int) $id]); } catch (PDOException $e) { /* before migration 063 */ }
+  notify((int) $u['id'], 'report', 'Received: ' . $r['report_no'], 'Thank you. WODDI received your ' . ((int) $r['is_nil'] === 1 ? 'Nil Activity Report' : 'report') . ' on ' . date('j M Y') . ($onTime ? ', on time.' : '.') . ' You will be told when it is reviewed.', '#/reporting/r/' . $id);
+  if (function_exists('person_mail')) person_mail((int) $u['id'], 'WDOS: your report ' . $r['report_no'] . ' was received', 'Your report was received', '<p>Thank you, ' . htmlspecialchars((string) $u['first_name']) . '. WODDI received your report <b>' . htmlspecialchars($r['report_no']) . '</b> (' . htmlspecialchars($r['unit_label']) . ').</p><p>You will be told when it is reviewed, or if HQ asks for clarification.</p>', '#/reporting/r/' . $id);
   after_response(fn() => push_drain(20)); after_response(fn() => mail_drain(6));
   if (function_exists('wc_check_report')) after_response(fn() => wc_check_report((int) $id));   // v109.12: the AI work check
   return ['ok' => true, 'submitted' => true, 'report_no' => $r['report_no'], 'warnings' => $warn];

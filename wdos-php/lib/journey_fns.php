@@ -4,7 +4,7 @@ declare(strict_types=1);
  * (in api/index.php) records the referral and opens the activation. Wording that a candidate reads is
  * taken from the current WDOS; programme content (days, questions, assessment) is data. */
 
-const ACT_ROUTES = ['ref3' => ['label' => '3-Day Referral Activation', 'days' => 3], 'open7' => ['label' => '7-Day Activation', 'days' => 7]];
+const ACT_ROUTES = ['ref3' => ['label' => 'Referral activation, Day 1 to Day 3', 'days' => 3], 'open7' => ['label' => 'Open activation, Day 1 to Day 7', 'days' => 7]];      // v109.71: named by its days, never "3-Day" or "7-Day"
 const ACT_NOTICE = 'Referral and activation are important steps in the process, but they do not guarantee appointment. Activation helps assess readiness for the role.';
 const REF_CATS = ['envoy' => 'A WODDI Envoy', 'focal_person' => 'A WODDI focal person or referral lead', 'volunteer_leader' => 'An existing WODDI volunteer leader', 'individual' => 'An individual who knows WODDI', 'other' => 'Other'];
 const ACT_OUTCOMES = ['selected' => 'Selected', 'reserve' => 'Reserve', 'further_review' => 'Further review', 'alternative_role' => 'Alternative role offered', 'not_selected' => 'Not selected'];
@@ -100,7 +100,7 @@ function referral_attach(int $userId, array $f, $ref): ?int {
     $place = ['lga' => in_array($lvl, ['lga', 'community_cluster', 'chapter'], true) ? (string) (($link['lga'] ?? '') !== '' ? $link['lga'] : ($lvl === 'lga' ? $area : $f['lga'])) : '',
       'community' => in_array($lvl, ['community_cluster', 'chapter'], true) ? (string) (($link['community'] ?? '') !== '' ? $link['community'] : ($lvl === 'community_cluster' ? $area : $f['community'])) : '',
       'chapter_id' => $link['chapter_id'] ?? null];
-    // v109.46 (Azeez, 22 Nov): anyone who came by a referral (a link, or a person she names) does the 3-Day route; only a woman with no referral does 7 days
+    // v109.46 (Azeez, 22 Nov): anyone who came by a referral (a link, or a person she names) does the referral activation (Day 1 to Day 3); only a woman with no referral does 7 days
     $aid = activation_start($userId, ($link || $name !== '') ? 'ref3' : 'open7', $f['network'], $pos['code'], $unitId, (string) $area, $name, $place);
     if (!$aid) return null;
     notify_hq('activation', (ACT_ROUTES[(string) val('SELECT route FROM activations WHERE id=?', [$aid])]['label'] ?? 'Activation') . ' started: ' . $who, position_title($pos['code'], $f['network']) . ', ' . $f['state_region'] . ', ' . country_name($f['country_code']) . ($name !== '' ? ". Referred by $name." : '.'), '#/referrals/activations/' . $aid);
@@ -168,7 +168,7 @@ function activation_approve(array $a, int $byId): string {
   $u = row('SELECT * FROM users WHERE id=?', [$uid]);
   $site = function_exists('app_origin') ? app_origin() : '';
   if ($u && filter_var($u['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local|example)$/', $u['email'])) {
-    $body = '<p>Dear ' . htmlspecialchars($u['first_name']) . ',</p><p>You passed your 3-Day Referral Activation and WODDI Headquarters has approved you as <b>' . htmlspecialchars($title) . '</b>.</p>'
+    $body = '<p>Dear ' . htmlspecialchars($u['first_name']) . ',</p><p>You passed your referral activation (Day 1 to Day 3) and WODDI Headquarters has approved you as <b>' . htmlspecialchars($title) . '</b>.</p>'
       . '<p>Sign in to WDOS to read and accept your Volunteer Leadership Agreement. Your leader dashboard opens straight after.</p><p>No Woman Is Left Out.</p>';
     mail_queue($u['email'], trim($u['first_name'] . ' ' . $u['last_name']), 'You are now a WODDI volunteer leader', mail_wrap('Congratulations, you are approved', $body, 'Open WDOS', $site . '/#/appointment'));
   }
@@ -177,7 +177,7 @@ function activation_approve(array $a, int $byId): string {
     $who = trim(($u['first_name'] ?? '') . ' ' . ($u['last_name'] ?? ''));
     notify((int) $ref['referrer_id'], 'activation', $who . ' is now a volunteer leader', 'HQ approved her as ' . $title . '. Thank you for bringing her in.', '#/');
     if (filter_var($ref['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local|example)$/', $ref['email']))
-      mail_queue($ref['email'], (string) $ref['first_name'], $who . ' is now a WODDI volunteer leader', mail_wrap('Your candidate was approved', '<p>Dear ' . htmlspecialchars((string) $ref['first_name']) . ',</p><p>' . htmlspecialchars($who) . ' passed her 3-Day Referral Activation and WODDI Headquarters approved her as <b>' . htmlspecialchars($title) . '</b>.</p><p>Thank you for bringing her in.</p>', 'Open my dashboard', $site . '/#/'));
+      mail_queue($ref['email'], (string) $ref['first_name'], $who . ' is now a WODDI volunteer leader', mail_wrap('Your candidate was approved', '<p>Dear ' . htmlspecialchars((string) $ref['first_name']) . ',</p><p>' . htmlspecialchars($who) . ' passed her referral activation (Day 1 to Day 3) and WODDI Headquarters approved her as <b>' . htmlspecialchars($title) . '</b>.</p><p>Thank you for bringing her in.</p>', 'Open my dashboard', $site . '/#/'));
   }
   after_response(function () { mail_drain(6); push_drain(10); });
   return $title;
@@ -189,7 +189,7 @@ function activation_approve(array $a, int $byId): string {
  * and every email carries a button that opens a follow-up message to the candidate with a suggested text. */
 const REF_NEWS = [
   'nosign'  => ['{name} has not signed in for 3 days', 'She joined through your link but has not opened WDOS in 3 days. Send her a short follow-up message.'],
-  'stalled' => ['{name} did not finish her activation', 'Her 3-day activation time ended before she finished. Send her a short follow-up message to encourage her.'],
+  'stalled' => ['{name} did not finish her activation', 'Her activation days ended before she finished. Send her a short follow-up message to encourage her.'],
   'passed'  => ['{name} passed her activation', 'She scored {x} of 100. WODDI HQ will now decide on her seat.'],
   'outcome' => ['{name} was not appointed this time', 'WODDI HQ recorded this outcome: {x}. You can send her a short message.'],
 ];

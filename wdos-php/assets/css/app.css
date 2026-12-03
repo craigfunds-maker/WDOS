@@ -973,3 +973,14 @@ a,button,label,select,input,textarea,summary,[role=button]{touch-action:manipula
 .flier-lang img{width:100%;border-radius:10px;display:block;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 .flier-lang__none{aspect-ratio:4/5;border:2px dashed rgba(212,0,106,.4);border-radius:10px;display:grid;place-items:center;font-size:13px;text-align:center;padding:8px}
 .flier-lang{min-width:0}.flier-lang a{display:block}
+/* v109.71: the WDOS voice assistant */
+.asst__fab{position:fixed;inset-inline-end:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;width:56px;height:56px;border-radius:50%;border:0;background:#D4006A;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);display:grid;place-items:center;cursor:pointer}
+.asst__fab:focus-visible{outline:3px solid #7CB518;outline-offset:2px}
+.asst__panel{position:fixed;inset-inline-end:16px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:61;width:min(420px,calc(100vw - 32px));max-height:70vh;overflow:auto}
+.asst__log{display:grid;gap:8px;max-height:44vh;overflow:auto}
+.asst__b{background:rgba(127,127,127,.16);color:inherit;border-radius:12px;padding:8px 12px;font-size:15px;white-space:pre-wrap;justify-self:start;max-width:92%}
+.asst__b--me{background:#D4006A;color:#fff;justify-self:end}
+.asst__b a{display:inline-block;margin-top:6px}
+.asst__mic.is-on{animation:asstp 1s infinite}
+@keyframes asstp{0%,100%{box-shadow:0 0 0 0 rgba(124,181,24,.6)}50%{box-shadow:0 0 0 8px rgba(124,181,24,0)}}
+@media print{.asst__fab,.asst__panel{display:none}}

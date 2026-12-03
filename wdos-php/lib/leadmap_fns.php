@@ -180,7 +180,7 @@ function lm_can_open(array $v, array $n): string {
 
 /* ---- the journey a leader came by, and her figures ------------------------------------------------------------- */
 function lm_in(array $ids): string { $ids = array_values(array_unique(array_map('intval', $ids))); return $ids ? implode(',', $ids) : '0'; }
-/** How each leader came in: who referred her (an Envoy, a leader, someone else), and her 3-Day or 7-Day activation. */
+/** How each leader came in: who referred her (an Envoy, a leader, someone else), and her activation (Day 1 to Day 3, or Day 1 to Day 7). */
 function lm_journeys(array $ids): array {
   $out = []; $in = lm_in($ids);
   foreach (rows("SELECT r.user_id, r.category, r.referrer_name, r.referrer_id, r.created_at, ru.role ref_role FROM referrals r LEFT JOIN users ru ON ru.id=r.referrer_id WHERE r.user_id IN ($in)") as $r)

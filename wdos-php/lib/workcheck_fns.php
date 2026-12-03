@@ -67,7 +67,7 @@ function wc_check_task(int $taskId): void {
   $c = wc_run('task', $taskId, (int) $t['assignee_id'], $asked, $handed, $u ? [$u['first_name'], $u['last_name']] : []);
   if (!$c || $c['verdict'] !== 'needs_correction') return;
   // sent back to her with the corrections; HQ sees the flag and can still mark it done
-  q("UPDATE tasks SET status='in_progress', completed_at=NULL, updated_at=? WHERE id=? AND status IN ('submitted','completed')", [now(), $taskId]);
+  q("UPDATE tasks SET status='returned', completed_at=NULL, updated_at=? WHERE id=? AND status IN ('submitted','completed')", [now(), $taskId]);
   q("INSERT INTO task_comments (task_id,user_id,body,kind,created_at) VALUES (?,?,?,'ai',?)", [$taskId, (int) $t['assigned_by'], "The WDOS work check found something to correct:\n" . wc_points_text($c) . "\nCorrect it and hand the task in again. HQ can also review it.", now()]);
   notify((int) $t['assignee_id'], 'task', 'Needs correction: ' . mb_substr($t['title'], 0, 100), mb_substr($c['summary'] . ' ' . wc_points_text($c), 0, 400), '#/tasks/' . $taskId);
   notify_hq('task', 'Work check flagged: ' . mb_substr($t['title'], 0, 100), mb_substr($c['summary'], 0, 200), '#/tasks/' . $taskId);
@@ -97,7 +97,7 @@ function wc_check_report(int $reportId): void {
 function wc_reminders(): int {
   $n = 0;
   foreach (rows("SELECT * FROM work_checks WHERE status='open' AND verdict='needs_correction' AND reminders<3 AND COALESCE(reminded_at, created_at) < ?", [gmdate('Y-m-d H:i:s', time() - 2 * 86400)]) as $c) {
-    $still = $c['kind'] === 'task' ? val("SELECT 1 FROM tasks WHERE id=? AND status IN ('open','in_progress')", [(int) $c['item_id']]) : val("SELECT 1 FROM report_instances WHERE id=? AND status='returned'", [(int) $c['item_id']]);
+    $still = $c['kind'] === 'task' ? val("SELECT 1 FROM tasks WHERE id=? AND status IN ('open','in_progress','returned')", [(int) $c['item_id']]) : val("SELECT 1 FROM report_instances WHERE id=? AND status='returned'", [(int) $c['item_id']]);
     if (!$still) { q("UPDATE work_checks SET status='corrected' WHERE id=?", [(int) $c['id']]); continue; }
     $what = $c['kind'] === 'task' ? val('SELECT title FROM tasks WHERE id=?', [(int) $c['item_id']]) : val('SELECT report_no FROM report_instances WHERE id=?', [(int) $c['item_id']]);
     notify((int) $c['owner_id'], $c['kind'] === 'task' ? 'task' : 'report', 'Reminder: correct ' . mb_substr((string) $what, 0, 100), mb_substr(wc_points_text($c), 0, 400), $c['kind'] === 'task' ? '#/tasks/' . $c['item_id'] : '#/reporting/r/' . $c['item_id']);

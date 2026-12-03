@@ -180,7 +180,7 @@ order by u.created_at;</textarea>
 <pre id="tsql" style="user-select:all">select to_jsonb(t)::text as row from report_templates t;</pre>
 <input id="tcsv" type="file" accept=".csv,text/csv"><button id="tload">Load templates</button><p id="tlres"></p></section>
 <section><h2>8. Load the programme content</h2>
-<p>The onboarding steps, the 3-Day and 7-Day activation days, the readiness assessment and the full inspiration message texts are approved content that lives in the current WDOS database. Until they are loaded, onboarding shows the starter steps and an activation stops after Day 1. Run this in the current WDOS Supabase <b>SQL Editor</b>, then <b>Export</b> &gt; <b>Download CSV</b>, and choose the file here. It reads content tables only, never member answers, and it is safe to repeat.</p>
+<p>The onboarding steps, the activation days (Day 1 to Day 3, and Day 1 to Day 7), the readiness assessment and the full inspiration message texts are approved content that lives in the current WDOS database. Until they are loaded, onboarding shows the starter steps and an activation stops after Day 1. Run this in the current WDOS Supabase <b>SQL Editor</b>, then <b>Export</b> &gt; <b>Download CSV</b>, and choose the file here. It reads content tables only, never member answers, and it is safe to repeat.</p>
 <pre id="csql" style="user-select:all;white-space:pre-wrap">select t.table_name as tbl,
   query_to_xml(format('select coalesce(json_agg(r), ''[]''::json)::text as j from public.%I r', t.table_name), false, true, '')::text as data
 from information_schema.tables t join pg_class c on c.relname = t.table_name and c.relnamespace = 'public'::regnamespace

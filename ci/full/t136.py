@@ -99,6 +99,7 @@ d=hq.get(B+'/leadmap',params={'cc':'NG','state':'Akwa Ibom','lga':'Eket'}).json(
 chk('the vacant seat shows one candidate in activation', d['seats'][0]['filled'] is False and d['seats'][0]['candidates']==1, d['seats'][0])
 cand.get(B+'/activation')            # v109.46: the Leadership Activation Framework (Days 1 to 3, referred)
 cand.post(B+'/activation/task/consent',json={'consent':True,'compliance':True,'kit':True,'signature':'Ekecand Lm'})
+sql(f"update users set has_photo=1, dob=coalesce(dob,'1985-05-05') where id={cand_id}"); cand.post(B+'/activation/task/setup',json={'no_push':True})      # v109.71: Day 1 birthday, picture, notifications
 cand.post(B+'/activation/task/orientation',json={'read':True,'quiz':[0,1,1,0,1,0,1,1,0,2]})
 cand.post(B+'/activation/task/contact',json={'officer':sc_id,'how':'Phone call','when':'Today','agreed':'Weekly calls and a first visit to every Eket ward.'})
 cand.post(B+'/activation/task/priorities',json={'priorities':['Visit every ward in Eket LGA this month','Refer candidates for the vacant ward seats','Hold the first Eket leaders meeting']})
@@ -160,7 +161,7 @@ chk('the file shows the chain above her', [c['person']['id'] for c in f['chain']
 r=wd.get(B+f'/leadmap/leader/{sc_id}'); chk('a ward leader cannot open her State Coordinator\'s file', r.status_code==403)
 ob,ob_id,_=reg('Ogunlga',lga='Ijebu Ode',comm='Ward 1',st=int(sql(f"select id from org_units where parent_id={ng} and name='Ogun'"))); seat(ob_id,'district_coordinator',int(sql(f"select id from org_units where parent_id={ng} and name='Ogun'")),area_label='Ijebu Ode')
 r=sc.get(B+f'/leadmap/leader/{ob_id}'); chk('nor can a State Coordinator open a leader in another state', r.status_code==403, r.text)
-f=hq.get(B+f'/leadmap/leader/{cand_id}').json(); chk('HQ sees how the Eket leader came: referred by the State Coordinator, 3-Day Referral Activation', f['journey']['referral']['by_id']==sc_id and f['journey']['activation']['route_label']=='3-Day Referral Activation', f['journey'])
+f=hq.get(B+f'/leadmap/leader/{cand_id}').json(); chk('HQ sees how the Eket leader came: referred by the State Coordinator, 3-Day Referral Activation', f['journey']['referral']['by_id']==sc_id and f['journey']['activation']['route_label']=='Referral activation, Day 1 to Day 3', f['journey'])
 # ---- a reshuffle: many seats empty at once becomes one notice per person
 ids=[]
 for w in ['Ikono 1','Ikono 11','Offot 1','Etoi 11']:

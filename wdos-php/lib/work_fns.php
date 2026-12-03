@@ -4,7 +4,7 @@ declare(strict_types=1);
  * meetings and approved report priorities become tasks. */
 
 const TASK_PRIORITIES = ['low' => 'Low', 'normal' => 'Normal', 'high' => 'High', 'urgent' => 'Urgent'];
-const TASK_OPEN = "('open','in_progress','submitted')";
+const TASK_OPEN = "('open','in_progress','submitted','under_review','returned')";      // v109.71: under review and returned for correction are still open
 
 function work_seat(array $u): ?array {
   static $c = [];
@@ -155,6 +155,7 @@ function meeting_is_invited(array $u, array $m): bool {
 /* ---- reminders -------------------------------------------------------------- */
 function work_automations(array &$done): void {
   if (function_exists('ofw_automations')) ofw_automations($done);      // v109.68
+  if (function_exists('v171_automations')) { try { v171_automations($done); } catch (Throwable $e) { error_log('[wdos v171] ' . $e->getMessage()); } }      // v109.71: HQ task reminders, the executive summary, the Monthly Report form
   try {
     // v109.9: photographs already kept in the database are written out as plain files, 20 per tick, until all are there
     if (function_exists('media_write')) { $n = 0; foreach (rows('SELECT image_key, mime FROM message_photos') as $p) { if (is_file(media_file($p['image_key'], $p['mime']))) continue; $b = val('SELECT bytes FROM message_photos WHERE image_key=?', [$p['image_key']]); if ($b) media_write($p['image_key'], $p['mime'], $b); if (++$n >= 20) break; } if ($n) $done[] = "photo files +$n"; }
@@ -168,7 +169,7 @@ function work_automations(array &$done): void {
     if ((int) (new DateTimeImmutable('now', new DateTimeZone('Africa/Lagos')))->format('G') >= 7) {
       $r = cron_once('task_due', function () {
         $today = work_today(); $y = date('Y-m-d', strtotime($today) - 86400); $n = 0;
-        foreach (rows("SELECT id, title, assignee_id, due_on FROM tasks WHERE status IN ('open','in_progress') AND due_on IN (?, ?)", [$today, $y]) as $t) {
+        foreach (rows("SELECT id, title, assignee_id, due_on FROM tasks WHERE status IN ('open','in_progress','returned') AND due_on IN (?, ?)", [$today, $y]) as $t) {
           notify((int) $t['assignee_id'], 'task', ($t['due_on'] === $today ? 'Due today: ' : 'Overdue: ') . mb_substr($t['title'], 0, 120), $t['due_on'] === $today ? 'This task is due today.' : 'This task was due yesterday. Complete it or tell the assigner what is holding it.', '#/tasks/' . $t['id']); $n++;
         }
         return "$n reminded";

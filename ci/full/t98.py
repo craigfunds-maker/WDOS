@@ -85,9 +85,10 @@ o=sql("select id from users where chapter_id is not null and chapter_id<>%d limi
 hq.post(B+'/policy',json={'key':'recovery_by_leader','value':'off'})
 # diaspora: no state needed, city chapter, tree skips state
 if dia:
-    d=dia[0]; sd,r=reg(country_id=d['id'],state_id=0,state_region='',lga='Houston',community=''); ud=r.json().get('user',{}); chk('diaspora registers with city and no state', r.ok and ud.get('chapter') and ud['chapter']['name']=='Houston WGMN 001' and ud['diaspora'], r.text)
-    t=hq.get(B+f"/chapters/tree?country={d['code']}").json(); chk('diaspora tree skips unused state tier', t['level']=='lga' and t['skipped']=='state' and t['diaspora'] and t['rows'][0]['label']=='Houston', t)
-    ck=[l['level'] for l in sd.get(B+'/community').json()['levels']]; chk('diaspora community uses City', ck==['Network','Country','City'], ck)
+    d=dia[0]; _,r0=reg(country_id=d['id'],state_id=0,state_region='',lga='Houston',community=''); chk('v109.71: five levels everywhere, so the diaspora gives its region too', r0.status_code==422 and r0.json().get('error')=='state', r0.text)
+    sd,r=reg(country_id=d['id'],state_id=0,state_region='Texas',lga='Houston',community=''); ud=r.json().get('user',{}); chk('diaspora registers with region and city', r.ok and ud.get('chapter') and ud['chapter']['name']=='Houston WGMN 001' and ud['diaspora'], r.text)
+    t=hq.get(B+f"/chapters/tree?country={d['code']}").json(); chk('v109.71: the diaspora tree has its region tier like everywhere', t['level']=='state' and t['diaspora'] and t['rows'][0]['label']=='Texas', t)
+    ck=[l['level'] for l in sd.get(B+'/community').json()['levels']]; chk('diaspora community: region, then city', ck[-1]=='City' and len(ck)==4, ck)
 else: print('SKIP diaspora: no non-African country in the unit list', [c['code'] for c in cs][:8])
 sx,r=reg(state_id=0,state_region=''); chk('Africa still needs a state', r.status_code==422)
 # campus ambassador

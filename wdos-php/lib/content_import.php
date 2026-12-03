@@ -53,7 +53,7 @@ function content_import(array $tables): array {
           json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), mb_substr((string) ci_pick($r, ['notice', 'note'], ''), 0, 1000), json_encode($qs, JSON_UNESCAPED_UNICODE), json_encode($acks, JSON_UNESCAPED_UNICODE)]);
         $n++;
       }
-      $note = "activation days loaded: $n" . ($skipped ? ", $skipped not for the 3-Day or 7-Day route" : '');
+      $note = "activation days loaded: $n" . ($skipped ? ", $skipped not for the referral or open activation" : '');
     } elseif (str_contains($tbl, 'readiness') && $has('statement', 'question', 'confirmation', 'text', 'body')) {
       $kind = str_contains($tbl, 'statement') ? 'statement' : (str_contains($tbl, 'question') ? 'question' : (str_contains($tbl, 'confirm') ? 'confirmation' : ''));
       $cleared = [];

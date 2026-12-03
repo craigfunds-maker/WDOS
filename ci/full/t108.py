@@ -40,7 +40,7 @@ r=up(ld,'big9.pdf',b'%PDF-1.4'+b'7'*(1300*1024),'report'); chk('1.3 MB pdf store
 chk('signed-out cannot upload', anon.post(B+'/files',json={'name':'a.pdf','data':base64.b64encode(PDF).decode()}).status_code==401)
 # ---- report document required, viewable, HQ told
 rid=ld.post(B+'/reporting/open',json={'template':'monthly_leadership'}).json().get('id'); chk('report opened', bool(rid))
-r=ld.post(B+f'/reporting/report/{rid}/submit',json={}).json(); chk('submit blocked without document', r['submitted'] is False and any('PDF or Word' in e for e in r['errors']), r)
+r=ld.post(B+f'/reporting/report/{rid}/submit',json={}).json(); chk('v109.71: the Monthly Report form is the report; its required parts block submission, not a missing document', r['submitted'] is False and not any('PDF or Word' in e for e in r['errors']) and any('Required' in e for e in r['errors']), r)
 r=ld.post(B+f'/reporting/report/{rid}/documents',json={'file_id':pdf_id}); chk('document attached', r.ok and len(r.json()['documents'])==1, r.text)
 r=hq.post(B+f'/reporting/report/{rid}/documents',json={'file_id':pdf_id}); chk('someone else cannot attach to this report', r.status_code in (403,422), r.status_code)
 r=ld.post(B+f'/reporting/report/{rid}/submit',json={}).json(); chk('document no longer blocks', not any('PDF or Word' in e for e in r.get('errors',[])), r)

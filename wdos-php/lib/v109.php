@@ -39,8 +39,9 @@ route('POST', '/reporting/report/(\d+)/documents', function ($id) {
   if (!$rt['edit'] && !$rt['contribute']) fail(403, 'Documents can be added only while the report is open.', 'locked');
   $fid = (int) (body()['file_id'] ?? 0); $f = row('SELECT * FROM doc_files WHERE id=? AND uploaded_by=?', [$fid, (int) $u['id']]);
   if (!$f) fail(422, 'Upload the document first.', 'file');
-  if (!isset(DOC_TYPES_REPORT[$f['mime']])) fail(422, 'A report document must be a PDF or a Word (.docx) file.', 'type');
-  doc_link($fid, 'report', (int) $id, 'report', (int) $u['id'], (int) $r['version']);
+  // v109.71: the report itself as PDF or Word, and any number of supporting files: documents, pictures, video or audio
+  if (!isset(DOC_TYPES_REPORT[$f['mime']]) && !isset(DOC_TYPES_ANY[$f['mime']]) && !isset(DOC_TYPES_MEDIA[$f['mime']])) fail(422, 'Add a document, a picture, a video or an audio file.', 'type');
+  doc_link($fid, 'report', (int) $id, isset(DOC_TYPES_REPORT[$f['mime']]) ? 'report' : 'evidence', (int) $u['id'], (int) $r['version']);
   log_activity((int) $u['id'], (int) $r['owner_id'], 'report_document_added', $r['report_no'] . ' · ' . $f['name'], 'report', (int) $id);
   return ['ok' => true, 'documents' => doc_list('report', (int) $id)];
 });
@@ -218,7 +219,7 @@ route('GET', '/envoy/home', function () {
     'leaders' => $leaders, 'designation' => (string) ($u['designation'] ?? ''),
     'leader_kpis' => ['brought_in' => count($leaders), 'serving' => count(array_filter($leaders, fn($l) => $l['serving'])), 'attention' => count(array_filter($leaders, fn($l) => (bool) $l['flags'])),
       'overdue' => array_sum(array_column($leaders, 'tasks_overdue'))],
-    'tasks' => ['open' => (int) val("SELECT COUNT(*) FROM tasks WHERE assignee_id=? AND status IN ('open','in_progress')", [$me]), 'submitted' => (int) val("SELECT COUNT(*) FROM tasks WHERE assignee_id=? AND status='submitted'", [$me]), 'overdue' => (int) val("SELECT COUNT(*) FROM tasks WHERE assignee_id=? AND status IN ('open','in_progress') AND due_on IS NOT NULL AND due_on<?", [$me, work_today()])],
+    'tasks' => ['open' => (int) val("SELECT COUNT(*) FROM tasks WHERE assignee_id=? AND status IN ('open','in_progress','returned')", [$me]), 'submitted' => (int) val("SELECT COUNT(*) FROM tasks WHERE assignee_id=? AND status='submitted'", [$me]), 'overdue' => (int) val("SELECT COUNT(*) FROM tasks WHERE assignee_id=? AND status IN ('open','in_progress','returned') AND due_on IS NOT NULL AND due_on<?", [$me, work_today()])],
     'unread' => dm_unread_total($me), 'leadmap' => function_exists('lm_envoy_summary') ? lm_envoy_summary($u) : null];      // v109.46: the leadership seats in her state
 });
 route('GET', '/hq/envoys', function () {

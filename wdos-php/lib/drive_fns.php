@@ -126,7 +126,7 @@ function country_week(string $cc, string $net): array {
     'leaders' => $n("SELECT COUNT(DISTINCT s.user_id) FROM seats s WHERE $seatW", [$net, $cc]),
     'signed_in_week' => $n("SELECT COUNT(DISTINCT s.user_id) FROM seats s JOIN users u ON u.id=s.user_id WHERE $seatW AND u.last_seen_at>=?", [$net, $cc, $wk]),
     'never' => $n("SELECT COUNT(DISTINCT s.user_id) FROM seats s JOIN users u ON u.id=s.user_id WHERE $seatW AND u.last_seen_at IS NULL", [$net, $cc]),
-    'overdue' => $n("SELECT COUNT(*) FROM tasks t JOIN seats s ON s.user_id=t.assignee_id WHERE $seatW AND t.status IN ('open','in_progress') AND t.due_on IS NOT NULL AND t.due_on<?", [$net, $cc, $today]),
+    'overdue' => $n("SELECT COUNT(*) FROM tasks t JOIN seats s ON s.user_id=t.assignee_id WHERE $seatW AND t.status IN ('open','in_progress','returned') AND t.due_on IS NOT NULL AND t.due_on<?", [$net, $cc, $today]),
     'new_members' => $n("SELECT COUNT(*) FROM users WHERE country_code=? AND network=? AND status<>'pending_profile' AND created_at>=?", [$cc, $net, $wk]),
     'members' => $n("SELECT COUNT(*) FROM users WHERE country_code=? AND network=? AND status='active'", [$cc, $net]),
     'candidates' => $n("SELECT COUNT(*) FROM activations a JOIN org_units o ON o.id=a.org_unit_id WHERE o.country_code=? AND a.network=? AND a.status IN ('in_progress','returned','submitted')", [$cc, $net]),
@@ -162,7 +162,7 @@ function placement_groups(): array {
       FROM users u WHERE u.status='active' AND u.chapter_id IS NULL AND u.network IN ('WGMN','WNNN') AND u.participant_class='member' AND u.role='member'
       GROUP BY u.network, u.country_code, u.state_region, u.lga, u.community ORDER BY n DESC LIMIT 200") as $g) {
     $noPlace = !$g['cc'] || ($g['lga'] === '' && $g['community'] === '');
-    $room = $noPlace ? 0 : (int) val('SELECT COUNT(*) FROM chapters WHERE network=? AND country_code=? AND state_region=? AND lga=? AND community=? AND status IN ' . CHAPTER_OPEN . ' AND members<COALESCE(target_capacity, ?)',
+    $room = $noPlace ? 0 : (int) val('SELECT COUNT(*) FROM chapters WHERE network=? AND country_code=? AND state_region=? AND lga=? AND community=? AND status IN ' . CHAPTER_OPEN . ' AND chapter_type=\'geographical\' AND members<COALESCE(target_capacity, ?)',
       [$g['network'], $g['cc'], $g['state'], $g['lga'], $g['community'], chapter_cap($g['cc'])]);
     $reason = $noPlace ? 'no_location' : ($room ? 'placeable' : 'no_chapter');
     $out[] = ['network' => $g['network'], 'country' => $g['cc'], 'country_name' => $g['cc'] ? country_name($g['cc']) : '', 'state' => $g['state'], 'lga' => $g['lga'], 'community' => $g['community'], 'n' => (int) $g['n'],

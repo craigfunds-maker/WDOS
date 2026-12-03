@@ -98,9 +98,9 @@ async function drafts(root) {
 
 const FOLLOW = {
   follow: ['Following up', 'Hello {1}, I am following up on your WODDI volunteer leadership application. How are you getting on? Reply here if you need any help.'],
-  nosign: ['Checking in', 'Hello {1}, I noticed you have not signed in to WDOS for a few days. Your 3-day activation is waiting for you. Sign in and continue where you stopped. If anything is hard, reply here and I will help.'],
-  stalled: ['Your activation', 'Hello {1}, your 3-day activation time ended before you finished. Sign in to WDOS and ask WODDI HQ for more time from your activation page. Reply here if you need help.'],
-  passed: ['Congratulations', 'Congratulations {1}! You passed your 3-day activation. WODDI HQ will now decide on your seat. I am proud of you.'],
+  nosign: ['Checking in', 'Hello {1}, I noticed you have not signed in to WDOS for a few days. Your activation (Day 1 to Day 3) is waiting for you. Sign in and continue where you stopped. If anything is hard, reply here and I will help.'],
+  stalled: ['Your activation', 'Hello {1}, your activation days ended before you finished. Sign in to WDOS and ask WODDI HQ for more time from your activation page. Reply here if you need help.'],
+  passed: ['Congratulations', 'Congratulations {1}! You passed your activation, Day 1 to Day 3. WODDI HQ will now decide on your seat. I am proud of you.'],
   outcome: ['Thank you', 'Hello {1}, thank you for taking part in the activation. HQ did not appoint you this time, but your place in WODDI remains. Keep growing with us and stay in touch.'],
 };
 async function compose(root, opts) {

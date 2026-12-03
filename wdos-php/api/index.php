@@ -14,7 +14,11 @@ require __DIR__ . '/../lib/flier_fns.php';
 require __DIR__ . '/../lib/documents_fns.php';
 require __DIR__ . '/../lib/seattrack_fns.php';
 require __DIR__ . '/../lib/staffadmin_fns.php';
-require __DIR__ . '/../lib/opsfw_fns.php';        // v109.68: the Founder's areas 24 to 40    // v109.65: staff invitations, the owner account, the kill switch    // v109.63: the seat tracker    // v109.61: the documents archive (HQ only)      // v109.56: meeting fliers, their translations, replies from the email
+require __DIR__ . '/../lib/opsfw_fns.php';
+require __DIR__ . '/../lib/world_fns.php';        // v109.71: the 197 countries, five levels, coverage
+require __DIR__ . '/../lib/export_fns.php';       // v109.71: Excel and PDF exports
+require __DIR__ . '/../lib/v171_fns.php';
+require __DIR__ . '/../lib/assistant_fns.php';    // v109.71: the voice and text assistant         // v109.71: chapters, HQ tasks, the Monthly Report, AI oversight        // v109.68: the Founder's areas 24 to 40    // v109.65: staff invitations, the owner account, the kill switch    // v109.63: the seat tracker    // v109.61: the documents archive (HQ only)      // v109.56: meeting fliers, their translations, replies from the email
 require __DIR__ . '/../lib/photos.php';
 require __DIR__ . '/../lib/journey_fns.php';
 require __DIR__ . '/../lib/amend_fns.php';
@@ -60,6 +64,7 @@ if (str_starts_with($PATH, '/setup')) { require __DIR__ . '/../lib/setup.php'; e
 
 /* An HQ login limited to some areas is refused the others here, before any route answers. Every reply then releases due messages. */
 hq_feature_guard($METHOD, $PATH);
+if (str_starts_with($PATH, '/reporting') && function_exists('rpx_seed')) rpx_seed();      // v109.71: the Monthly Report form is in place before any report opens
 if ($PATH !== '/config') after_response(fn() => outbox_tick());
 /* v109.3: an account made with Google is held at "finish your profile" until she has filled in her details, in both
  * networks and for envoys. Hiding pages is not enough: the server refuses everything else until the profile is complete. */
@@ -79,8 +84,8 @@ route('GET', '/config', function () { require_once __DIR__ . '/../lib/migrate.ph
   'mail' => mail_configured(),
 ]; });
 
-route('GET', '/geo/countries', fn() => ['countries' => rows("SELECT id, name, country_code AS code,
-  (SELECT COUNT(*) FROM org_units c WHERE c.parent_id=ou.id) AS children FROM org_units ou WHERE level='country' ORDER BY name")]);
+route('GET', '/geo/countries', fn() => ['countries' => array_map(fn($c) => $c + ['levels' => world_level_names((string) $c['code'])], rows("SELECT id, name, country_code AS code,
+  (SELECT COUNT(*) FROM org_units c WHERE c.parent_id=ou.id) AS children FROM org_units ou WHERE level='country' ORDER BY name"))]);
 route('GET', '/geo/children/(\d+)', fn($id) => ['units' => rows('SELECT id, name, level FROM org_units WHERE parent_id=? ORDER BY name', [(int) $id])]);
 
 /* ----------------------------------------------------------------- auth -- */
@@ -109,8 +114,15 @@ function validate_profile_fields(bool $withPassword): array {
     $s = row('SELECT id, name FROM org_units WHERE id=? AND parent_id=?', [$stateId, (int) $country['id']]);
     if ($s) { $unitId = (int) $s['id']; $state = $s['name']; }
   }
-  // in the diaspora the state layer is optional: a city can stand directly under the country
-  if ($state === '' && !is_diaspora($country['country_code'])) fail(422, 'Enter your state or region.', 'state');
+  // v109.71: five levels everywhere, the diaspora included (Country, Region, District, Community Cluster, Chapter), each in the country's own names
+  $names = function_exists('world_level_names') ? world_level_names((string) $country['country_code']) : ['state_region' => 'State or region', 'lga' => 'District', 'community_cluster' => 'Community cluster'];
+  if ($state === '') fail(422, 'Enter your ' . strtolower($names['state_region']) . '.', 'state');
+  // a leadership candidate gives her place down to the level of the seat she is referred for
+  $ref = body()['referral'] ?? null; $posCode = is_array($ref) ? (string) ($ref['position'] ?? '') : ''; $lk = null;
+  if (is_array($ref) && !empty($ref['code'])) { $lk = ref_link_by_code((string) $ref['code']); if ($lk && (string) $lk['position_code'] !== '') $posCode = (string) $lk['position_code']; }
+  $posLevel = $posCode !== '' ? (string) val('SELECT level FROM positions WHERE code=?', [$posCode]) : '';
+  if (in_array($posLevel, ['lga', 'community_cluster', 'chapter'], true) && str_in('lga', 120) === '' && (string) ($lk['lga'] ?? '') === '') fail(422, 'For this position, enter your ' . strtolower($names['lga']) . '.', 'lga');
+  if (in_array($posLevel, ['community_cluster', 'chapter'], true) && str_in('community', 120) === '' && (string) ($lk['community'] ?? '') === '') fail(422, 'For this position, enter your ' . strtolower($names['community_cluster']) . '.', 'community');
   $pw = null;
   if ($withPassword) {
     $pw = (string) (body()['password'] ?? '');
@@ -469,7 +481,8 @@ require __DIR__ . '/../lib/amend.php';
 require __DIR__ . '/../lib/handoff.php';
 require __DIR__ . '/../lib/staff.php';
 require __DIR__ . '/../lib/staffadmin.php';
-require __DIR__ . '/../lib/opsfw.php';            // v109.68      // v109.65
+require __DIR__ . '/../lib/opsfw.php';
+require __DIR__ . '/../lib/v171.php';             // v109.71            // v109.68      // v109.65
 require __DIR__ . '/../lib/logins.php';
 require __DIR__ . '/../lib/envoy_import.php';  // v109.29: state envoys from a register, signing in with their phone      // v109.25: logins for many leaders at once, as a PDF
 require __DIR__ . '/../lib/guide.php';
@@ -480,7 +493,8 @@ require __DIR__ . '/../lib/legacy.php';
 require __DIR__ . '/../lib/courses.php';
 require __DIR__ . '/../lib/workcheck.php';
 require __DIR__ . '/../lib/calls.php';
-require_once __DIR__ . '/../lib/gcalls.php';      // v109.24: group voice calls (calls.php loads it itself for /calls and /calls/ring)
+require_once __DIR__ . '/../lib/gcalls.php';
+require __DIR__ . '/../lib/assistant.php';       // v109.71: the voice and text assistant      // v109.24: group voice calls (calls.php loads it itself for /calls and /calls/ring)
 require __DIR__ . '/../lib/team.php';        // v109.24: a leader's team
 require __DIR__ . '/../lib/hqwatch.php';     // v109.25: HQ sees everything leaders do
 require __DIR__ . '/../lib/system.php';

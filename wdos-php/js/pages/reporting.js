@@ -8,13 +8,16 @@ import { uploadButton, docList } from '../files.js';
 import { app, go } from '../app.js';
 import { kpi } from './hq.js';
 
-const TABS = [['', 'Dashboard'], ['mine', 'My reports'], ['records', 'Operational records'], ['review', 'Reports I supervise'], ['compliance', 'Compliance'], ['issues', 'Risks and escalations'], ['archive', 'Approved and archive']];
+const TABS = [['', 'Dashboard'], ['mine', 'My reports'], ['records', 'Operational records'], ['review', 'Reports I supervise'], ['compliance', 'Compliance'], ['issues', 'Risks and escalations'], ['archive', 'Approved and archive'], ['search', 'Search and export']];
 const ST = { draft: ['Draft', ''], submitted: ['Submitted', 'wgmn'], under_review: ['Under review', 'wgmn'], returned: ['Returned, action required', 'bad'], approved: ['Approved', 'wnnn'], escalated: ['Escalated', 'bad'], superseded: ['Superseded', ''], not_started: ['Not started', ''] };
 const ACT = { submit: 'Submitted', resubmit: 'Resubmitted', return: 'Returned', approve: 'Approved', escalate: 'Escalated', version: 'New version' };
 const CATS = { member_engagement: 'Member engagement or follow-up', mobilisation: 'Mobilisation or referral', leadership_followup: 'Leadership follow-up or supervision', recruitment_support: 'Recruitment or activation support', learning_support: 'Learning or Institute support', meeting: 'Meeting or coordination', programme: 'Programme or activity implementation', stakeholder: 'Stakeholder or partnership engagement', digital_support: 'Digital access or inclusion support', communication: 'Communication or visibility', task_completed: 'Task or deliverable completion', issue: 'Issue or escalation', other: 'Other approved activity' };
 const ROUTES = { supervisor: 'Immediate supervisor', country: 'Country Representative', hofco: 'HOFCO', hq: 'HQ functional authority', management: 'Management' };
 const ISSUE_ST = { open: 'Open', in_progress: 'In progress', awaiting_decision: 'Awaiting decision', resolved: 'Resolved', closed: 'Closed' };
-const METRIC = { leadership: ['Leadership', { filled: 'Seats filled', active: 'Active leaders', inactive: 'Inactive (30 days)', appointments: 'Appointments this period', exits: 'Exits' }], membership: ['Membership', { opening: 'Opening', new: 'New', closing: 'Closing', active: 'Active (30 days)' }],
+const METRIC = { performance: ['Monthly performance', { new_members: 'New members', leadership_referrals: 'Leadership referrals', activities_meetings: 'Activities and meetings', reached: 'Members and beneficiaries reached' }],
+  level_growth: ['Figures for your level', { states_regions_activated_this_month: 'States or regions activated this month', states_regions_activated_total: 'States or regions activated to date', lgas_districts_activated_this_month: 'LGAs or districts activated this month', lgas_districts_activated_total: 'LGAs or districts activated to date',
+    clusters_activated_this_month: 'Community clusters activated this month', clusters_activated_total: 'Community clusters activated to date', new_chapters: 'New chapters this month', chapters_total: 'Chapters in the cluster', chapter_new_members: 'New chapter members', chapter_members: 'Chapter members', participation_pct: 'Participation (%)' }],
+  leadership: ['Leadership', { filled: 'Seats filled', active: 'Active leaders', inactive: 'Inactive (30 days)', appointments: 'Appointments this period', exits: 'Exits' }], membership: ['Membership', { opening: 'Opening', new: 'New', closing: 'Closing', active: 'Active (30 days)' }],
   compliance: ['Reporting compliance', { units: 'Direct units', expected: 'Expected', submitted: 'Submitted', on_time: 'On time', approved: 'Approved', returned: 'Returned', overdue: 'Overdue', not_submitted: 'Not submitted' }], issues: ['Risks and issues', { open: 'Open', red_critical: 'Red or critical', resolved: 'Resolved this period' }],
   tasks: ['Tasks and deliverables', { assigned: 'Assigned this period', completed: 'Completed this period', open: 'Open now', overdue: 'Overdue now', awaiting: 'Awaiting approval' }], meetings: ['Meetings', { held: 'Held', scheduled: 'Scheduled', cancelled: 'Cancelled', present: 'Attendance recorded' }],
   activities: ['Operational records', { total: 'Records', people_reached: 'People reached', follow_ups_open: 'Follow-ups open', escalations: 'Escalations' }] };
@@ -33,7 +36,7 @@ export async function render(root, params) {
   root.append(h('div', { class: 'seg rtabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-pressed': String(k === tab), onclick: () => go('#/reporting' + (k ? '/' + k : '')), text: l }))));
   const body = h('div', { style: 'display:grid;gap:20px' }); root.append(body);
   let home; try { home = await api('/reporting/home'); } catch (e) { body.append(h('div', { class: 'card' }, empty('x', 'Reporting did not load', e.message))); return; }
-  const views = { '': dashboard, mine: (b, hm) => listTab('mine', b, hm), review: (b, hm) => listTab('review', b, hm), archive: (b, hm) => listTab('archive', b, hm), records, compliance, issues };
+  const views = { '': dashboard, mine: (b, hm) => listTab('mine', b, hm), review: (b, hm) => listTab('review', b, hm), archive: (b, hm) => listTab('archive', b, hm), records, compliance, issues, search: searchTab };
   (views[tab] || dashboard)(body, home);
 }
 
@@ -90,7 +93,15 @@ async function reportView(root, id) {
   const out = [];
   out.push(h('section', { class: 'hero' }, h('div', { class: 'grow' }, h('h1', { class: 'display', text: t ? t.title : r.template }), h('p', { text: `${r.unit_label}. ${periodLabel(r)}.` }),
     h('div', { class: 'hero__meta' }, tag(r.status), h('span', { class: 'tag num', text: `${r.report_no} · v${r.version}` }), r.due_on ? h('span', { class: 'tag', text: 'Due ' + fmtDate(r.due_on) }) : null, h('span', { class: 'tag', text: 'Accountable leader: ' + (r.owner || '') }), h('span', { class: 'tag', text: 'Supervisor: ' + r.supervisor }), r.on_time === false ? h('span', { class: 'tag tag--bad', text: 'Submitted late' }) : null)),
-    h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: () => window.print() }, 'Print or save as PDF')));
+    h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, h('a', { class: 'btn btn--quiet btn--s', href: `/api/reporting/report/${id}/export?format=pdf`, text: 'Download PDF' }), h('a', { class: 'btn btn--ghost btn--s', href: `/api/reporting/report/${id}/export?format=xlsx`, text: 'Excel' }))));
+  /* v109.71: the status as the Monthly Reporting Template names it, the acknowledgement, and the reports of the units below (consolidation) */
+  const extraBox = h('div'); out.push(extraBox); const tr = (x) => (globalThis.tr ? globalThis.tr(x) : x);
+  api(`/reporting/report/${id}/extra`).then((x) => { const st = out[0].querySelector('.hero__meta .tag'); if (st) { st.textContent = tr(x.status_label); }
+    extraBox.replaceChildren(h('div', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:10px;padding-top:18px' },
+      x.acknowledged_at ? h('p', { class: 'notice', style: 'margin:0', text: tr('WODDI received this report on') + ' ' + fmtDate(x.acknowledged_at) + '.' }) : null,
+      h('small', { class: 'faint', text: tr(x.consolidation) }),
+      x.below.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Unit below', 'Leader', 'Report'].map((c) => h('th', { text: tr(c) })))),
+        h('tbody', {}, x.below.map((b) => h('tr', {}, h('td', { text: b.unit }), h('td', { text: b.name + (b.title ? ', ' + b.title : '') }), h('td', {}, b.report_id ? h('a', { href: '#/reporting/r/' + b.report_id, text: tr(b.status) }) : h('span', { text: tr(b.status) }))))))) : null))); }).catch(() => {});
   if (!t) { out.push(h('div', { class: 'card' }, empty('inbox', 'This report\'s form is not loaded', 'The template for this report type is missing. HQ can load it from /api/setup, section 7.'))); host.replaceChildren(...out); return; }
   { const cc = checkCard(d.check, () => { root.replaceChildren(); reportView(root, id); }); if (cc) out.push(cc); }
   const returned = [...d.reviews].reverse().find((v) => v.action === 'return');
@@ -102,7 +113,7 @@ async function reportView(root, id) {
     const nil = h('input', { type: 'checkbox', id: 'rp-nil', disabled: !edit }); nil.checked = state.is_nil;
     const reason = input({ placeholder: 'Reason for no activity', value: state.nil_reason, hidden: !state.is_nil, disabled: !edit, maxlength: 400 });
     nil.addEventListener('change', () => { state.is_nil = nil.checked; reason.hidden = !nil.checked; sectionsWrap.hidden = nil.checked; save(); }); reason.addEventListener('input', () => { state.nil_reason = reason.value; save(); });
-    out.push(h('div', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:10px;padding-top:18px' }, h('label', { class: 'check', for: 'rp-nil' }, nil, h('span', { text: 'Nil or no-activity declaration for this period (reason and supervisor review required)' })), reason)));
+    out.push(h('div', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:10px;padding-top:18px' }, h('label', { class: 'check', for: 'rp-nil' }, nil, h('span', { text: 'Nil Activity Report: nothing to report this month (give the reason; your supervisor reviews it)' })), reason)));
     sectionsWrap.hidden = state.is_nil;
   }
   /* sections from the template */
@@ -143,9 +154,9 @@ async function reportView(root, id) {
   /* the report document itself: a PDF or Word file the leader uploads, which HQ and the reviewer open here */
   const docBox = h('div', {}, sk.rows(1)); const docTools = h('div');
   const drawDocs = (r2) => { docBox.replaceChildren(docList(r2.documents, { emptyText: r2.required ? globalThis.tr('No document attached yet. Attach the report as a PDF or Word file before you submit.') : globalThis.tr('No document attached yet.'), canRemove: (x) => r2.can_edit, onRemove: async (x) => { try { const n = await api(`/reporting/report/${id}/documents/${x.id}/delete`, {}); drawDocs({ ...r2, documents: n.documents }); toast('Document removed', globalThis.tr('Tap here to undo.'), 'ok', async () => { const b2 = await api(`/reporting/report/${id}/documents/${x.id}/restore`, {}); drawDocs({ ...r2, documents: b2.documents }); }); } catch (e) { toast('Not removed', e.message, 'bad'); } } }));
-    docTools.replaceChildren(r2.can_edit ? uploadButton(globalThis.tr('Upload the report document'), 'report', async (f) => { const n = await api(`/reporting/report/${id}/documents`, { file_id: f.id }); drawDocs({ ...r2, documents: n.documents }); toast('Document attached', f.name, 'ok'); }) : ''); };
+    docTools.replaceChildren(r2.can_edit ? uploadButton(globalThis.tr('Add files: documents, pictures, video or audio'), 'room', async (f) => { const n = await api(`/reporting/report/${id}/documents`, { file_id: f.id }); drawDocs({ ...r2, documents: n.documents }); toast('File attached', f.name, 'ok'); }, { multiple: true }) : ''); };
   api(`/reporting/report/${id}/documents`).then(drawDocs).catch((e) => docBox.replaceChildren(h('p', { class: 'faint', text: e.message })));
-  out.push(card('Report document', 'The report itself, as a PDF or Word (.docx) file. Your reviewer and WODDI HQ open it here. HQ is told by notification and email when the report is submitted.', h('div', { style: 'display:grid;gap:12px' }, docBox, docTools))); out[out.length - 1].id = 'report-doc';
+  out.push(card('Documents and files', 'Supporting files for this report: documents, pictures, video or audio. You may add several. Your reviewer and WODDI HQ open them here.', h('div', { style: 'display:grid;gap:12px' }, docBox, docTools))); out[out.length - 1].id = 'report-doc';
   /* evidence (links) */
   const evBox = h('div'); const canAdd = edit || rights.contribute;
   const drawEv = (list) => evBox.replaceChildren(list.length ? h('div', { class: 'list' }, list.map((e) => h('div', {}, h('div', { class: 'grow' }, h('a', { href: e.url, target: '_blank', rel: 'noopener', text: e.url.length > 70 ? e.url.slice(0, 70) + '…' : e.url }), h('small', { text: [e.note, e.by_name, ago(e.created_at)].filter(Boolean).join(' · ') })), edit ? h('button', { class: 'btn btn--ghost btn--s', onclick: async () => { await api(`/reporting/report/${id}/evidence/${e.id}/delete`, {}); reload(); } }, 'Remove') : null))) : h('p', { class: 'faint', style: 'font-size:14px', text: 'No evidence attached yet.' }));
@@ -231,5 +242,31 @@ async function issues(body) {
         i.impact ? h('p', { style: 'font-size:14.5px' }, h('span', { class: 'faint', text: 'Impact: ' }), i.impact) : null, i.action_taken ? h('p', { style: 'font-size:14.5px' }, h('span', { class: 'faint', text: 'Action taken: ' }), i.action_taken) : null, i.decision_required ? h('p', { style: 'font-size:14.5px' }, h('span', { class: 'faint', text: 'Decision required: ' }), i.decision_required) : null,
         h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between' }, h('small', { class: 'faint', text: [i.by_name, i.unit, 'to ' + ROUTES[i.escalated_to], i.due_on ? 'by ' + fmtDate(i.due_on) : '', ago(i.created_at)].filter(Boolean).join(' · ') }), sel)); }))
       : empty('shield', 'No issues', 'Risks and escalations raised in your scope are tracked here until they are resolved.')); }
+  load();
+}
+
+/* v109.71: every monthly report a leader may see, searched and filtered by month, status, network and country, and exported to Excel or PDF */
+function searchTab(body) {
+  const tr = (x) => (globalThis.tr ? globalThis.tr(x) : x);
+  const month = input({ type: 'month', 'aria-label': tr('Month') }), q = input({ placeholder: tr('Leader, unit or report number'), type: 'search' });
+  const sel = (opts, label) => h('select', { class: 'input', 'aria-label': tr(label) }, opts.map(([v, l]) => h('option', { value: v, text: tr(l) })));
+  const status = sel([['', 'Every status'], ['pending', 'Pending'], ['submitted', 'Submitted'], ['under_review', 'Under review'], ['reviewed', 'Reviewed'], ['returned', 'Clarification requested'], ['overdue', 'Overdue']], 'Status');
+  const net = sel([['', 'Both networks'], ['WGMN', 'WGMN'], ['WNNN', 'WNNN']], 'Network'); const cc = input({ placeholder: tr('Country code, e.g. NG'), maxlength: 2, style: 'max-width:150px' });
+  const out = h('div', {}, sk.rows(4)); const links = h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' });
+  const qs = () => new URLSearchParams(Object.entries({ month: month.value, status: status.value, network: net.value, country: cc.value.toUpperCase(), q: q.value.trim() }).filter(([, v]) => v)).toString();
+  async function load() {
+    links.replaceChildren(h('a', { class: 'btn btn--quiet btn--s', href: '/api/reporting/export?format=xlsx&' + qs(), text: tr('Export to Excel') }), h('a', { class: 'btn btn--ghost btn--s', href: '/api/reporting/export?format=pdf&' + qs(), text: tr('Export to PDF') }));
+    let r; try { r = await api('/reporting/search?' + qs()); } catch (e) { out.replaceChildren(empty('x', 'Reports did not load', e.message)); return; }
+    if (!r.items.length) { out.replaceChildren(empty('inbox', 'No report matches', 'Change the month, status or search words.')); return; }
+    out.replaceChildren(h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Report', 'Leader and unit', 'Month', 'Status', 'Submitted'].map((c) => h('th', { text: tr(c) })))),
+      h('tbody', {}, r.items.map((x) => { const row = h('tr', { tabindex: 0 }, h('td', {}, h('b', { class: 'num', text: x.report_no || '' }), x.is_nil ? h('div', { class: 'faint', style: 'font-size:12.5px', text: tr('Nil Activity Report') }) : null),
+        h('td', {}, h('div', { text: x.owner || '' }), h('small', { class: 'faint', text: x.unit_label })), h('td', { text: fmtDate(x.period_start, { month: 'long', year: 'numeric' }) }),
+        h('td', {}, h('span', { class: 'tag' + ({ overdue: ' tag--bad', returned: ' tag--bad', reviewed: ' tag--wnnn', submitted: ' tag--wgmn', under_review: ' tag--wgmn' }[x.state] || ''), text: tr(x.state_label) })), h('td', { text: x.submitted_at ? fmtDate(x.submitted_at) : '' }));
+        row.addEventListener('click', () => go('#/reporting/r/' + x.id)); row.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('#/reporting/r/' + x.id); }); return row; })))),
+      h('small', { class: 'faint', text: r.items.length + ' ' + tr('reports') }));
+  }
+  [month, status, net].forEach((x) => x.addEventListener('change', load)); let tm; [q, cc].forEach((x) => x.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(load, 350); }));
+  body.append(card('Search and export monthly reports', 'Every monthly report you may see. Filter, open, or export what you see to Excel or PDF.', h('div', { style: 'display:grid;gap:14px' },
+    h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:end' }, month, status, net, cc, q), links, out)));
   load();
 }

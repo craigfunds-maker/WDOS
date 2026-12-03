@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
-/* v109.46: the WODDI 3-Day and 7-Day Leadership Activation Framework, as WDOS runs it (Azeez, 22 Nov 2026).
+/* v109.46: the WODDI Leadership Activation Framework, as WDOS runs it (Azeez, 22 Nov 2026). Named by its days (Day 1, Day 2 ...) since v109.71.
+ * v109.71 (Azeez, 3 Dec 2026): Day 1 also asks for her birthday, her profile picture and notifications switched on; WDOS checks all three itself.
  *
  * Decided with Azeez on 22 Nov 2026:
  *   - Activation stays BEFORE appointment, as screening. HQ appoints only a candidate who has passed and whose evidence HQ has verified.
  *   - A woman who came by any referral (a State Envoy's link, a Country Representative's or Deputy's link, any leader's link, or a person
- *     she names) does the 3-Day route: Days 1 to 3. Only a woman who applied with no referral does the 7-Day route: Days 1 to 7.
+ *     she names) does the referral activation (Day 1 to Day 3): Days 1 to 3. Only a woman who applied with no referral does the open activation (Day 1 to Day 7): Days 1 to 7.
  *   - Leaders already seated do no activation.
  *
  * Days 1 to 3 (100 points): appointment acceptance, consent and profile 20; WDOS access 20; orientation and role understanding 30;
@@ -24,6 +25,7 @@ const FW_STATUS = ['not_started' => 'Not Started', 'in_progress' => 'In Progress
 /* key => [day, stage, criterion, points, title, what she does, evidence she gives, gate?] */
 const FW_TASKS = [
   'consent' => [1, 'A', 'Appointment acceptance, consent and profile', 20, 'Day 1 · Acceptance and onboarding', 'Accept your nomination, give your consent, check your profile, and acknowledge your activation kit and role description.', 'Signed consent, a complete profile, acknowledgement of the kit', 'consent'],
+  'setup' => [1, 'A', 'Profile and notifications', 0, 'Day 1 · Birthday, profile picture and notifications', 'Add your birthday and your profile picture, and switch on notifications so WODDI can reach you and celebrate you. WDOS ticks each one by itself.', 'Birthday, profile picture and notifications (checked by WDOS)', 'setup'],
   'access' => [2, 'A', 'WDOS access activated and tested', 20, 'Day 2 · WDOS access', 'Sign in to WDOS and open your activation. WDOS records your verified sign-in by itself.', 'Verified sign-in (recorded by WDOS)', 'access'],
   'orientation' => [2, 'A', 'Orientation and role understanding', 30, 'Day 2 · Orientation', 'Read the orientation on WODDI, your role, your reporting line and the communication flow, then answer the 10 orientation questions.', 'Orientation acknowledged and quiz result', ''],
   'contact' => [3, 'A', 'Leadership communication established', 20, 'Day 3 · Leadership connection', 'Contact your reporting officer and, where there is one, your assistant or counterpart. Tell us how and what you agreed. Your reporting officer confirms it in WDOS.', 'Confirmed contact with your reporting officer', 'reporting'],
@@ -90,12 +92,22 @@ function fw_officers(array $a): array {
   return $out;
 }
 
+/** Day 1 setup: her birthday, her profile picture and notifications, each read from her account. Where her phone cannot take
+ *  notifications she says so, and WODDI reaches her in the app and by email instead (an equal alternative, never a dead end). */
+function fw_setup(int $uid, array $ev): array {
+  $u = row('SELECT dob, has_photo FROM users WHERE id=?', [$uid]) ?: [];
+  $push = (bool) val('SELECT 1 FROM push_subscriptions WHERE user_id=? LIMIT 1', [$uid]);
+  $o = ['birthday' => !empty($u['dob']), 'photo' => (int) ($u['has_photo'] ?? 0) === 1, 'notifications' => $push || !empty($ev['push_fallback']), 'push' => $push, 'push_fallback' => !empty($ev['push_fallback'])];
+  $o['done'] = $o['birthday'] && $o['photo'] && $o['notifications'];
+  return $o;
+}
 /** The score WDOS suggests from the evidence alone, out of the task's points. */
 function fw_auto(string $key, array $ev, array $a): int {
   $len = fn($s) => mb_strlen(trim((string) $s)); $pts = FW_TASKS[$key][3];
   switch ($key) {
     case 'consent': { $u = row('SELECT * FROM users WHERE id=?', [(int) $a['user_id']]); $prof = $u && $u['phone'] !== '' && $u['dob'] && $u['lga'] !== '' && $u['community'] !== '' && (int) $u['has_photo'] === 1;
       return (!empty($ev['consent']) && !empty($ev['compliance']) ? 10 : 0) + ($prof ? 5 : 0) + (!empty($ev['kit']) ? 5 : 0); }
+    case 'setup': return 0;
     case 'access': return !empty($ev['signed_in_at']) ? 20 : 0;
     case 'orientation': return !empty($ev['read']) ? (int) round(30 * (int) ($ev['quiz_right'] ?? 0) / count(FW_QUIZ_A)) : 0;
     case 'contact': return ($len($ev['how'] ?? '') && $len($ev['when'] ?? '') && $len($ev['agreed'] ?? '') >= 20 ? 10 : 0);      // the other 10 when the officer confirms
@@ -115,11 +127,12 @@ function fw_state(array $a): array {
   foreach ($keys as $k) {
     [$day, $st, $crit, $pts, $title, $does, $evid, $gate] = FW_TASKS[$k]; $r = $rows[$k] ?? null;
     $status = $r ? $r['status'] : 'not_started'; $ev = $r ? jn_json($r['evidence']) : [];
+    if ($k === 'setup') { $ev = fw_setup((int) $a['user_id'], $ev); $status = $ev['done'] ? 'verified' : ($ev['birthday'] || $ev['photo'] || $ev['notifications'] ? 'in_progress' : 'not_started'); }
     $score = $r ? ($r['score'] !== null ? (int) $r['score'] : (int) $r['auto_score']) : 0;
     if ($k === 'contact' && $r && $r['confirmed_at'] && $r['score'] === null) $score = min($pts, (int) $r['auto_score'] + 10);
     $stage[$st] += $score;
-    if ($status !== 'verified') $verifiedAll = false;
-    if (!in_array($status, ['submitted', 'verified'], true)) $submittedAll = false;
+    if ($status !== 'verified' && $k !== 'setup') $verifiedAll = false;
+    if (!in_array($status, ['submitted', 'verified'], true) && $k !== 'setup') $submittedAll = false;
     if ($status === 'pending_corrections') $corr++;
     $tasks[] = ['key' => $k, 'day' => $day, 'stage' => $st, 'criterion' => $crit, 'points' => $pts, 'title' => $title, 'does' => $does, 'evidence_needed' => $evid, 'gate' => $gate,
       'status' => $status, 'status_label' => FW_STATUS[$status], 'due_on' => fw_due($a, $day), 'evidence' => $ev, 'files' => $r && $r['files'] !== '' ? array_map('intval', explode(',', $r['files'])) : [],
@@ -127,10 +140,10 @@ function fw_state(array $a): array {
       'reviewer' => $r && $r['reviewer_id'] ? (string) val("SELECT CONCAT(first_name,' ',last_name) FROM users WHERE id=?", [(int) $r['reviewer_id']]) : '', 'remarks' => $r['remarks'] ?? '',
       'resubmissions' => $r ? (int) $r['resubmissions'] : 0, 'officer_id' => $r && $r['officer_id'] !== null ? (int) $r['officer_id'] : null, 'confirmed_at' => $r['confirmed_at'] ?? null,
       'confirmed_by' => $r && $r['confirmed_by'] ? (string) val("SELECT CONCAT(first_name,' ',last_name) FROM users WHERE id=?", [(int) $r['confirmed_by']]) : ''];
-    if (in_array($status, ['submitted', 'verified'], true)) $doneDays[$day] = ($doneDays[$day] ?? 0) + 1;
+    if (in_array($status, ['submitted', 'verified'], true) && $k !== 'setup') $doneDays[$day] = ($doneDays[$day] ?? 0) + 1;      // the setup is a gate to pass, not a lock on the days
   }
   $t = array_column($tasks, null, 'key');
-  $gates = ['consent' => !empty($t['consent']['evidence']['consent']) && in_array($t['consent']['status'], ['submitted', 'verified'], true),
+  $gates = ['setup' => !isset($t['setup']) || !empty($t['setup']['evidence']['done']), 'consent' => !empty($t['consent']['evidence']['consent']) && in_array($t['consent']['status'], ['submitted', 'verified'], true),
     'access' => !empty($t['access']['evidence']['signed_in_at']), 'reporting' => !empty($t['contact']['confirmed_at'])];
   $passA = $stage['A'] >= FW_PASS && !in_array(false, $gates, true);
   $seven = $a['route'] === 'open7';
@@ -138,9 +151,9 @@ function fw_state(array $a): array {
   $breach = trim((string) ($a['compliance_breach'] ?? '')) !== '';
   $passB = !$seven || ($stage['B'] >= FW_PASS && $gates['report'] && !$breach);
   $score = $seven ? (int) round(($stage['A'] + $stage['B']) / 2) : $stage['A'];
-  $daysTotal = $seven ? 7 : 3; $daysDone = 0; for ($i = 1; $i <= $daysTotal; $i++) { $need = count(array_filter($tasks, fn($x) => $x['day'] === $i)); if ($need && ($doneDays[$i] ?? 0) >= $need) $daysDone++; else break; }
+  $daysTotal = $seven ? 7 : 3; $daysDone = 0; for ($i = 1; $i <= $daysTotal; $i++) { $need = count(array_filter($tasks, fn($x) => $x['day'] === $i && $x['key'] !== 'setup')); if ($need && ($doneDays[$i] ?? 0) >= $need) $daysDone++; else break; }
   $final = $submittedAll; $passed = $final && $passA && $passB;
-  $missing = []; foreach ($gates as $g => $ok) if (!$ok) $missing[] = ['consent' => 'signed consent', 'access' => 'verified WDOS sign-in', 'reporting' => 'reporting officer\'s confirmation', 'report' => 'Day 7 report'][$g];
+  $missing = []; foreach ($gates as $g => $ok) if (!$ok) $missing[] = ['setup' => 'birthday, profile picture and notifications', 'consent' => 'signed consent', 'access' => 'verified WDOS sign-in', 'reporting' => 'reporting officer\'s confirmation', 'report' => 'Day 7 report'][$g];
   $decision = $a['status'] === 'completed' ? ($a['outcome'] === 'selected' ? 'activated' : 'decided') : ($a['status'] === 'support' ? 'requiring_support' : ($corr || $a['status'] === 'returned' ? 'pending_corrections' : ($submittedAll ? ($verifiedAll ? 'verified' : 'submitted') : (array_filter($tasks, fn($x) => $x['status'] !== 'not_started') ? 'in_progress' : 'not_started'))));
   if ($submittedAll && !$passed && $decision === 'verified') $decision = 'pending_corrections';
   return ['tasks' => $tasks, 'stage_a' => $stage['A'], 'stage_b' => $seven ? $stage['B'] : null, 'score' => $score, 'pass_mark' => FW_PASS, 'gates' => $gates, 'missing_gates' => $missing, 'pass_a' => $passA, 'pass_b' => $seven ? $passB : null,
@@ -165,6 +178,9 @@ function fw_take(string $key, array $b, array $a, int $uid): array {
   $s = fn($k, $n = 2000) => mb_substr(trim((string) ($b[$k] ?? '')), 0, $n); $ev = []; $officer = null;
   $list = function ($k, array $fields, int $max) use ($b) { $o = []; foreach (array_slice(is_array($b[$k] ?? null) ? $b[$k] : [], 0, $max) as $x) { $r = []; foreach ($fields as $f => $n) $r[$f] = mb_substr(trim((string) ($x[$f] ?? '')), 0, $n); if (implode('', $r) !== '') $o[] = $r; } return $o; };
   switch ($key) {
+    case 'setup':      // only the notifications fallback is sent; the birthday, the picture and notifications on are read from her account
+      if (empty($b['no_push'])) fail(422, 'Add your birthday and your profile picture and switch on notifications; WDOS ticks them by itself.', 'setup');
+      $ev = ['push_fallback' => true, 'reason' => mb_substr(trim((string) ($b['reason'] ?? 'My phone cannot receive notifications')), 0, 300), 'at' => now()]; break;
     case 'consent':
       foreach (['consent', 'compliance', 'kit'] as $k) if (empty($b[$k])) fail(422, ['consent' => 'Tick that you accept the nomination and give your consent.', 'compliance' => 'Tick that you will keep to the volunteer rules.', 'kit' => 'Tick that you received your activation kit and role description.'][$k], $k);
       if ($s('signature', 160) === '') fail(422, 'Type your full name as your signature.', 'signature');

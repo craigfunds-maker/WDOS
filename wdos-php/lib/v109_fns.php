@@ -22,15 +22,15 @@ const HQ_FEATURES = [
 /** Which API paths belong to which feature. Paths a person uses for herself (her profile, her notifications) are never gated. */
 const HQ_FEATURE_PATHS = [
   'members' => '#^/(hq/members|hq/leader-logins|hq/leaders/add|hq/signin-drive|hq/volunteers|hq/age-transition|leader/(dashboard|members))#',
-  'structure' => '#^/(hq/seat-tracker|hq/seats|hq/terms|structure|leadership|leadmap)#',
-  'chapters' => '#^/(chapters|zones|clusters|hq/journeys|hq/placement)#',
+  'structure' => '#^/(hq/seat-tracker|hq/seats|hq/terms|hq/world|structure|leadership|leadmap)#',
+  'chapters' => '#^/(chapters|zones|clusters|hq/journeys|hq/placement|hq/chapters|chapter-framework)#',
   'referrals' => '#^/(referrals|hq/activations|hq/envoy)#',
   'reports' => '#^/(reporting|reports)#',
-  'tasks' => '#^/(tasks|meetings|meet-requests|calendar|hq/meetings)#',
+  'tasks' => '#^/(tasks|meetings|meet-requests|calendar|hq/meetings|hq/task-campaigns|hq/tasks)#',
   'communications' => '#^/(hq/announcements|hq/inspiration|hq/templates|hq/delivery|hq/moderation|messages)#',
   'cases' => '#^/(hq/cases|cases)#',
   'documents' => '#^/hq/documents#',
-  'strategy' => '#^/hq/(targets|readiness|quality|policies|delivery-watch|translations|letters|command|briefing|adoption|register)#',
+  'strategy' => '#^/hq/(targets|readiness|quality|policies|delivery-watch|translations|letters|command|briefing|adoption|register|oversight|ai/executive|ai/leader)#',
   'programmes' => '#^/hq/(programmes|finance|impact|cohorts)#',
   'administration' => '#^/(hq/handoff|hq/health|hq/workflows|hq/ai|hq/guide-audio|hq/integrations|hq/operations|hq/sources|hq/content-import|decisions|policy)#',
 ];
@@ -279,7 +279,7 @@ function dm_unread_total(int $me): int {
   try { return (int) val('SELECT COUNT(*) FROM dm_messages m JOIN dm_threads t ON t.id=m.thread_id WHERE (t.lo_id=? OR t.hi_id=?) AND m.sender_id<>? AND m.deleted_at IS NULL AND m.id > CASE WHEN t.lo_id=? THEN t.lo_read ELSE t.hi_read END AND ' . dm_visible_sql($me), [$me, $me, $me, $me]); } catch (Throwable $e) { return 0; }
 }
 
-/* ---- WODDI Envoys: refer people through one unique link; the people referred take the 3-day referral activation ---- */
+/* ---- WODDI Envoys: refer people through one unique link; the people referred take the referral activation (Day 1 to Day 3) ---- */
 function envoy_of(array $u): ?array { return ($u['role'] ?? '') === 'envoy' ? row('SELECT e.*, l.code FROM envoys e JOIN referral_links l ON l.id=e.link_id WHERE e.user_id=?', [(int) $u['id']]) : null; }
 function envoy_people(int $envoyId): array {
   $out = [];
@@ -305,7 +305,7 @@ function envoy_leaders(int $envoyId): array {
                  WHERE r.referrer_id=? AND EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id) ORDER BY u.first_name LIMIT 500", [$envoyId]) as $p) {
     $id = (int) $p['id']; $seat = current_seat($id);
     $last = $seat ? null : row('SELECT s.*, p.title_wgmn, p.title_wnnn, o.name unit_name FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.user_id=? ORDER BY s.id DESC LIMIT 1', [$id]);
-    $t = row("SELECT COALESCE(SUM(status IN ('open','in_progress')),0) open, COALESCE(SUM(status IN ('open','in_progress') AND due_on IS NOT NULL AND due_on<?),0) overdue, COALESCE(SUM(status='completed'),0) done FROM tasks WHERE assignee_id=?", [$today, $id]);
+    $t = row("SELECT COALESCE(SUM(status IN ('open','in_progress','returned')),0) open, COALESCE(SUM(status IN ('open','in_progress','returned') AND due_on IS NOT NULL AND due_on<?),0) overdue, COALESCE(SUM(status='completed'),0) done FROM tasks WHERE assignee_id=?", [$today, $id]);
     $flags = [];
     if ((int) $t['overdue'] > 0) $flags[] = ['kind' => 'task_overdue', 'n' => (int) $t['overdue'], 'text' => (int) $t['overdue'] === 1 ? '1 task overdue' : $t['overdue'] . ' tasks overdue'];
     $since = $seat ? $seat['starts_at'] : null;
@@ -333,7 +333,7 @@ function run_envoy_alerts(array &$done): void {
         $why = [];
         foreach ($l['flags'] as $f) {
           if ($f['kind'] === 'task_overdue') {
-            foreach (rows("SELECT id FROM tasks WHERE assignee_id=? AND status IN ('open','in_progress') AND due_on IS NOT NULL AND due_on<?", [$l['id'], function_exists('work_today') ? work_today() : $d->format('Y-m-d')]) as $tk)
+            foreach (rows("SELECT id FROM tasks WHERE assignee_id=? AND status IN ('open','in_progress','returned') AND due_on IS NOT NULL AND due_on<?", [$l['id'], function_exists('work_today') ? work_today() : $d->format('Y-m-d')]) as $tk)
               if (q('INSERT IGNORE INTO envoy_alerts (envoy_id,user_id,kind,ref,sent_at) VALUES (?,?,?,?,?)', [$eid, $l['id'], 'task_overdue', (string) $tk['id'], now()])->rowCount()) { $why['t'] = $f['text']; }
           } else {
             $ref = in_array($f['kind'], ['no_signin', 'never_signed'], true) ? $week : (string) ($f['seat'] ?? $f['kind']);

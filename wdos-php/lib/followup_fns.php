@@ -43,7 +43,7 @@ function followup_automations(array &$done): void {
       $today = work_today(); $soon = date('Y-m-d', strtotime($today) + 2 * 86400); $y = date('Y-m-d', strtotime($today) - 86400);
       $r = cron_once('task_followups', function () use ($today, $soon, $y) {
         $n = 0;
-        foreach (rows("SELECT id, title, assignee_id, due_on FROM tasks WHERE status IN ('open','in_progress') AND due_on IN (?,?,?)", [$soon, $today, $y]) as $t) {
+        foreach (rows("SELECT id, title, assignee_id, due_on FROM tasks WHERE status IN ('open','in_progress','returned') AND due_on IN (?,?,?)", [$soon, $today, $y]) as $t) {
           $url = '#/tasks/' . $t['id'];
           if ($t['due_on'] === $soon) fu_tell((int) $t['assignee_id'], 'task', 'Due in 2 days: ' . mb_substr($t['title'], 0, 120), 'Finish it and submit it before the due date.', $url);
           else {     // the in-app note for today and overdue is sent by task_due; this adds the email

@@ -1,4 +1,4 @@
-/* v109.46: the 3-Day and 7-Day Leadership Activation Framework on screen.
+/* v109.46: the Leadership Activation Framework (named by its days) on screen.
  * candidateView: her tasks day by day, each with what to do, the evidence to give, its status, due date, score and HQ's remarks.
  * hqView: HQ reviews each task's evidence, sets the score (WDOS suggests one), verifies it or returns it for corrections, confirms the
  * reporting contact, and makes the final decision: Activated, Pending Corrections or Requiring Support. */
@@ -31,6 +31,7 @@ function evidenceView(task, a) {
   const e = task.evidence || {}; const L = (l, v) => v ? h('div', {}, h('small', { class: 'faint', text: t(l) }), h('p', { style: 'margin:2px 0 0;white-space:pre-wrap', text: v })) : null;
   const rows = (list, cols) => list && list.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, cols.map(([, l]) => h('th', { text: l })))), h('tbody', {}, list.map((r) => h('tr', {}, cols.map(([k]) => h('td', { text: k === 'status' ? t((PSTAT.find((p) => p[0] === r[k]) || [0, r[k]])[1]) : r[k] || '' }))))))) : null;
   const out = [];
+  if (task.key === 'setup') out.push(L('Checked by WDOS', [[e.birthday, 'birthday'], [e.photo, 'profile picture'], [e.notifications, e.push_fallback ? 'notifications in the app and by email (no phone notifications)' : 'notifications on']].map(([ok, l]) => (ok ? '✓ ' : '✗ ') + t(l)).join('\n')));
   if (task.key === 'consent') out.push(L('Signed', e.signature ? `${e.signature} · ${fmtDate(e.signed_at)}` : ''));
   if (task.key === 'access') out.push(L('Verified sign-in', e.signed_in_at ? fmtDate(e.signed_in_at) : ''));
   if (task.key === 'orientation' || task.key === 'report') out.push(L(task.key === 'report' ? 'Compliance questions' : 'Orientation questions', e.quiz_of ? tf('{1} of {2} right', e.quiz_right, e.quiz_of) : ''));
@@ -118,9 +119,21 @@ function taskForm(task, a, send) {
   return null;
 }
 
+/* v109.71: Day 1 also asks for her birthday, her profile picture and notifications. WDOS reads each from her account and ticks it. */
+function setupView(task, reload) {
+  const ev = task.evidence || {}; const done = (ok) => h('span', { class: 'tag ' + (ok ? 'tag--wnnn' : ''), text: ok ? t('Done') : t('To do') });
+  const slot = h('div');
+  const row = (ok, label, btn) => h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, done(ok), h('b', { class: 'grow', text: t(label) }), ok ? null : btn);
+  const bday = h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async () => { const { birthdayAsk } = await import('./birthday.js'); slot.replaceChildren(birthdayAsk()); } }, t('Add my birthday'));
+  const photo = h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async () => { const { askPhoto } = await import('./photoask.js'); askPhoto(() => reload()); } }, t('Add my profile picture'));
+  const push = h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async () => { push.disabled = true; try { const { pushEnable } = await import('./api.js'); const { app } = await import('./app.js'); await pushEnable(app.config.vapid); toast(t('Notifications are on'), '', 'ok'); reload(); } catch (e) { toast(t('Notifications are not on yet'), e.message, 'bad'); push.disabled = false; } } }, t('Switch on notifications'));
+  const noPush = ev.notifications ? null : h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: async () => { try { await api('/activation/task/setup', { no_push: true, reason: 'My phone cannot receive notifications' }); toast(t('Noted'), t('WODDI will reach you in the app and by email.'), 'ok'); reload(); } catch (e) { toast(t('Not saved'), e.message, 'bad'); } } }, t('My phone cannot receive notifications'));
+  return h('div', { style: 'display:grid;gap:10px' }, row(ev.birthday, 'My birthday', bday), row(ev.photo, 'My profile picture', photo), row(ev.notifications, ev.push_fallback ? 'Notifications: in the app and by email (this phone cannot receive them)' : 'Notifications switched on', h('span', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, push, noPush)), slot,
+    h('button', { class: 'btn btn--ghost btn--s', type: 'button', style: 'justify-self:start', onclick: () => reload() }, t('Check again')));
+}
 function taskHead(task) {
   return h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, h('b', { text: task.title }), tag(task.status, task.status_label),
-    h('span', { class: 'tag', text: tf('Due {1}', fmtDate(task.due_on)) }), h('span', { class: 'tag' + (task.reviewed ? ' tag--wnnn' : ''), text: tf('{1} of {2} points', task.score, task.points) + (task.status === 'not_started' ? '' : task.reviewed ? ' · ' + t('checked by HQ') : ' · ' + t('suggested by WDOS')) }),
+    h('span', { class: 'tag', text: tf('Due {1}', fmtDate(task.due_on)) }), task.points === 0 ? h('span', { class: 'tag', text: t('Required') }) : h('span', { class: 'tag' + (task.reviewed ? ' tag--wnnn' : ''), text: tf('{1} of {2} points', task.score, task.points) + (task.status === 'not_started' ? '' : task.reviewed ? ' · ' + t('checked by HQ') : ' · ' + t('suggested by WDOS')) }),
     task.gate ? h('span', { class: 'tag', text: 'Mandatory' }) : null);
 }
 
@@ -136,9 +149,9 @@ export function candidateView(a, reload) {
       h('div', { style: 'display:grid;gap:14px' }, list.map((task) => h('div', { class: 'panel fw-task' + (task.status === 'pending_corrections' ? ' is-bad' : '') },
         taskHead(task), h('p', { style: 'margin:0', text: task.does }), h('small', { class: 'faint', text: tf('Evidence: {1}', task.evidence_needed) }),
         task.remarks && task.status === 'pending_corrections' ? h('p', { class: 'notice notice--bad', style: 'margin:0', text: tf('Remarks from WODDI HQ: {1}', task.remarks) }) : null,
-        task.key === 'access' ? evidenceView(task, a) : locked ? h('p', { class: 'faint', style: 'margin:0', text: tf('Opens when Day {1} is sent.', d - 1) })
+        task.key === 'setup' ? setupView(task, reload) : task.key === 'access' ? evidenceView(task, a) : locked ? h('p', { class: 'faint', style: 'margin:0', text: tf('Opens when Day {1} is sent.', d - 1) })
           : ['submitted', 'verified'].includes(task.status) ? evidenceView(task, a) : taskForm(task, a, send(task.key)))))));
-    if (list.some((x) => !['submitted', 'verified'].includes(x.status))) open = false;
+    if (list.some((x) => x.key !== 'setup' && !['submitted', 'verified'].includes(x.status))) open = false;
   });
   return parts;
 }
@@ -152,7 +165,7 @@ export function hqView(a, reload, act) {
     return h('div', { class: 'panel fw-task' + (task.status === 'pending_corrections' ? ' is-bad' : '') }, taskHead(task), h('small', { class: 'faint', text: `${task.criterion} · ${t('Evidence')}: ${task.evidence_needed}` }),
       task.submitted_at ? h('small', { class: 'faint', text: tf('Sent {1}', fmtDate(task.submitted_at)) + (task.resubmissions ? ' · ' + tf('resent {1} time(s)', task.resubmissions) : '') + (task.reviewer ? ' · ' + tf('reviewed by {1} on {2}', task.reviewer, fmtDate(task.reviewed_at)) : '') }) : null,
       sent ? evidenceView(task, a) : h('p', { class: 'faint', style: 'margin:0', text: 'Not sent yet.' }),
-      sent && a.status !== 'completed' ? h('div', { class: 'fw-review' }, field(tf('Score out of {1}', task.points), sc), field(t('Remarks'), rem),
+      sent && a.status !== 'completed' && task.key !== 'setup' ? h('div', { class: 'fw-review' }, field(tf('Score out of {1}', task.points), sc), field(t('Remarks'), rem),
         h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:end' },
           h('button', { class: 'btn btn--lime btn--s', type: 'button', onclick: () => review(task.key, { action: 'verify', score: sc.value === '' ? null : Number(sc.value), remarks: rem.value }, t('Verified')) }, icon('check', 16), h('span', { text: task.key === 'contact' && !task.confirmed_at ? t('Confirm the contact and verify') : t('Verify') })),
           h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => review(task.key, { action: 'correct', remarks: rem.value }, t('Returned for corrections')) }, t('Return for corrections')))) : null);
