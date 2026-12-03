@@ -2,8 +2,8 @@
 declare(strict_types=1);
 /* v109.77: reading aloud from WODDI's own voice service, so Listen and Ask WDOS talk on every computer and phone, whether or not
  * the device has a working voice of its own (Azeez, 3 Dec 2026: "the listen still doesn't talk out").
- * English is spoken by Cloudflare Workers AI (Deepgram Aura, a warm female voice), French and others by MeloTTS where Cloudflare
- * still serves it. The MP3 is kept for 30 days, so the same summary or answer is not paid for twice. Where the service cannot speak a
+ * English is spoken by Cloudflare Workers AI (Deepgram Aura, a warm female voice). Cloudflare retired MeloTTS (its French voice) on
+ * 20 Nov 2026, so the other four languages are read by the device's own voice until a voice for them is approved. The MP3 is kept for 30 days, so the same summary or answer is not paid for twice. Where the service cannot speak a
  * language, the answer says so and the browser falls back to the device's own voice. */
 
 const TTS_MAX = 1800;          // characters in one request; the page sends longer text in parts
@@ -30,7 +30,6 @@ function tts_audio(string $text, string $lang): array {
   $hit = val('SELECT result FROM ai_cache WHERE cache_key=? AND expires_at>?', [$key, now()]); if ($hit) return [base64_decode((string) $hit), 'cached'];
   if ((int) val("SELECT COUNT(*) FROM ai_cache WHERE feature='tts' AND created_at>=?", [gmdate('Y-m-d 00:00:00')]) >= TTS_DAILY) return [null, 'daily_cap'];
   if ($lang === 'en') [$mp3, $why] = tts_cf('@cf/deepgram/aura-1', ['text' => $text, 'speaker' => 'asteria', 'encoding' => 'mp3']);
-  elseif (in_array($lang, ['fr', 'es'], true)) [$mp3, $why] = tts_cf('@cf/myshell-ai/melotts', ['prompt' => $text, 'lang' => $lang]);
   else return [null, 'language_not_spoken'];
   if (!$mp3) { error_log('[wdos tts] ' . $why); return [null, $why]; }
   try { q('REPLACE INTO ai_cache (cache_key,feature,lane,model,result,created_at,expires_at) VALUES (?,?,?,?,?,?,?)', [$key, 'tts', 'cloudflare', $voice, base64_encode($mp3), now(), gmdate('Y-m-d H:i:s', time() + 30 * 86400)]); } catch (PDOException $e) { /* the voice still plays */ }
@@ -40,5 +39,5 @@ route('POST', '/tts', function () {
   $u = require_user(); throttle('tts:' . (int) $u['id'], 240, 3600); throttle_hit('tts:' . (int) $u['id']);
   $b = body(); $text = mb_substr(trim((string) ($b['text'] ?? '')), 0, TTS_MAX); $lang = preg_match('/^[a-z]{2}$/', (string) ($b['lang'] ?? 'en')) ? (string) $b['lang'] : 'en';
   [$mp3, $why] = tts_audio($text, $lang);
-  return $mp3 ? ['audio' => 'data:audio/mpeg;base64,' . base64_encode($mp3)] : ['audio' => null, 'reason' => $why];
+  return $mp3 ? ['audio' => 'data:audio/mpeg;base64,' . base64_encode($mp3)] : ['audio' => null, 'reason' => in_array($why, ['no_voice_service', 'daily_cap', 'language_not_spoken', 'empty'], true) ? $why : 'voice_service_failed'];
 });
