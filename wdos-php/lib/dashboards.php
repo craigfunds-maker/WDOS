@@ -96,7 +96,7 @@ route('GET', '/hq/members/(\d+)', function ($id) {
   require_hq();
   $u = row('SELECT * FROM users WHERE id=?', [(int) $id]);
   if (!$u) fail(404, 'That member was not found.', 'not_found');
-  return ['member' => public_user($u) + ['last_seen_at' => $u['last_seen_at'], 'signup_method' => $u['signup_method'], 'org_unit_id' => (int) $u['org_unit_id'],
+  return ['member' => public_user($u) + ['last_seen_at' => $u['last_seen_at'], 'signup_method' => $u['signup_method'], 'archived_at' => $u['archived_at'] ?? null, 'archive_reason' => (string) ($u['archive_reason'] ?? ''), 'org_unit_id' => (int) $u['org_unit_id'],
       'devices' => (int) val('SELECT COUNT(*) FROM push_subscriptions WHERE user_id=?', [(int) $id]),
       'fingerprints' => (int) val('SELECT COUNT(*) FROM webauthn_credentials WHERE user_id=?', [(int) $id])],
     'positions' => rows('SELECT code, title_wgmn, title_wnnn, level FROM positions ORDER BY rank_no'),

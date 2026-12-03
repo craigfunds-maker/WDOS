@@ -7,7 +7,8 @@ function docs_hq(): array { $u = require_hq(); return $u; }
 function docs_shape(array $d, array $folders = []): array {
   return ['id' => (int) $d['id'], 'kind' => $d['kind'], 'name' => $d['name'], 'mime' => $d['mime'], 'size' => (int) $d['size'], 'section' => $d['section'], 'section_name' => DOCS_SECTIONS[$d['section']] ?? $d['section'],
     'network' => $d['network'], 'country' => $d['country_code'], 'year' => (int) $d['year'], 'month' => (int) $d['month'], 'context' => $d['context'], 'context_url' => $d['context_url'],
-    'owner' => $d['owner_name'], 'created_at' => $d['created_at'], 'url' => '/api/hq/documents/items/' . $d['id'] . '/file', 'folders' => $folders[(int) $d['id']] ?? []];
+    'owner' => $d['owner_name'], 'created_at' => $d['created_at'], 'url' => '/api/hq/documents/items/' . $d['id'] . '/file', 'folders' => $folders[(int) $d['id']] ?? [],
+    'version' => (int) ($d['version'] ?? 1), 'approval' => (string) ($d['approval'] ?? 'draft'), 'retention_until' => $d['retention_until'] ?? null, 'published' => !empty($d['library_item_id']) && (bool) val('SELECT 1 FROM library_items WHERE id=? AND archived=0', [(int) $d['library_item_id']])];
 }
 
 /** The folder tree: where each document came from, then network, year and month; and the folders HQ made. */
@@ -104,6 +105,9 @@ route('POST', '/hq/documents/folders/(\d+)/items', function ($id) {
     doc_link((int) $f['id'], 'docsarc', (int) $id, 'document', (int) $u['id']); docs_add_file($f);
     q("UPDATE docs_items SET section='hq', network='', context='Uploaded to the archive by HQ', context_url='' WHERE kind='file' AND ref_id=?", [(int) $f['id']]);
     $b['items'] = [(int) val("SELECT id FROM docs_items WHERE kind='file' AND ref_id=?", [(int) $f['id']])];
+    // v109.68: a document with the same name already in this folder makes this one its next version
+    try { $prev = (int) val("SELECT MAX(d.version) FROM docs_items d JOIN docs_folder_items i ON i.item_id=d.id AND i.folder_id=? WHERE d.name=? AND d.id<>?", [(int) $id, (string) $f['name'], $b['items'][0]]);
+      if ($prev) q('UPDATE docs_items SET version=? WHERE id=?', [$prev + 1, $b['items'][0]]); } catch (PDOException $e) { /* migration 061 */ }
   }
   $ids = array_slice(array_map('intval', (array) ($b['items'] ?? [])), 0, 200); if (!$ids) fail(422, 'Choose the documents.', 'items');
   foreach ($ids as $iid) {

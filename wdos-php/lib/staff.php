@@ -100,6 +100,11 @@ route('POST', '/hq/staff/(\d+)/delete', function ($id) {
 route('POST', '/hq/members/(\d+)/delete', function ($id) {
   $me = require_hq();
   if (val("SELECT 1 FROM users WHERE id=? AND role IN ('hq_admin','super_admin')", [(int) $id])) fail(422, 'This is an HQ staff login. Delete it under HQ staff logins.', 'staff');
+  // v109.68 (Founder's correction): archive first; permanent deletion only by a super administrator, with her password, and a reason
+  if ($me['role'] !== 'super_admin') fail(403, 'Archive the record instead. Only a super administrator can delete a record permanently.', 'archive_first');
+  if (!val('SELECT archived_at FROM users WHERE id=?', [(int) $id])) fail(409, 'Archive the record first. A record can be deleted only after it has been archived.', 'archive_first');
+  if (mb_strlen(str_in('reason', 500)) < 5) fail(422, 'Give the reason for deleting the record permanently.', 'reason');
+  require_reauth($me);
   return person_delete($me, (int) $id, 'member_deleted');
 });
 /** v109.54: a member's, leader's or envoy's name, email and phone. A phone-only login keeps signing in with her phone. */

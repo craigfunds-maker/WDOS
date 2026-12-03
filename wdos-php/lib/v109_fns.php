@@ -16,6 +16,8 @@ const HQ_FEATURES = [
   'cases' => 'Confidential cases',
   'documents' => 'Documents archive',
   'administration' => 'System rules, registers, AI, voices and integrations',
+  'strategy' => 'Command centre, strategic targets, readiness, quality and official letters',
+  'programmes' => 'Programmes, resource requests, impact, stakeholders and Institute cohorts',
 ];
 /** Which API paths belong to which feature. Paths a person uses for herself (her profile, her notifications) are never gated. */
 const HQ_FEATURE_PATHS = [
@@ -28,6 +30,8 @@ const HQ_FEATURE_PATHS = [
   'communications' => '#^/(hq/announcements|hq/inspiration|hq/templates|hq/delivery|hq/moderation|messages)#',
   'cases' => '#^/(hq/cases|cases)#',
   'documents' => '#^/hq/documents#',
+  'strategy' => '#^/hq/(targets|readiness|quality|policies|delivery-watch|translations|letters|command|briefing|adoption|register)#',
+  'programmes' => '#^/hq/(programmes|finance|impact|cohorts)#',
   'administration' => '#^/(hq/handoff|hq/health|hq/workflows|hq/ai|hq/guide-audio|hq/integrations|hq/operations|hq/sources|hq/content-import|decisions|policy)#',
 ];
 const STAFF_ROSTER = [
@@ -176,7 +180,11 @@ const DM_UNDO_SECONDS = 30;
 function dm_allowed_sql(array $u): array {
   $me = (int) $u['id']; $hq = "u.role IN ('hq_admin','super_admin')";
   if (is_hq($u)) return ["u.id<>$me", []];
-  if (($u['role'] ?? '') === 'envoy') return ["u.id<>$me AND ($hq OR u.id IN (SELECT r.user_id FROM referrals r WHERE r.referrer_id=?))", [$me]];
+  if (($u['role'] ?? '') === 'envoy') {      // v109.68: and the State Coordinators of her state and her Country Representatives, both networks, whom she works alongside
+    $e = row('SELECT country_code, state_region FROM envoys WHERE user_id=?', [$me]); $cc = (string) ($e['country_code'] ?? $u['country_code']); $st = (string) ($e['state_region'] ?? $u['state_region']);
+    return ["u.id<>$me AND ($hq OR u.id IN (SELECT r.user_id FROM referrals r WHERE r.referrer_id=?) OR u.id IN (SELECT sx.user_id FROM seats sx JOIN org_units ox ON ox.id=sx.org_unit_id JOIN users ux ON ux.id=sx.user_id WHERE sx.ends_at IS NULL AND ox.country_code=?
+      AND (sx.position_code IN ('country_rep','deputy_country_rep') OR (sx.position_code IN ('state_coordinator','assistant_state_coordinator') AND (LOWER(ux.state_region)=LOWER(?) OR LOWER(ox.name)=LOWER(?))))))", [$me, $cc, $st, $st]];
+  }
   $seat = work_seat($u);
   if (!$seat) return ["u.id<>$me AND ($hq OR EXISTS (SELECT 1 FROM seats sc WHERE sc.user_id=u.id AND sc.ends_at IS NULL AND sc.chapter_id IS NOT NULL AND sc.chapter_id=?))", [(int) ($u['chapter_id'] ?? 0)]];
   [$down, $dp] = work_people_sql($u);

@@ -67,10 +67,26 @@ export async function render(root) {
         h('div', { class: 'faint', style: 'font-size:.85em' }, [t(d.section_name), d.network, d.country, d.owner, fmtDate(d.created_at), kb(d.size)].filter(Boolean).join(' · ')),
         d.context ? (d.context_url ? h('a', { href: d.context_url, style: 'font-size:.85em', text: d.context }) : h('small', { class: 'muted', text: d.context })) : '',
         d.snippet ? h('small', { class: 'muted', style: 'display:block;margin-top:4px', text: d.snippet }) : '',
-        d.folders.length ? h('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;margin-top:4px' }, d.folders.map((x) => h('span', { class: 'tag', text: '📁 ' + x.name }))) : ''),
+        d.folders.length ? h('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;margin-top:4px' }, d.folders.map((x) => h('span', { class: 'tag', text: '📁 ' + x.name }))) : '',
+        manage(d)),
       h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
         h('a', { class: 'btn btn--quiet btn--s', href: d.url + '?dl=1' }, icon('download', 16), t('Download')),
         place.folder ? h('button', { type: 'button', class: 'btn btn--ghost btn--s', onclick: async () => { await api(`/hq/documents/folders/${place.folder}/items`, { items: [d.id], remove: true }).catch(() => {}); await refreshTree(); load(); } }, t('Take out of this folder')) : addTo(() => [d.id])));
+  }
+  /* v109.68: version, approval, retention date and publishing an approved document to leaders */
+  function manage(d) {
+    const tags = h('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;align-items:center' },
+      h('span', { class: 'tag', text: tf('Version {1}', d.version) }), h('span', { class: 'tag' + (d.approval === 'approved' ? ' tag--wnnn' : ''), text: t({ draft: 'Not approved', approved: 'Approved', archived: 'Archived' }[d.approval] || d.approval) }),
+      d.published ? h('span', { class: 'tag tag--wgmn', text: t('Published to leaders') }) : '', d.retention_until ? h('span', { class: 'tag', text: tf('Keep until {1}', fmtDate(d.retention_until)) }) : '');
+    const slot = h('div');
+    const go = async (body) => { try { await api(`/hq/documents/items/${d.id}/manage`, body); toast(t('Saved'), d.name, 'ok'); load(); } catch (e) { toast(t('Not saved'), e.message, 'bad'); } };
+    const more = h('button', { type: 'button', class: 'linkbtn', style: 'font-size:.85em', onclick: () => { if (slot.firstChild) return slot.replaceChildren();
+      const date = h('input', { type: 'date', class: 'input', style: 'width:auto', value: d.retention_until || '' });
+      slot.replaceChildren(h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center' },
+        d.approval !== 'approved' ? h('button', { type: 'button', class: 'btn btn--s', onclick: () => go({ approval: 'approved' }) }, t('Approve')) : h('button', { type: 'button', class: 'btn btn--ghost btn--s', onclick: () => go({ approval: 'draft' }) }, t('Withdraw approval')),
+        d.approval === 'approved' ? (d.published ? h('button', { type: 'button', class: 'btn btn--ghost btn--s', onclick: () => go({ publish: false }) }, t('Stop showing it to leaders')) : h('button', { type: 'button', class: 'btn btn--s', onclick: () => go({ publish: true, audience: 'leaders' }) }, t('Publish to leaders\' library'))) : '',
+        h('span', { class: 'faint', style: 'font-size:.85em', text: t('Keep until') }), date, h('button', { type: 'button', class: 'btn btn--quiet btn--s', onclick: () => go({ retention_until: date.value }) }, t('Save date')))); } }, t('Approval, version and publishing'));
+    return h('div', {}, tags, more, slot);
   }
   function drawBulk() {
     bulk.replaceChildren(picked.size ? h('b', { text: tf('{1} chosen', picked.size) }) : '', picked.size && tree.folders.length ? addTo(() => [...picked]) : '',

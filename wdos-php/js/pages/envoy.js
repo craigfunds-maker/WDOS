@@ -93,7 +93,13 @@ export async function render(root) {
         h('a', { class: 'btn btn--primary btn--s', href: M.url, style: 'justify-self:start' }, icon('tree', 16), h('span', { text: 'See every seat and share a link for a vacant one' })))));
   }
   ppl.replaceChildren(peopleTable(d.people));
-  side.replaceChildren(
+  // v109.68: her stakeholder work and the State Coordinators she works alongside (she advises; she is not above them)
+  const sh = h('div', {}, sk.rows(2)), co = h('div', {}, sk.rows(2));
+  api('/stakeholders').then((x) => sh.replaceChildren(h('div', { style: 'display:grid;gap:10px' }, h('p', { style: 'margin:0', text: tf('{1} stakeholders, {2} introductions, {3} engagements recorded', x.mine.stakeholders, x.mine.introductions, x.mine.events) }),
+    h('a', { class: 'btn btn--s', href: '#/stakeholders', text: t('Open my stakeholders and activity reports') })))).catch(() => sh.replaceChildren());
+  api('/envoy/coordinators').then((x) => co.replaceChildren(x.items.length ? h('div', { class: 'list' }, x.items.map((p) => h('a', { class: 'list__link', href: '#/inbox/to/' + p.id }, h('div', { class: 'grow' }, h('b', { text: p.name }), h('small', { style: 'display:block', text: p.title })), netTag(p.network))))
+    : h('p', { class: 'muted', style: 'margin:0', text: tf('No State Coordinator is seated in {1} yet.', x.state || x.country) }))).catch(() => co.replaceChildren());
+  side.replaceChildren(card('Stakeholders and introductions', 'Institutions you engage for WODDI, introductions, and your activity reports.', sh), card('Work with your State Coordinators', 'Both networks. Tap one to message her.', co),
     card('Messages', null, h('div', { style: 'display:grid;gap:10px' }, h('p', { style: 'margin:0', text: d.unread ? tf('{1} unread', d.unread) : t('No unread messages.') }), h('a', { class: 'btn btn--quiet', href: '#/inbox' }, t('Open messages')))),
     card('What you do', null, h('ol', { class: 'steps', style: 'margin:0;padding-left:20px;display:grid;gap:6px' }, ['Share your referral link with women who should serve as volunteer leaders.', 'Check this page each day. Leaders who need you are at the top.', 'When WDOS tells you a leader has an overdue task, has stopped signing in or has left her seat, message or call her.'].map((x) => h('li', { text: t(x) })))));
 }

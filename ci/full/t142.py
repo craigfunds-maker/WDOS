@@ -37,7 +37,9 @@ lagos=sql("select id from org_units where level='state_region' and name='Lagos' 
 r=hq.post(B+'/hq/leaders/add',json={'first_name':'Dele','last_name':'Leader','email':'dele.leader@example.org','network':'WGMN','position':'state_coordinator','org_unit_id':int(lagos)}); lid=r.json()['id']
 hq.post(B+'/hq/leader-logins/bulk',json={'ids':[lid],'country':'NG','network':'WGMN','levels':['state_region'],'confirm':True})
 chk('a member cannot delete anyone', s1.post(B+f'/hq/members/{lid}/delete',json={'confirm':True}).status_code in (401,403))
-r=hq.post(B+f'/hq/members/{lid}/delete',json={'confirm':True}); chk('HQ deletes a leader', r.ok, r.text)
+chk('v109.68: a record must be archived before deletion', hq.post(B+f'/hq/members/{lid}/delete',json={'confirm':True}).status_code==409)
+hq.post(B+f'/hq/members/{lid}/archive',json={'reason':'Synthetic: left the network'})
+r=hq.post(B+f'/hq/members/{lid}/delete',json={'confirm':True,'reason':'Synthetic: asked to be removed','confirm_password':'hq-password-1'}); chk('HQ deletes a leader', r.ok, r.text)
 chk('her seat ends', sql(f"select count(*) from seats where user_id={lid} and ends_at is null")=='0')
 chk('she drops out of the member list', all(x['id']!=lid for x in hq.get(B+'/hq/members',params={'q':'Dele'}).json()['items']))
 chk('her email is free again', sql("select count(*) from users where email='dele.leader@example.org'")=='0')
@@ -87,6 +89,6 @@ chk('HQ changes a document', r.ok and sql(f"select concat(title,'|',category,'|'
 chk('a member cannot change a document', s1.post(B+f'/library/{lbid}/edit',json={'title':'Mine'}).status_code in (401,403))
 r=hq.post(B+f'/library/{lbid}/delete',json={'confirm':True}); chk('HQ deletes a document for good', r.ok and sql(f"select count(*) from library_items where id={lbid}")=='0', r.text)
 # ---------------- the screens offer it
-for f,words in [('staff',['/edit`','/delete`']),('members',['/contact`','/delete`']),('meetings',['/edit`','/delete`']),('tasks',['/edit`','/delete`']),('announcements',['/edit`','/delete`']),('calendar',['/edit`','/delete`']),('library',['/edit`','/delete`']),('envoys',['/delete`'])]:
+for f,words in [('staff',['/edit`','/delete`']),('members',['/contact`','/delete`']),('meetings',['/edit`','/delete`']),('tasks',['/edit`','/delete`']),('announcements',['/edit`','/delete`']),('calendar',['/edit`','/delete`']),('library',['/edit`','/delete`']),('envoys',['#/members/','/archive`'])]:
     src=open(f'{ROOT}/js/pages/{f}.js').read(); chk(f'{f}: Edit and Delete on screen', all(w in src for w in words))
 print('FAILURES',bad)

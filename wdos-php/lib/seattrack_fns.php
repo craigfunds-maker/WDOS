@@ -15,7 +15,7 @@ declare(strict_types=1);
  * adm/UG/{code}.json are the ward level.
  * A seat whose place is not on an official list is never added to the totals: it is shown apart, as "not on the official list". */
 
-const ST_LEVELS = ['country' => 'Country', 'state_region' => 'State / Region', 'lga' => 'LGA / District', 'community_cluster' => 'Ward / Community'];
+const ST_LEVELS = ['country' => 'Country', 'state_region' => 'State / Region', 'lga' => 'LGA / District', 'community_cluster' => 'Community cluster (by official ward)'];
 /* WDOS's African countries (as the registration form, welcome.js). Elsewhere WODDI is a diaspora network, Country > City > Chapter:
    only its country seats are a fixed number; leaders in cities are counted as they come. */
 const ST_AFRICA = 'AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RW SC SD SL SN SO SS ST SZ TD TG TN TZ UG ZA ZM ZW';

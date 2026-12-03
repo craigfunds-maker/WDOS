@@ -154,6 +154,7 @@ function meeting_is_invited(array $u, array $m): bool {
 
 /* ---- reminders -------------------------------------------------------------- */
 function work_automations(array &$done): void {
+  if (function_exists('ofw_automations')) ofw_automations($done);      // v109.68
   try {
     // v109.9: photographs already kept in the database are written out as plain files, 20 per tick, until all are there
     if (function_exists('media_write')) { $n = 0; foreach (rows('SELECT image_key, mime FROM message_photos') as $p) { if (is_file(media_file($p['image_key'], $p['mime']))) continue; $b = val('SELECT bytes FROM message_photos WHERE image_key=?', [$p['image_key']]); if ($b) media_write($p['image_key'], $p['mime'], $b); if (++$n >= 20) break; } if ($n) $done[] = "photo files +$n"; }

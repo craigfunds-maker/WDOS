@@ -1,0 +1,1129 @@
+[
+ {
+  "no": 1,
+  "title": "Non-negotiable principles",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "No Woman Is Left Out: simple language, icons with labels, low data",
+    "status": "completed",
+    "location": "Every page",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Permissions enforced on the server for every request",
+    "status": "completed",
+    "location": "Every API route",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101, t151",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 2,
+  "title": "Language, accessibility and inclusion",
+  "framework": "communication",
+  "items": [
+   {
+    "name": "Language chosen first: Arabic, English, French, Portuguese, Swahili, Arabic right to left",
+    "status": "completed",
+    "location": "Welcome and Settings",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Screens and messages in all five languages",
+    "status": "completed",
+    "location": "Every page",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t144",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Documents and training materials in all five languages, with human review of sensitive text",
+    "status": "partial",
+    "location": "Announcements review under Quality",
+    "users": "HQ staff",
+    "automation": "partial",
+    "integration": "In WDOS",
+    "test": "",
+    "issues": "Announcements now have a human review queue; course and document translation is not yet complete",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 3,
+  "title": "Registration and sign-in without OTP",
+  "framework": "membership",
+  "items": [
+   {
+    "name": "Registration and sign-in without one-time codes",
+    "status": "completed",
+    "location": "Welcome, Sign in",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Google sign-in and fingerprint or passkey sign-in",
+    "status": "completed",
+    "location": "Sign in",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t151",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Account recovery by email link",
+    "status": "completed",
+    "location": "Sign in",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 4,
+  "title": "Networks, eligibility and roles",
+  "framework": "membership",
+  "items": [
+   {
+    "name": "WGMN and WNNN membership with age rules",
+    "status": "completed",
+    "location": "Registration",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "He-for-She deputies and secretaries, Campus Ambassadors",
+    "status": "completed",
+    "location": "Leadership",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 5,
+  "title": "Seven-day onboarding, screening and activation",
+  "framework": "membership",
+  "items": [
+   {
+    "name": "Automatic seven-day member onboarding with no staff review",
+    "status": "completed",
+    "location": "My seven-day journey",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Leadership screening by the 3-day and 7-day activation framework, separate from membership activation, appointment by HQ only",
+    "status": "completed",
+    "location": "Referral and activation",
+    "users": "HQ staff, Volunteer leaders",
+    "automation": "partial",
+    "integration": "In WDOS",
+    "test": "t128",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 6,
+  "title": "Referrals and recruitment",
+  "framework": "leadership",
+  "items": [
+   {
+    "name": "Personal referral links and recruitment tracking",
+    "status": "completed",
+    "location": "Referral links",
+    "users": "Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 7,
+  "title": "Geography and chapters",
+  "framework": "chapters",
+  "items": [
+   {
+    "name": "Automatic chapter placement, 30 to 50 capacity, sibling chapters and pending placement",
+    "status": "completed",
+    "location": "Chapters",
+    "users": "HQ staff, Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Community clusters kept apart from official wards",
+    "status": "completed",
+    "location": "Seat tracker, dashboards",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 8,
+  "title": "Leadership structure, appointments and vacancies",
+  "framework": "leadership",
+  "items": [
+   {
+    "name": "Every seat at every level in every country, filled and vacant",
+    "status": "completed",
+    "location": "Seat tracker",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t150",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Appointments, terms, vacancies and succession",
+    "status": "completed",
+    "location": "Who holds each seat",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "WNNN Africa country titles (Country Lead or Country Representative)",
+    "status": "partial",
+    "location": "Leadership",
+    "users": "HQ staff",
+    "automation": "manual",
+    "integration": "In WDOS",
+    "test": "",
+    "issues": "Waiting for the management decision D01",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 9,
+  "title": "Dashboards",
+  "framework": "reporting",
+  "items": [
+   {
+    "name": "One dashboard for each role and level, including chapter",
+    "status": "completed",
+    "location": "Dashboard",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "HQ dashboard with official leaders apart from members, envoys and countries",
+    "status": "completed",
+    "location": "HQ dashboard",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t149",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 10,
+  "title": "Supervision and performance",
+  "framework": "reporting",
+  "items": [
+   {
+    "name": "Leader activity and team view",
+    "status": "completed",
+    "location": "My leaders, Leader activity",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Leaderboard that weighs quality, reliability and programmes above recruitment",
+    "status": "completed",
+    "location": "Leaderboard",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 11,
+  "title": "Tasks",
+  "framework": "tasks",
+  "items": [
+   {
+    "name": "Task assignment, delegation, escalation and reminders",
+    "status": "completed",
+    "location": "Tasks",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 12,
+  "title": "Reporting",
+  "framework": "reporting",
+  "items": [
+   {
+    "name": "Leader reports by template, review, evidence and compliance",
+    "status": "completed",
+    "location": "Leader reports",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 13,
+  "title": "Meetings and the calendar",
+  "framework": "communication",
+  "items": [
+   {
+    "name": "Meetings, attendance, minutes, reminders and video rooms",
+    "status": "completed",
+    "location": "Meetings",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Annual calendar, with approved programmes added automatically",
+    "status": "completed",
+    "location": "Annual calendar",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 14,
+  "title": "Communications and notifications",
+  "framework": "communication",
+  "items": [
+   {
+    "name": "Announcements, messages, birthday greetings and inspiration",
+    "status": "completed",
+    "location": "Communications",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Failed emails resolved inside WDOS and scheduled alerts monitored",
+    "status": "completed",
+    "location": "Quality, Delivery",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 15,
+  "title": "Community",
+  "framework": "engagement",
+  "items": [
+   {
+    "name": "Chapter spaces and community posts",
+    "status": "completed",
+    "location": "My chapter",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 16,
+  "title": "WODDI Institute and the wider ecosystem",
+  "framework": "engagement",
+  "items": [
+   {
+    "name": "Development courses and verifiable certificates in WDOS",
+    "status": "completed",
+    "location": "Courses",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Live connection to the WODDI Institute platform",
+    "status": "partial",
+    "location": "Integrations",
+    "users": "HQ staff",
+    "automation": "manual",
+    "integration": "Not connected",
+    "test": "",
+    "issues": "The Institute side of the connection is not yet switched on",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 17,
+  "title": "Support, complaints and safeguarding",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "Help desk, confidential cases and safeguarding",
+    "status": "completed",
+    "location": "Help, Confidential cases",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 18,
+  "title": "HQ administration",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "Staff invitations by email with chosen access, owner account and kill switch",
+    "status": "completed",
+    "location": "Staff and logins",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t151",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Controlled archiving of people, deletion only by a super administrator with her password",
+    "status": "completed",
+    "location": "Members",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 19,
+  "title": "Automation and reliability",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "Scheduled jobs from ordinary traffic and the server timer",
+    "status": "completed",
+    "location": "Operations",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 20,
+  "title": "Security and privacy",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "Server-side permissions, audit trail, session control",
+    "status": "completed",
+    "location": "Every route",
+    "users": "Members, leaders and HQ",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t151",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 21,
+  "title": "Outage and disaster recovery",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "Backups and the server recovery script",
+    "status": "partial",
+    "location": "Operations",
+    "users": "HQ staff",
+    "automation": "partial",
+    "integration": "In WDOS",
+    "test": "",
+    "issues": "A full restore drill on the live server has not been run",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 22,
+  "title": "Data stewardship and migration",
+  "framework": "documentation",
+  "items": [
+   {
+    "name": "Old WDOS records imported and kept",
+    "status": "completed",
+    "location": "Old WDOS records",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 23,
+  "title": "Measurement, testing and handover",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "Workflow catalogue with verified automation share",
+    "status": "completed",
+    "location": "Digital coverage",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Functional Implementation and Acceptance Register",
+    "status": "completed",
+    "location": "Acceptance register",
+    "users": "Founder and HQ management",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 24,
+  "title": "Global strategic target management",
+  "framework": "leadership",
+  "items": [
+   {
+    "name": "Targets with deadline, responsible officer and automatic % achieved, outstanding, days left and projected finish",
+    "status": "completed",
+    "location": "Strategic targets",
+    "users": "Founder and HQ management",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "The Founder's 2027 leadership expansion targets loaded",
+    "status": "completed",
+    "location": "Strategic targets",
+    "users": "Founder and HQ management",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "The target numbers for chapter establishment were not given; HQ sets them",
+    "deadline": ""
+   },
+   {
+    "name": "Monthly and quarterly targets reported by officers",
+    "status": "completed",
+    "location": "Strategic targets",
+    "users": "Founder and HQ management",
+    "automation": "partial",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 25,
+  "title": "Annual programme and activity management",
+  "framework": "programmes",
+  "items": [
+   {
+    "name": "Programme proposal, objectives, approval workflow",
+    "status": "completed",
+    "location": "Programmes",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Checklist with owners and due dates, participants and attendance, budget",
+    "status": "completed",
+    "location": "Programme page",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Outcomes, evaluation, final report and impact for each programme",
+    "status": "completed",
+    "location": "Programme page",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 26,
+  "title": "Country programme implementation framework",
+  "framework": "programmes",
+  "items": [
+   {
+    "name": "Two HQ-approved programmes per region a year and monthly engagement, measured per country",
+    "status": "completed",
+    "location": "Country programme plans",
+    "users": "HQ staff, Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Annual plans submitted by countries and approved by HQ",
+    "status": "completed",
+    "location": "Programmes",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 27,
+  "title": "Leadership activation and readiness",
+  "framework": "leadership",
+  "items": [
+   {
+    "name": "Every leader from identified, referred and screening to appointed, accepted, dashboard, orientation and operational",
+    "status": "completed",
+    "location": "Leadership readiness",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Leadership kit: appointment letter, job description, referral link, reporting, orientation, policies",
+    "status": "completed",
+    "location": "My appointment",
+    "users": "Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "Job descriptions must be written by HQ for each role",
+    "deadline": ""
+   },
+   {
+    "name": "Readiness score for every leader",
+    "status": "completed",
+    "location": "Leadership readiness",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 28,
+  "title": "WODDI State Envoy management",
+  "framework": "leadership",
+  "items": [
+   {
+    "name": "Envoy dashboard for both networks, referrals and activation",
+    "status": "completed",
+    "location": "Envoy dashboard",
+    "users": "Envoys",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t101",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Stakeholder engagement, introductions, activity reports, working with State Coordinators",
+    "status": "completed",
+    "location": "Envoy dashboard, Stakeholders",
+    "users": "Envoys",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 29,
+  "title": "Volunteer engagement and retention",
+  "framework": "engagement",
+  "items": [
+   {
+    "name": "Inactive and disengaged people found automatically",
+    "status": "completed",
+    "location": "Quality, Retention",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Re-engagement messages and monthly recognition",
+    "status": "completed",
+    "location": "Quality, Retention",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "Switched off until HQ switches them on",
+    "deadline": ""
+   },
+   {
+    "name": "Retention rates by country and by leadership level",
+    "status": "completed",
+    "location": "Quality, Retention",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 30,
+  "title": "Intelligent chapter development management",
+  "framework": "chapters",
+  "items": [
+   {
+    "name": "Health score for every chapter and the five categories with a suggested action",
+    "status": "completed",
+    "location": "Chapter health",
+    "users": "HQ staff, Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 31,
+  "title": "WODDI Institute recruitment and alumni",
+  "framework": "engagement",
+  "items": [
+   {
+    "name": "Cohorts with recruitment targets, nominations, applications, enrolment, graduation, certification and alumni",
+    "status": "completed",
+    "location": "Institute cohorts",
+    "users": "HQ staff, Volunteer leaders",
+    "automation": "partial",
+    "integration": "Not connected",
+    "test": "t152",
+    "issues": "Stages are updated in WDOS until the Institute connection is switched on",
+    "deadline": ""
+   },
+   {
+    "name": "Leaders see Institute numbers in their area without academic detail",
+    "status": "completed",
+    "location": "Institute cohorts",
+    "users": "Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 32,
+  "title": "Stakeholder and partnership management",
+  "framework": "programmes",
+  "items": [
+   {
+    "name": "Register of institutions, contacts, introductions, meetings, proposals, commitments, follow-ups and outcomes",
+    "status": "completed",
+    "location": "Stakeholders",
+    "users": "HQ staff, Volunteer leaders, Envoys",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Contributions of each leader and envoy counted",
+    "status": "completed",
+    "location": "Stakeholders, Leaderboard",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 33,
+  "title": "Central digital archive expansion",
+  "framework": "documentation",
+  "items": [
+   {
+    "name": "Every document, photograph and video that flows through WDOS archived and searchable",
+    "status": "completed",
+    "location": "Documents archive",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t148",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Versions, approval status and retention date",
+    "status": "completed",
+    "location": "Documents archive",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Approved documents published to authorised leaders",
+    "status": "completed",
+    "location": "Documents archive, Library",
+    "users": "HQ staff, Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 34,
+  "title": "Financial governance and resource requests",
+  "framework": "programmes",
+  "items": [
+   {
+    "name": "Programme budgets and resource requests with HQ approval, release and accountability",
+    "status": "completed",
+    "location": "Resource requests",
+    "users": "Volunteer leaders, HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Fundraising, levies, bank accounts and contracts rules agreed on every request",
+    "status": "completed",
+    "location": "Resource requests",
+    "users": "Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "WDOS records approvals; money itself moves outside WDOS",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 35,
+  "title": "Digital correspondence and approval management",
+  "framework": "documentation",
+  "items": [
+   {
+    "name": "Templates: appointment, invitation, acknowledgement, programme approval, reminder, recognition",
+    "status": "completed",
+    "location": "Official letters",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Approval by a second HQ person before sending, then delivery, reading and acceptance recorded",
+    "status": "completed",
+    "location": "Official letters",
+    "users": "HQ staff, recipients",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 36,
+  "title": "Quality assurance and compliance",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "Dedicated quality dashboard with outstanding requirements",
+    "status": "completed",
+    "location": "Quality and compliance",
+    "users": "HQ staff",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Policy acknowledgement, corrective actions with reminders to the responsible officer",
+    "status": "completed",
+    "location": "Quality and compliance, My appointment",
+    "users": "HQ staff, Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 37,
+  "title": "WODDI impact measurement system",
+  "framework": "programmes",
+  "items": [
+   {
+    "name": "Impact indicators entered per programme and verified by HQ",
+    "status": "completed",
+    "location": "Impact",
+    "users": "HQ staff, Volunteer leaders",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Consolidated totals by year and country, kept apart from unverified figures",
+    "status": "completed",
+    "location": "Impact",
+    "users": "Founder and HQ management",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 38,
+  "title": "Founder and management decision support",
+  "framework": "reporting",
+  "items": [
+   {
+    "name": "Global command centre with the attention list and network performance",
+    "status": "completed",
+    "location": "Command centre",
+    "users": "Founder and HQ management",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Morning executive briefing by email",
+    "status": "completed",
+    "location": "Command centre",
+    "users": "Founder and HQ management",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "HQ chooses who receives it; the owner receives it until then",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 39,
+  "title": "Intelligent operational assistant",
+  "framework": "reporting",
+  "items": [
+   {
+    "name": "Management questions answered from WDOS records",
+    "status": "completed",
+    "location": "Command centre, Ask WDOS",
+    "users": "Founder and HQ management",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "Answers the listed questions; other questions are refused, never guessed",
+    "deadline": ""
+   }
+  ]
+ },
+ {
+  "no": 40,
+  "title": "Operational automation and adoption monitoring",
+  "framework": "governance",
+  "items": [
+   {
+    "name": "The Founder's weighted framework, calculated from this register",
+    "status": "completed",
+    "location": "Acceptance register",
+    "users": "Founder and HQ management",
+    "automation": "full",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "",
+    "deadline": ""
+   },
+   {
+    "name": "Use of WDOS by each leadership level and signs of work done outside WDOS",
+    "status": "completed",
+    "location": "Adoption",
+    "users": "Founder and HQ management",
+    "automation": "partial",
+    "integration": "In WDOS",
+    "test": "t152",
+    "issues": "WDOS cannot see WhatsApp or spreadsheets; it shows leaders with no WDOS activity",
+    "deadline": ""
+   }
+  ]
+ }
+]

@@ -10,7 +10,7 @@ import { query, mapUrl, seen } from './leadmap.js';
 const COLS = [['score', 'Score'], ['active_days', 'Active days'], ['leaders_brought', 'Leaders brought'], ['members_brought', 'Members brought'], ['meetings_attended', 'Meetings attended'], ['punctuality', 'On time'],
   ['meetings_held', 'Meetings held'], ['reports_on_time', 'Reports on time'], ['tasks_on_time', 'Tasks on time'], ['programmes', 'Programmes']];
 const LEVELS = [['', 'Every level'], ['country', 'Country'], ['state_region', 'State or region'], ['lga', 'LGA or district'], ['community_cluster', 'Ward or community cluster'], ['chapter', 'Chapter']];
-const RULE = { active_days: 'each day she used WDOS', leaders_brought: 'each leader she brought in', members_brought: 'each member she brought in', meetings_attended: 'each meeting attended', punctual: 'each meeting joined on time',
+const RULE = { programmes_led: 'each HQ-approved programme she ran', introductions: 'each stakeholder introduction or commitment she secured', actions_open: 'each corrective action still open against her', active_days: 'each day she used WDOS', leaders_brought: 'each leader she brought in', members_brought: 'each member she brought in', meetings_attended: 'each meeting attended', punctual: 'each meeting joined on time',
   meetings_held: 'each meeting she held', reports_on_time: 'each report on time', reports_late: 'each report in late', tasks_on_time: 'each task done on time', tasks_late: 'each task done late',
   programmes: 'each programme or outreach recorded', reports_overdue: 'each report overdue', tasks_overdue: 'each task overdue' };
 

@@ -98,7 +98,7 @@ route('GET', '/hq/leaders-glance', function () {
   // v109.62: the figures follow the official leadership list: a seat HQ left out of the counts is not counted (it is listed below)
   $base = "FROM seats s JOIN users u ON u.id=s.user_id JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND u.status='active' AND s.dashboard_hidden=0";
   $byNet = []; foreach (rows("SELECT s.network, COUNT(DISTINCT s.user_id) n $base GROUP BY s.network") as $r) $byNet[$r['network']] = (int) $r['n'];
-  $levels = ['country' => 'Country', 'state_region' => 'State or region', 'lga' => 'LGA or district', 'community_cluster' => 'Ward or cluster', 'chapter' => 'Chapter'];
+  $levels = ['country' => 'Country', 'state_region' => 'State or region', 'lga' => 'LGA or district', 'community_cluster' => 'Community cluster', 'chapter' => 'Chapter'];
   $lv = []; foreach (rows("SELECT p.level, s.network, COUNT(DISTINCT s.user_id) n $base GROUP BY p.level, s.network") as $r) $lv[$r['level']][$r['network']] = (int) $r['n'];
   $byLevel = []; foreach ($levels as $k => $l) $byLevel[] = ['level' => $k, 'label' => $l, 'WGMN' => $lv[$k]['WGMN'] ?? 0, 'WNNN' => $lv[$k]['WNNN'] ?? 0];
   $byCountry = rows("SELECT o.country_code code, (SELECT c.name FROM org_units c WHERE c.level='country' AND c.country_code=o.country_code LIMIT 1) name,
