@@ -64,10 +64,10 @@ function ofw_target_progress(array $t): array {
     $c = ofw_seat_count($scope, (string) $t['level'], (string) $t['network']); $value = $c['filled']; $goal = $goal ?? $c['seats'];
     $how = 'Leaders seated at this level, counted from the seat tracker (two seats a place, ' . ($t['network'] ?: 'both networks') . ').';
   } elseif ($t['metric'] === 'chapters') {
-    $w = "status='active' AND activated_at>=?"; $p = [$t['start_on']];
-    if ($t['network'] !== '') { $w .= ' AND network=?'; $p[] = $t['network']; }
-    if ($t['scope'] === 'country') { $w .= ' AND country_code=?'; $p[] = $t['country_code']; }
-    $value = (int) val("SELECT COUNT(*) FROM chapters WHERE $w", $p); $how = 'Chapters opened in WDOS since the start date.';
+    $w = "c.status='active' AND c.activated_at>=? AND (SELECT COUNT(*) FROM chapter_members cm WHERE cm.chapter_id=c.id AND cm.ended_at IS NULL) BETWEEN 30 AND 50"; $p = [$t['start_on']];
+    if ($t['network'] !== '') { $w .= ' AND c.network=?'; $p[] = $t['network']; }
+    if ($t['scope'] === 'country') { $w .= ' AND c.country_code=?'; $p[] = $t['country_code']; }
+    $value = (int) val("SELECT COUNT(*) FROM chapters c WHERE $w", $p); $how = 'Chapters opened since the start date that are established: 30 to 50 members (decision D03).';
   } elseif ($t['metric'] === 'members') {
     $w = "status='active' AND role='member' AND created_at>=?"; $p = [$t['start_on']];
     if ($t['network'] !== '') { $w .= ' AND network=?'; $p[] = $t['network']; }
@@ -232,9 +232,12 @@ function ofw_chapter_health(string $where = '1=1', array $p = []): array {
     $score = (int) round(array_sum($mx) / count($mx));
     $silent = (int) $m['active'] === 0 && $meet === 0 && $posts === 0;
     $cat = $silent ? 'inactive' : ($score >= 75 ? 'thriving' : ($score >= 55 ? 'functional' : ($score >= 35 ? 'developing' : 'intervention')));
+    if ($n < 30 && in_array($cat, ['thriving', 'functional'], true)) $cat = 'developing';      // D03: a chapter needs at least 30 members
     $labels = ['membership' => 'grow membership towards ' . $cap, 'leadership' => 'appoint a chapter lead', 'participation' => 'bring members back into the chapter', 'growth' => 'invite new members',
       'meetings' => 'hold a chapter meeting', 'activity' => 'post chapter activities', 'referrals' => 'encourage referrals', 'institute' => 'encourage Institute enrolment', 'reporting' => 'complete chapter tasks'];
     asort($mx); $weak = array_slice(array_keys($mx), 0, 2); ksort($mx);
+    if ($n < 30 && !in_array('membership', $weak, true)) $weak = ['membership', $weak[0]];
+    $labels['membership'] = $n < 30 ? 'reach the minimum of 30 members (' . (30 - $n) . ' more)' : $labels['membership'];
     $out[] = ['id' => $cid, 'code' => $c['code'], 'name' => $c['name'], 'network' => $c['network'], 'country_code' => $c['country_code'], 'state_region' => $c['state_region'], 'lga' => $c['lga'],
       'members' => $n, 'capacity' => $cap, 'score' => $score, 'category' => $cat, 'metrics' => $mx, 'action' => 'Suggested: ' . implode(' and ', array_map(fn($k) => $labels[$k], $weak)) . '.'];
   }
@@ -576,6 +579,14 @@ function ofw_automations(array &$done): void {
     // leadership kits go out by themselves to leaders appointed from this release on; older seats are sent by HQ from Readiness
     $since = setting('kit_auto_since', ''); if ($since === '') { $since = now(); set_setting('kit_auto_since', $since); }
     foreach (ofw_serving_seats('s.kit_sent_at IS NULL AND s.starts_at>=?', [$since]) as $s) { ofw_send_kit($s, 0); $done['kits'] = ($done['kits'] ?? 0) + 1; }
+    if (setting('ofw_kits_all', '') === 'pending' && ($o = owner_id())) {
+      $batch = ofw_serving_seats('s.kit_sent_at IS NULL'); $n = 0;
+      foreach (array_slice($batch, 0, 60) as $s) { ofw_send_kit($s, $o); $n++; }
+      $ids = array_map('intval', array_column(rows("SELECT id FROM letters WHERE kind='appointment' AND status='pending' AND created_by=? ORDER BY id LIMIT 200", [$o]), 'id'));
+      foreach ($ids as $lid) if (q("UPDATE letters SET status='approved', approved_by=?, approved_at=? WHERE id=? AND status='pending'", [$o, now(), $lid])->rowCount() === 1) ofw_letter_send($lid);
+      if ($n || $ids) { log_activity($o, null, 'kits_sent_all', "$n kits, " . count($ids) . " appointment letters approved and sent, on the owner's instruction of 3 Dec 2026"); $done['kits_all'] = "$n kits, " . count($ids) . ' letters'; }
+      if (count($batch) <= 60 && !(int) val("SELECT COUNT(*) FROM letters WHERE kind='appointment' AND status='pending' AND created_by=?", [$o])) set_setting('ofw_kits_all', 'done ' . now());
+    }
     $hour = (int) hq_today()->format('G');
     if ($hour >= 7) { $r = cron_once('ofw_briefing', fn() => ofw_briefing_send() . ' briefings'); if ($r !== null) $done['briefing'] = $r; }
     $r = cron_once('ofw_daily', function () {

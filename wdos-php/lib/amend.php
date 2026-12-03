@@ -18,7 +18,7 @@ route('GET', '/policy', function () {
 });
 route('POST', '/policy', function () {
   $me = require_hq(); $k = str_in('key', 60); $v = trim((string) (body()['value'] ?? '')); $d = POLICY_DEFS[$k] ?? null;
-  if (preg_match('/^chapter_capacity@[A-Z]{2}$/', $k)) $d = ['Capacity for one country', 'int', 0, 500];      // 0 removes the country's own figure
+  if (preg_match('/^chapter_capacity@[A-Z]{2}$/', $k)) { if (val("SELECT 1 FROM decisions WHERE code='D03'")) fail(409, 'Decision D03: every chapter has a minimum of 30 and a maximum of 50 members in every country. A country figure cannot be set.', 'd03'); $d = ['Capacity for one country', 'int', 0, 500]; }      // 0 removes the country's own figure
   if (!$d) fail(422, 'That rule does not exist.', 'key');
   if ($d[1] === 'text') { $v = mb_substr($v, 0, 600); if (str_ends_with($k, '_url') && $v !== '' && !preg_match('#^(https://|/)#', $v)) fail(422, 'Give a link that starts with https://', 'value'); if (str_ends_with($k, '_email') && !filter_var($v, FILTER_VALIDATE_EMAIL)) fail(422, 'Enter a valid email address.', 'value'); }
   elseif ($d[1] === 'int') { if (!ctype_digit($v) || (int) $v < $d[2] || (int) $v > $d[3]) fail(422, "Enter a whole number from {$d[2]} to {$d[3]}.", 'value'); }
@@ -563,7 +563,7 @@ route('GET', '/leadership/architecture', function () {
       ['Ward / Community / Cluster', $pair('cluster_coordinator', 'assistant_cluster_coordinator')], ['Chapter', $pair('chapter_lead', 'assistant_chapter_lead')]],
     'diaspora' => [['Country', ['WGMN' => 'Country Representative / Deputy Country Representative', 'WNNN' => 'Country Representative / Deputy Country Representative']], ['State / Province / Region (optional)', $pair('state_coordinator', 'assistant_state_coordinator')],
       ['City', $pair('city_coordinator', 'assistant_city_coordinator')], ['Chapter', ['WGMN' => $t['chapter_lead'][0] ?? 'Chapter Coordinator', 'WNNN' => $t['chapter_lead'][1] ?? 'Chapter Lead']]],
-    'wnnn_country_title' => policy('wnnn_country_title'),
+    'wnnn_country_title' => policy('wnnn_country_title'), 'wnnn_title_decision' => (string) (val("SELECT decision FROM decisions WHERE code='D01' ORDER BY version DESC LIMIT 1") ?? ''),
     'extra' => [['He-for-She Champion', 'Deputy or Administrative Secretary, where approved', 'Scoped'], ['WNNN Campus Ambassador', 'Outreach role linked to a tertiary institution; not an added geographic tier', 'Functional'], ['Acting or delegated officer', 'Effective dates and explicit permissions', 'Conditional']],
     'example' => ['USA Country Representative', 'Texas State Coordinator / Lead', 'Houston City Coordinator / Lead', 'Houston Chapter Coordinator / Lead', 'Individual members'],
     'counts' => ['seats' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL'), 'he_for_she' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND he_for_she=1'), 'acting' => (int) val("SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND status='acting'"), 'campus' => (int) val("SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND position_code='campus_ambassador'")]];

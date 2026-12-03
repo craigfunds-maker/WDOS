@@ -15,6 +15,8 @@ def upfile(s, name='report.pdf', body=b'Synthetic report: 40 women trained.'):
     r=s.post(B+'/files',json={'name':name,'data':'data:application/pdf;base64,'+base64.b64encode(body).decode(),'purpose':'room'}); assert r.ok, r.text; return r.json()['file']['id']
 
 hq=login('hq@test.local','hq-password-1'); ng=login('leader@test.local','leader-pass-1')
+# this test covers the general mechanisms as they work before HQ's choices of 3 Dec 2026 (t153 covers those choices)
+sql("replace into app_settings (k,v) values ('ofw_kits_all','done'),('ofw_reengage_on',''),('ofw_recognise_on','')")
 NG=int(sql("select id from org_units where level='country' and country_code='NG'")); KE=int(sql("select id from org_units where level='country' and country_code='KE'")); LAG=int(sql("select id from org_units where level='state_region' and country_code='NG' and name='Lagos'"))
 ke_id=mk('ke.leader@example.org',cc='KE',state='Nairobi'); seat(ke_id,'country_rep',KE); ke=login('ke.leader@example.org','synthetic-pass-1')
 sc_id=mk('lagos.sc@example.org'); seat(sc_id,'state_coordinator',LAG,area=''); sc=login('lagos.sc@example.org','synthetic-pass-1')

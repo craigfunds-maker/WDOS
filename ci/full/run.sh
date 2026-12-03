@@ -41,4 +41,5 @@ echo "== t149 dashboard counts the official leaders"; run t149.py
 echo "== t150 seat tracker"; run t150.py
 echo "== t151 staff invitations, owner, kill switch"; run t151.py
 echo "== t152 the Founder's areas 24 to 40"; run t152.py
+echo "== t153 decisions of 3 Dec 2026"; run t153.py
 echo "suites failed: $fails"; exit $fails

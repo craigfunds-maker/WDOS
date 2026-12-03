@@ -19,7 +19,7 @@ def reg(**kw):
     b.update(kw); r=s.post(B+'/auth/register',json=b); return s,r,b
 
 # ---- D01-D14
-d=hq.get(B+'/policy').json()['decisions']; chk('D: register holds D01 to D14, all pending', [x['code'] for x in d]==[f'D{i:02d}' for i in range(1,15)] and all(x['status']=='Pending' for x in d), d)
+d=hq.get(B+'/policy').json()['decisions']; chk('D: register holds D01 to D14; D01 and D03 decided on 3 Dec 2026, the rest pending', [x['code'] for x in d]==[f'D{i:02d}' for i in range(1,15)] and all(x['status']==('Recorded' if x['code'] in ('D01','D03') else 'Pending') for x in d), d)
 chk('D: D04 shows it runs differently from the guardrail while automatic creation is on', [x for x in d if x['code']=='D04'][0]['differs'] is True)
 s1,r,b1=reg(); u1=r.json()['user']; chk('registration works', r.ok, r.text)
 chk('D: a member cannot read or record decisions', s1.get(B+'/decisions').status_code==403 and s1.post(B+'/decisions/D02',json={'decision':'Activate at 30','approver':'Someone','approved_on':'2026-11-10'}).status_code==403)
@@ -133,7 +133,7 @@ it=[i for i in w['items'] if i['workflow_id']=='W01'][0]; chk('T32: verification
 hq.post(B+'/hq/workflows',json={**it,'eligible_weight':10,'verified_by':'QA Tester','verification_date':'2026-11-11'}); sc=hq.get(B+'/hq/workflows').json()['score']; chk('T32: score is verified weight over eligible weight', sc['score']==25.0, sc)
 
 # ---- health and reconciliation
-hh=hq.get(B+'/hq/health').json(); chk('T22: live integrity checks all clear', all(v==0 for v in hh['reconcile'].values()) and hh['build']=='v109.68', hh['reconcile'])
+hh=hq.get(B+'/hq/health').json(); chk('T22: live integrity checks all clear', all(v==0 for v in hh['reconcile'].values()) and hh['build']=='v109.69', hh['reconcile'])
 chk('health is HQ only and shows no secrets', s1.get(B+'/hq/health').status_code==403 and 'KEY' not in json.dumps(hh).upper().replace('INSTITUTE_KEY',''))
 # ---- D08 approved: automatic move, thirty days after the notice
 def run(): return subprocess.run('. /tmp/env.sh; php /home/claude/age.php',shell=True,capture_output=True,text=True).stdout
