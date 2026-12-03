@@ -62,6 +62,11 @@ export function newForm(r, done, opts = {}) {
   start.addEventListener('change', () => { if (start.value && !end.value) end.value = utcToZoned(new Date(zonedToUtc(start.value, tzSel.value).getTime() + 3600000), tzSel.value); paintElsewhere(); });
   tzSel.addEventListener('change', paintElsewhere); paintElsewhere();
   const agenda = h('textarea', { class: 'input', rows: 4 }); const err = h('p', { class: 'err', role: 'alert' });
+  /* v109.79: the agenda as a file (Word, PDF, Excel, PowerPoint or a picture), up to five, alongside or instead of the typed agenda */
+  const agendaFiles = []; const agendaList = h('div');
+  const paintAgendaFiles = () => agendaList.replaceChildren(docList(agendaFiles, { emptyText: t('No agenda file yet.'), canRemove: () => true, onRemove: (f) => { agendaFiles.splice(agendaFiles.findIndex((x) => x.id === f.id), 1); paintAgendaFiles(); } }));
+  const agendaUp = uploadButton(t('Attach an agenda file'), '', async (file) => { if (agendaFiles.length >= 5) { toast(t('Five agenda files at most'), t('Remove one to add another.'), 'bad'); return; } agendaFiles.push({ ...file, role: 'agenda', created_at: new Date().toISOString() }); paintAgendaFiles(); }, { multiple: true, cls: 'btn btn--ghost btn--s' });
+  paintAgendaFiles();
   const kind = h('select', { class: 'input' }, [['meeting', 'Meeting'], ['talk_show', 'Talk show']].map(([v, l]) => h('option', { value: v, text: l })));
   /* v109.24: a meeting with the leaders she chooses */
   const chosen = new Map((opts.invitees || []).map((p) => [p.id, p])); const chips = h('div', { class: 'tagrow', style: 'justify-content:flex-start' }); const found = h('div', { class: 'picklist' });
@@ -100,7 +105,7 @@ export function newForm(r, done, opts = {}) {
       h('div', {}, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: preview }, icon('eye', 16), t('Preview the flier'))), fPrev));
   const save = h('button', { class: 'btn', type: 'button', onclick: async () => { err.textContent = ''; save.disabled = true;
     try { const iso = (v) => v ? zonedToUtc(v, tzSel.value).toISOString() : ''; const x = await api('/meetings', { title: title.value, mode: mode.value, location: loc.value, starts_at: iso(start.value), ends_at: iso(end.value), audiences: [...ticked, ...(chosen.size && peopleKey ? [peopleKey] : [])], invitees: [...chosen.keys()], agenda: agenda.value, kind: kind.value, country_id: isHq ? Number(country.value) || 0 : 0,
-        flier_image: flierImg, flier_headline: fHead.value.trim() || (flierImg || fText.value.trim() ? title.value.trim() : ''), flier_text: fText.value.trim() });
+        agenda_files: agendaFiles.map((f) => f.id), flier_image: flierImg, flier_headline: fHead.value.trim() || (flierImg || fText.value.trim() ? title.value.trim() : ''), flier_text: fText.value.trim() });
       toast('Meeting scheduled', tf('{1} people notified in the app and by push.', fmt(x.invited)) + (x.mail_on ? (x.emails_held ? ' ' + t('The emails go out as soon as the flier is ready in each language.') : tf(' {1} emails are being sent.', fmt(x.emails))) : ' Emails are not set up on the server yet.'), 'ok');
       /* v109.58: with a flier, this browser draws it in each language for the emails, then sends the invitations (the server sends them after 4 minutes anyway) */
       if (x.emails_held) { const nets = new Set([...ticked].map((k) => k.split(':')[1])); const fm = { ...formMeeting(), id: x.id, network: nets.size === 1 ? [...nets][0] : 'ALL', link: /^https?:\/\//.test(loc.value.trim()) ? loc.value.trim() : '' };
@@ -109,14 +114,14 @@ export function newForm(r, done, opts = {}) {
   return card('Schedule a meeting', 'Choose the time zone you are typing the time in. Each person invited sees the meeting in their own time.', h('div', { style: 'display:grid;gap:14px' }, field('Title', title), h('div', { class: 'grid2' }, field('Meeting or talk show?', kind), field('Starts', start), field('Ends', end), field('Time zone of these times', tzSel), field('Format', mode), isHq ? field('Country', country) : null), elsewhere, h('div', { class: 'field' }, h('span', { text: t('Who is invited?') }), aud, audCount), pickBox,
     h('label', { class: 'field' }, h('span', { text: 'Location or link' }), loc, locHint),
     h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:center' }, meetBtn, h('small', { class: 'muted', style: 'flex:1;min-width:220px', text: 'This does not start a call now. Google Calendar opens a new event at the time above: tap Add Google Meet video conferencing, save it, then copy the Meet link and paste it above. In the call, people can turn on captions and choose their own language for translated speech.' })),
-    field('Agenda (optional)', agenda), flierBox,
+    field('Agenda (optional)', agenda), h('div', { style: 'display:grid;gap:8px' }, h('b', { text: t('Agenda file (optional)') }), h('small', { class: 'muted', text: t('Word, PDF, Excel, PowerPoint or a picture, up to 10 MB each. Everyone invited can open it in WDOS.') }), agendaList, agendaUp), flierBox,
     h('small', { class: 'muted', text: 'Everyone invited is told now, reminded a week before, three days before, the day before, one hour before and as it starts, in the app and on their phones. Emails go out too when email is switched on, with the flier and buttons to say if they will attend.' }), err, h('div', {}, save)));
 }
 async function detail(root, id) {
   const box = h('div', { style: 'display:grid;gap:20px' }, h('div', { class: 'card' }, sk.rows(4))); root.append(h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings', style: 'justify-self:start;margin-bottom:12px' }, 'Back to meetings'), box);
   async function load() {
     let d; try { d = await api('/meetings/' + id); } catch (e) { box.replaceChildren(h('div', { class: 'card' }, empty('x', 'This meeting did not open', e.message))); return; }
-    const m = d.meeting; const parts = [];
+    const m = d.meeting; const parts = []; const agendaFs = (d.files || []).filter((f) => f.role === 'agenda'); const otherFs = (d.files || []).filter((f) => f.role !== 'agenda');
     /* Will you attend? One touch. The host sees the totals. */
     const rsvpBox = h('div', { style: 'display:grid;gap:8px' });
     const paintRsvp = (r) => rsvpBox.replaceChildren(h('b', { text: 'Will you attend?' }), h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No']].map(([v, l]) => h('button', { class: 'btn btn--s ' + (r.mine === v ? '' : 'btn--ghost'), type: 'button', 'aria-pressed': r.mine === v ? 'true' : 'false', onclick: async () => { try { await api(`/meetings/${id}/rsvp`, { answer: v }); paintRsvp(await api(`/meetings/${id}/rsvp`)); } catch (e) { toast('Not saved', e.message, 'bad'); } } }, l))),
@@ -130,15 +135,17 @@ async function detail(root, id) {
         h('button', { class: 'btn btn--ghost', type: 'button', onclick: async () => { const text = shareText(m); try { if (navigator.share) await navigator.share({ title: m.title, text }); else { await navigator.clipboard.writeText(text); toast('Copied', 'Paste it in a message to share the agenda and the link.', 'ok'); } } catch { /* she closed the share sheet */ } } }, icon('send', 18), m.agenda ? 'Share the agenda' : 'Share this meeting')),
       m.link && m.status === 'scheduled' && /meet\.google\.com/.test(m.link) ? h('small', { class: 'muted', text: 'This is a Google Meet call. Inside the call, turn on captions and choose your language to follow in your own language.' }) : null,
       m.status === 'scheduled' ? rsvpBox : null,
-      m.agenda ? h('div', {}, h('b', { text: 'Agenda' }), h('p', { style: 'white-space:pre-wrap;margin:6px 0 0' }, linkify(m.agenda))) : null,
+      m.agenda || agendaFs.length || (d.host && m.status !== 'cancelled') ? h('div', { style: 'display:grid;gap:8px' }, h('b', { text: 'Agenda' }), m.agenda ? h('p', { style: 'white-space:pre-wrap;margin:0' }, linkify(m.agenda)) : null,
+        agendaFs.length || d.host ? docList(agendaFs, { emptyText: t('No agenda file yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }) : null,
+        d.host && m.status !== 'cancelled' ? h('div', {}, uploadButton(t('Attach an agenda file'), '', async (file) => { await api(`/meetings/${id}/files`, { file_id: file.id, role: 'agenda' }); toast(t('Agenda file added'), '', 'ok'); load(); }, { multiple: true, cls: 'btn btn--ghost btn--s' })) : null) : null,
       m.minutes ? h('div', {}, h('b', { text: 'Minutes' }), h('p', { style: 'white-space:pre-wrap;margin:6px 0 0' }, linkify(m.minutes))) : null,
       d.my_mark ? h('p', { class: 'muted', text: 'Your attendance: ' + (d.my_mark === 'present' ? 'Present' : 'Absent') }) : null)));
     if (d.flier) parts.push(card('Flier', d.flier.lang !== i18n.lang && i18n.lang !== 'en' ? t('The translation into your language is being prepared. Here are the words as written.') : null, flierView(m, d.flier)));
     if (d.host && m.status !== 'cancelled') parts.push(whoWillAttend(id, m, d.replies));
     if (d.host && m.status === 'scheduled') parts.push(flierAdmin(id, m, load));
     /* v109.58: slides and documents. Everyone invited can open them; they go out with the minutes when the meeting is closed. */
-    if ((d.files && d.files.length) || d.host) parts.push(card('Slides and documents', d.host ? t('Add the slides before or after the meeting. They go to everyone invited with the minutes.') : null,
-      h('div', { style: 'display:grid;gap:12px' }, docList(d.files || [], { emptyText: t('No slides yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }),
+    if (otherFs.length || d.host) parts.push(card('Slides and documents', d.host ? t('Add the slides before or after the meeting. They go to everyone invited with the minutes.') : null,
+      h('div', { style: 'display:grid;gap:12px' }, docList(otherFs, { emptyText: t('No slides yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }),
         d.host ? uploadButton(t('Add slides or a document'), '', async (file) => { const x = await api(`/meetings/${id}/files`, { file_id: file.id }); toast(t('Added'), x.told ? tf('{1} people told.', fmt(x.told)) : '', 'ok'); load(); }) : null)));
     if (d.tasks.length) parts.push(card('Actions from this meeting', 'Each action is a task with its own owner and status.', h('div', { class: 'list' }, d.tasks.map((t) => taskRow(t)))));
     if (d.host && m.status !== 'cancelled') {

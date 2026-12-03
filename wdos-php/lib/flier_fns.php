@@ -181,7 +181,8 @@ function meeting_invite_mail(int $mid): int {
       . '<tr><td style="color:#7a6a72">Meeting</td><td><b>' . htmlspecialchars($m['title']) . '</b></td></tr><tr><td style="color:#7a6a72">When</td><td>' . htmlspecialchars($when) . '</td></tr>'
       . '<tr><td style="color:#7a6a72">Format</td><td>' . (['virtual' => 'Online', 'in_person' => 'In person', 'hybrid' => 'In person and online'][$m['mode']] ?? 'Online') . '</td></tr><tr><td style="color:#7a6a72">' . ($link ? 'Link' : 'Where') . '</td><td>'
       . ($link ? '<a href="' . htmlspecialchars($go) . '">' . htmlspecialchars($link) . '</a>' . ($rest !== '' ? '<br>' . htmlspecialchars($rest) : '') : htmlspecialchars($loc)) . '</td></tr></table>'
-      . (trim((string) $m['agenda']) !== '' ? '<p style="margin-top:14px"><b>Agenda</b></p><p style="white-space:pre-wrap">' . nl2br(htmlspecialchars(mb_substr((string) $m['agenda'], 0, 2000))) . '</p>' : '');
+      . (trim((string) $m['agenda']) !== '' ? '<p style="margin-top:14px"><b>Agenda</b></p><p style="white-space:pre-wrap">' . nl2br(htmlspecialchars(mb_substr((string) $m['agenda'], 0, 2000))) . '</p>' : '')
+      . meeting_agenda_files_html($mid, trim((string) $m['agenda']) === '');
     if (mail_queue($r['email'], $r['first_name'], 'Meeting: ' . mb_substr($m['title'], 0, 150), mail_wrap('Dear ' . $r['first_name'] . ',', $html . flier_mail_block($m, $r), $link ? 'Join the meeting' : 'Open in WDOS', $link ? $go : app_url() . '/#/meetings/' . $mid))) $mailed++;
   }
   return $mailed;
@@ -195,6 +196,11 @@ function meeting_attendance_html(array $m): string {
   $present = (int) val("SELECT COUNT(*) FROM meeting_attendance WHERE meeting_id=? AND status='present'", [$id]);
   $cell = fn($n, $l) => '<td style="padding:10px 14px;background:#fbeef4;border-radius:10px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#D4006A">' . $n . '</div><div style="font-size:12px;color:#7a6a72">' . $l . '</div></td>';
   return '<p style="margin-top:14px"><b>Attendance</b></p><table cellspacing="6"><tr>' . $cell($inv, 'invited') . $cell($yes, 'said they would attend') . $cell($joined, 'joined through WDOS') . ($present ? $cell($present, 'marked present') : '') . '</tr></table>';
+}
+/** v109.79: the agenda files named in the invitation (opened in WDOS, where only those invited can download them). */
+function meeting_agenda_files_html(int $mid, bool $withHeading): string {
+  $fs = array_values(array_filter(function_exists('doc_list') ? doc_list('smeeting', $mid) : [], fn($f) => $f['role'] === 'agenda')); if (!$fs) return '';
+  return ($withHeading ? '<p style="margin-top:14px"><b>Agenda</b></p>' : '') . '<p style="margin:6px 0 0">' . (count($fs) === 1 ? 'Agenda file: ' : 'Agenda files: ') . htmlspecialchars(implode(', ', array_map(fn($f) => $f['name'], $fs))) . '. Open the meeting in WDOS to download.</p>';
 }
 function meeting_files_html(int $mid): string {
   $fs = function_exists('doc_list') ? doc_list('smeeting', $mid) : []; if (!$fs) return '';

@@ -233,6 +233,9 @@ route('POST', '/meetings', function () {
   if ((body()['kind'] ?? '') === 'talk_show') { try { q("UPDATE meetings SET kind='talk_show' WHERE id=?", [$mid]); } catch (PDOException $e) { /* before migration 021 */ } }
   if ($fHead !== '' || $fText !== '') q('UPDATE meetings SET flier_headline=?, flier_text=? WHERE id=?', [$fHead, $fText, $mid]);
   if ($fImg !== '') flier_store_image($mid, $fImg);
+  // v109.79: the agenda as a file (Word, PDF and the like), uploaded first and linked here; at most five, and only her own uploads
+  foreach (array_slice(array_values(array_unique(array_map('intval', is_array(body()['agenda_files'] ?? null) ? body()['agenda_files'] : []))), 0, 5) as $fid)
+    if ($fid > 0 && val('SELECT 1 FROM doc_files WHERE id=? AND uploaded_by=?', [$fid, (int) $u['id']])) doc_link($fid, 'smeeting', $mid, 'agenda', (int) $u['id']);
   $m = meeting_get($mid); [$w, $p] = meeting_invited_sql($m);
   $join = meeting_join_sql($m, $w);
   // v109.53: each person reads the time in her own time zone

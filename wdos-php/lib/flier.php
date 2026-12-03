@@ -189,7 +189,8 @@ route('GET', '/meetings/(\d+)/go', function ($id) {
 route('POST', '/meetings/(\d+)/files', function ($id) {
   $u = require_user(); $m = meeting_get((int) $id); meeting_host($u, $m);
   $fid = (int) (body()['file_id'] ?? 0); if (!val('SELECT 1 FROM doc_files WHERE id=? AND uploaded_by=?', [$fid, (int) $u['id']])) fail(404, 'That file was not found.', 'not_found');
-  doc_link($fid, 'smeeting', (int) $id, 'document', (int) $u['id']);
+  $role = (body()['role'] ?? '') === 'agenda' ? 'agenda' : 'document';      // v109.79: an agenda file, or slides and documents
+  doc_link($fid, 'smeeting', (int) $id, $role, (int) $u['id']);
   $told = 0;
   if ($m['status'] === 'completed') {      // added after the meeting: everyone invited is told
     $name = (string) val('SELECT name FROM doc_files WHERE id=?', [$fid]);

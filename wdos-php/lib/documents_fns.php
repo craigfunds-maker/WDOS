@@ -29,7 +29,7 @@ function docs_classify(array $f): array {
       return ['section' => 'reports', 'network' => $r ? (string) $r['network'] : $o['network'], 'context' => $r ? trim('Report ' . $r['report_no'] . ' · ' . $r['unit_label'], ' ·') : 'Report', 'url' => '#/reporting/r/' . $id]; }
     if ($l['owner_type'] === 'task') { $t = row('SELECT title FROM tasks WHERE id=?', [$id]); return ['section' => 'tasks', 'network' => $o['network'], 'context' => 'Task: ' . ($t['title'] ?? '#' . $id), 'url' => '#/tasks/' . $id]; }
     if (in_array($l['owner_type'], ['meeting', 'smeeting'], true)) { $m = row('SELECT title, network FROM meetings WHERE id=?', [$id]);
-      $what = $l['owner_type'] === 'smeeting' ? 'Slides' : ($l['role'] === 'flier' ? 'Flier' : 'Document');
+      $what = $l['role'] === 'agenda' ? 'Agenda' : ($l['owner_type'] === 'smeeting' ? 'Slides' : ($l['role'] === 'flier' ? 'Flier' : 'Document'));
       return ['section' => 'meetings', 'network' => $m && $m['network'] !== 'ALL' ? (string) $m['network'] : '', 'context' => $what . ' · Meeting: ' . ($m['title'] ?? '#' . $id), 'url' => '#/meetings/' . $id]; }
     if ($l['owner_type'] === 'room') { $m = row('SELECT room_net, room_place, title FROM room_msgs WHERE id=?', [$id]);
       return ['section' => 'chats', 'network' => (string) ($m['room_net'] ?? $o['network']), 'context' => 'Leadership chat' . ($m && $m['title'] !== '' ? ': ' . $m['title'] : ''), 'url' => '#/rooms']; }
