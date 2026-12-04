@@ -4485,5 +4485,10 @@
 "Replies so far": "Amsoshi zuwa yanzu",
 "{1} maybe": "{1} wataƙila",
 "{1} cannot attend": "{1} ba za su halarta ba",
-"{1} not answered yet": "{1} ba su amsa ba tukuna"
+"{1} not answered yet": "{1} ba su amsa ba tukuna",
+"Leadership Intelligence Report": "Rahoton Bayanan Shugabanci",
+"Every country, region, network and level: leaders, sign-in, monthly reports, tasks, compliance, leaderboard and vacancies, with charts and an AI analysis checked against the figures. It can take up to a minute.": "Kowace ƙasa, yanki, cibiya da mataki: shugabanni, shiga, rahotannin wata-wata, ayyuka, bin ƙa'ida, jerin gwarzaye da guraben da babu kowa, tare da zane-zane da nazarin AI da aka tabbatar da alƙaluma. Zai iya ɗaukar har minti ɗaya.",
+"Download PDF report": "Sauke rahoton PDF",
+"Download Excel workbook": "Sauke littafin Excel",
+"Country code (blank for every country)": "Lambar ƙasa (bar shi babu komai don kowace ƙasa)"
 }

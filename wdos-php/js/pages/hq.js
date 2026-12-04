@@ -4,6 +4,7 @@ import { celebrationsPanel } from '../celebrations.js';
 import { leaderActivityPanel } from '../leaderactivity.js';
 import { h, t, clear, icon, tf, avatar, flag, netTag, card, sk, empty, ago, fmt, greeting, fmtDate } from '../ui.js';
 import { pushNudge } from '../pushnudge.js';
+import { reportCard } from '../hqreport.js';
 import { api } from '../api.js';
 import { app } from '../app.js';
 import { lineChart, donut, bars, sparkline, countUp, seriesColor, legend } from '../charts.js';
@@ -125,7 +126,7 @@ export async function render(root) {
   }).catch((e) => { glance.replaceChildren(empty('x', 'This did not load', e.message)); kpis.replaceChildren(); });
   const envoyBox = h('div', {}, sk.rows(4));
   const aiSlot = h('div'); import('./oversight.js').then(({ execCard }) => aiSlot.replaceChildren(execCard())).catch(() => {});      // v109.71: the AI executive summary
-  root.append(hero, countdownCard(), pushNudge(), kpis, aiSlot, card('Volunteer leaders', 'WGMN and WNNN leaders on the official list. Every figure opens the leaders behind it.', glance, legend([{ name: 'WGMN', color: seriesColor.WGMN }, { name: 'WNNN', color: seriesColor.WNNN }])),
+  root.append(hero, countdownCard(), pushNudge(), kpis, aiSlot, reportCard(), card('Volunteer leaders', 'WGMN and WNNN leaders on the official list. Every figure opens the leaders behind it.', glance, legend([{ name: 'WGMN', color: seriesColor.WGMN }, { name: 'WNNN', color: seriesColor.WNNN }])),
     card('Countries we are in', 'Every country with an official WGMN or WNNN leader or a WODDI Envoy. Open a country to see its leaders.', presBox),
     card('WODDI Envoys', 'Who signed in, who accepted the appointment form, and where they are', envoyBox),
     card('Meetings', 'Coming up and just held: who was invited, who replied, who opened the link and who attended', meet, h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings', text: 'Schedule or open meetings' })),

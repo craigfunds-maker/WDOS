@@ -4414,5 +4414,10 @@
 "Replies so far": "Àwọn ìdáhùn títí di ìsinsìnyí",
 "{1} maybe": "{1} bóyá",
 "{1} cannot attend": "{1} kò ní lè wá",
-"{1} not answered yet": "{1} kò tíì dáhùn"
+"{1} not answered yet": "{1} kò tíì dáhùn",
+"Leadership Intelligence Report": "Ìròyìn Ìmọ̀ Aṣáájú",
+"Every country, region, network and level: leaders, sign-in, monthly reports, tasks, compliance, leaderboard and vacancies, with charts and an AI analysis checked against the figures. It can take up to a minute.": "Gbogbo orílẹ̀-èdè, agbègbè, nẹ́tíwọ̀ọ̀kì àti ìpele: àwọn aṣáájú, wíwọlé, ìròyìn oṣooṣù, iṣẹ́, ìbámu, àtẹ àwọn tó ń ṣiwájú àti ààyè tó ṣófo, pẹ̀lú àwòrán àtẹ àti ìtúpalẹ̀ AI tí a ṣàyẹ̀wò pẹ̀lú àwọn nọ́ńbà. Ó lè gba tó ìṣẹ́jú kan.",
+"Download PDF report": "Ṣe ìgbàsílẹ̀ ìròyìn PDF",
+"Download Excel workbook": "Ṣe ìgbàsílẹ̀ ìwé Excel",
+"Country code (blank for every country)": "Kóòdù orílẹ̀-èdè (fi sílẹ̀ ní òfo fún gbogbo orílẹ̀-èdè)"
 }

@@ -501,6 +501,7 @@ require __DIR__ . '/../lib/workcheck.php';
 require __DIR__ . '/../lib/calls.php';
 require_once __DIR__ . '/../lib/gcalls.php';
 require __DIR__ . '/../lib/assistant.php';
+require __DIR__ . '/../lib/hqreport_fns.php'; require __DIR__ . '/../lib/hqreport.php';      // v109.105: the HQ Leadership Intelligence Report and the PDF engine
 require __DIR__ . '/../lib/tts.php';             // v109.77: WODDI's own voice for Listen and Ask WDOS       // v109.71: the voice and text assistant      // v109.24: group voice calls (calls.php loads it itself for /calls and /calls/ring)
 require __DIR__ . '/../lib/team.php';        // v109.24: a leader's team
 require __DIR__ . '/../lib/hqwatch.php';     // v109.25: HQ sees everything leaders do

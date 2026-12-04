@@ -4616,5 +4616,10 @@
 "Replies so far": "الردود حتى الآن",
 "{1} maybe": "{1} ربما",
 "{1} cannot attend": "{1} لن يحضرن",
-"{1} not answered yet": "{1} لم يرددن بعد"
+"{1} not answered yet": "{1} لم يرددن بعد",
+"Leadership Intelligence Report": "تقرير معلومات القيادة",
+"Every country, region, network and level: leaders, sign-in, monthly reports, tasks, compliance, leaderboard and vacancies, with charts and an AI analysis checked against the figures. It can take up to a minute.": "كل دولة ومنطقة وشبكة ومستوى: القائدات، وتسجيل الدخول، والتقارير الشهرية، والمهام، والالتزام، ولوحة المتصدرين، والمقاعد الشاغرة، مع رسوم بيانية وتحليل بالذكاء الاصطناعي تم التحقق منه مقابل الأرقام. قد يستغرق ذلك حتى دقيقة.",
+"Download PDF report": "تنزيل تقرير PDF",
+"Download Excel workbook": "تنزيل ملف Excel",
+"Country code (blank for every country)": "رمز الدولة (اتركه فارغًا لكل الدول)"
 }

@@ -4616,5 +4616,10 @@
 "Replies so far": "Respostas até agora",
 "{1} maybe": "{1} talvez",
 "{1} cannot attend": "{1} não podem ir",
-"{1} not answered yet": "{1} ainda não responderam"
+"{1} not answered yet": "{1} ainda não responderam",
+"Leadership Intelligence Report": "Relatório de Inteligência de Liderança",
+"Every country, region, network and level: leaders, sign-in, monthly reports, tasks, compliance, leaderboard and vacancies, with charts and an AI analysis checked against the figures. It can take up to a minute.": "Todos os países, regiões, redes e níveis: líderes, acessos, relatórios mensais, tarefas, conformidade, classificação e vagas, com gráficos e uma análise de IA verificada com os números. Pode demorar até um minuto.",
+"Download PDF report": "Descarregar relatório PDF",
+"Download Excel workbook": "Descarregar livro Excel",
+"Country code (blank for every country)": "Código do país (vazio para todos os países)"
 }

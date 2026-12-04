@@ -4616,5 +4616,10 @@
 "Replies so far": "Majibu hadi sasa",
 "{1} maybe": "{1} huenda",
 "{1} cannot attend": "{1} hawataweza kuhudhuria",
-"{1} not answered yet": "{1} bado hawajajibu"
+"{1} not answered yet": "{1} bado hawajajibu",
+"Leadership Intelligence Report": "Ripoti ya Taarifa za Uongozi",
+"Every country, region, network and level: leaders, sign-in, monthly reports, tasks, compliance, leaderboard and vacancies, with charts and an AI analysis checked against the figures. It can take up to a minute.": "Kila nchi, eneo, mtandao na ngazi: viongozi, kuingia, ripoti za kila mwezi, kazi, utekelezaji, ubao wa viongozi na nafasi zilizo wazi, pamoja na chati na uchambuzi wa AI uliohakikiwa dhidi ya takwimu. Inaweza kuchukua hadi dakika moja.",
+"Download PDF report": "Pakua ripoti ya PDF",
+"Download Excel workbook": "Pakua kitabu cha Excel",
+"Country code (blank for every country)": "Msimbo wa nchi (acha wazi kwa kila nchi)"
 }

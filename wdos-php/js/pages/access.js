@@ -2,6 +2,7 @@
  * with her name, designation and region. Filter by network, level, country and status; export the list to PDF or Excel. HQ only. */
 import { h, t, tf, icon, card, api, table, kpiCard, tag, fmtDate } from '../opsui.js';
 import { sk, empty } from '../ui.js';
+import { reportCard } from '../hqreport.js';
 
 export async function render(root) {
   const sel = (opts, label) => h('select', { class: 'input', 'aria-label': t(label), style: 'width:auto' }, opts.map(([v, l]) => h('option', { value: v, text: t(l) })));
@@ -30,6 +31,6 @@ export async function render(root) {
   [state, net, lvl].forEach((x) => x.addEventListener('change', load)); let tm; [q, cc].forEach((x) => x.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(load, 350); }));
   root.replaceChildren(h('div', { style: 'display:grid;gap:18px' }, kpis,
     card('Leaders and dashboard access', 'Who has signed in to her dashboard and who has not, with her designation and region. Tap a leader to open her profile.',
-      h('div', { style: 'display:grid;gap:12px' }, h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, state, net, lvl, cc, q), links, list))));
+      h('div', { style: 'display:grid;gap:12px' }, h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, state, net, lvl, cc, q), links, list)), reportCard()));
   load();
 }
