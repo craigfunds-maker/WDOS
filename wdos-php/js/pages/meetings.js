@@ -7,6 +7,7 @@ import { flierView, shrinkImage, bigCountdown, flierTemplate, renderEmailFliers,
 import { uploadButton, docList } from '../files.js';
 import { i18n } from '../ui.js';
 import { tag } from '../opsui.js';
+import { refreshFlierTimes, flierTimesNote } from '../flierfix.js';
 import { app } from '../app.js';
 
 const when = (s) => new Date(s.replace(' ', 'T') + 'Z');
@@ -178,7 +179,14 @@ async function detail(root, id) {
           async (v) => { const st = v.starts ? zonedToUtc(v.starts, zone) : null; let en = v.ends ? zonedToUtc(v.ends, zone) : null;
             if (st && (!en || en <= st)) en = new Date(st.getTime() + Math.max(15 * 60000, when(m.ends_at) - when(m.starts_at)));   // moved the start only: it keeps its length
             const x = await api(`/meetings/${id}/edit`, { title: v.title, mode: v.mode, location: v.location, starts_at: st ? st.toISOString() : '', ends_at: en ? en.toISOString() : '', agenda: v.agenda });
-            toast(t('Meeting changed'), x.told ? tf('{1} people told, each in their own time.', fmt(x.told)) : '', 'ok'); load(); }, () => slot.replaceChildren())); } }, icon('edit', 16), ' ', t('Edit')) : null;
+            toast(t('Meeting changed'), x.told ? tf('{1} people told, each in their own time.', fmt(x.told)) : '', 'ok');
+            // v109.87: a moved meeting moves the times printed on its flier picture, in every language
+            const mins = st ? Math.round((st.getTime() - when(m.starts_at)) / 60000) : 0;
+            if (mins) { const msg = h('p', { class: 'muted', text: t('Moving the times on the flier…') }); slot.replaceChildren(msg);
+              try { const r = await refreshFlierTimes(id, { ...m, starts_at: st.toISOString(), ends_at: en.toISOString() }, mins, (s) => { msg.textContent = s; });
+                if (!r.skipped) toast(t('Flier updated'), flierTimesNote(r), r.crossed ? 'bad' : 'ok'); }
+              catch (e) { toast(t('The flier was not updated'), e.message, 'bad'); } }
+            load(); }, () => slot.replaceChildren())); } }, icon('edit', 16), ' ', t('Edit')) : null;
       parts.push(h('section', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:12px' }, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, h('b', { class: 'grow', text: t('Change or delete') }), editBtn,
         delButton('Delete meeting', async () => { const x = await api(`/meetings/${id}/delete`, { confirm: true }); toast(t('Meeting deleted'), x.told ? tf('{1} people told it will not hold.', fmt(x.told)) : '', 'ok'); location.hash = '#/meetings'; })), slot)));
     }

@@ -4569,5 +4569,11 @@
 "serving now, in these filters": "في الخدمة الآن، ضمن هذه المرشحات",
 "{1} addresses unblocked. Press Send again to email them.": "تم رفع الحظر عن {1} عنوان. اضغطي إعادة الإرسال لمراسلتهن.",
 "{1} in the app and by push, {2} by email. {3} addresses were skipped because Brevo blocks them or they are not usable.": "{1} في التطبيق وبالإشعارات، و{2} بالبريد الإلكتروني. تم تخطي {3} عنوان لأن Brevo يحظرها أو لأنها غير صالحة.",
-"{1}% of leaders": "{1}% من القائدات"
+"{1}% of leaders": "{1}% من القائدات",
+"Moving the times on the flier…": "جارٍ تغيير المواعيد على الملصق…",
+"Flier updated": "تم تحديث الملصق",
+"The flier was not updated": "لم يتم تحديث الملصق",
+"Making the flier again in every language…": "جارٍ إعداد الملصق من جديد بكل اللغات…",
+"The times on the flier were moved:\n{1}": "تم تغيير المواعيد على الملصق:\n{1}",
+"One of the times now falls on another day. Check the date on the flier.": "أحد المواعيد أصبح في يوم آخر. تحققي من التاريخ على الملصق."
 }

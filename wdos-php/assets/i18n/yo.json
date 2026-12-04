@@ -4367,5 +4367,11 @@
 "serving now, in these filters": "tí ń sìn báyìí, nínú àwọn àlẹ̀mọ́ yìí",
 "{1} addresses unblocked. Press Send again to email them.": "A ti ṣí àdírẹ́sì {1}. Tẹ Tún un fi ránṣẹ́ láti fi ímeèlì ránṣẹ́ sí wọn.",
 "{1} in the app and by push, {2} by email. {3} addresses were skipped because Brevo blocks them or they are not usable.": "{1} nínú áàpù àti nípasẹ̀ ìkéde, {2} nípasẹ̀ ímeèlì. A fo àdírẹ́sì {3} nítorí Brevo dí wọn tàbí wọn kò ṣeé lò.",
-"{1}% of leaders": "{1}% àwọn aṣáájú"
+"{1}% of leaders": "{1}% àwọn aṣáájú",
+"Moving the times on the flier…": "Ó ń yí àwọn àkókò tó wà lórí ìwé ìpolówó padà…",
+"Flier updated": "A ti ṣe àtúnṣe ìwé ìpolówó",
+"The flier was not updated": "A kò ṣe àtúnṣe ìwé ìpolówó",
+"Making the flier again in every language…": "Ó ń tún ìwé ìpolówó ṣe ní gbogbo èdè…",
+"The times on the flier were moved:\n{1}": "A ti yí àwọn àkókò lórí ìwé ìpolówó padà:\n{1}",
+"One of the times now falls on another day. Check the date on the flier.": "Ọ̀kan nínú àwọn àkókò ti bọ́ sí ọjọ́ mìíràn báyìí. Ṣàyẹ̀wò déètì lórí ìwé ìpolówó."
 }

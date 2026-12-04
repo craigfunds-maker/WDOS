@@ -4438,5 +4438,11 @@
 "serving now, in these filters": "masu hidima yanzu, a cikin waɗannan matattara",
 "{1} addresses unblocked. Press Send again to email them.": "An buɗe adireshi {1}. Danna Sake aikawa don aika musu imel.",
 "{1} in the app and by push, {2} by email. {3} addresses were skipped because Brevo blocks them or they are not usable.": "{1} a manhaja da sanarwa, {2} ta imel. An tsallake adireshi {3} saboda Brevo ya toshe su ko ba sa aiki.",
-"{1}% of leaders": "{1}% na shugabanni"
+"{1}% of leaders": "{1}% na shugabanni",
+"Moving the times on the flier…": "Ana canza lokutan da ke kan fosta…",
+"Flier updated": "An sabunta fosta",
+"The flier was not updated": "Ba a sabunta fosta ba",
+"Making the flier again in every language…": "Ana sake yin fosta a kowane harshe…",
+"The times on the flier were moved:\n{1}": "An canza lokutan da ke kan fosta:\n{1}",
+"One of the times now falls on another day. Check the date on the flier.": "Ɗaya daga cikin lokutan yanzu ya faɗa a wata rana. Duba kwanan watan da ke kan fosta."
 }

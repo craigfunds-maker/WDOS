@@ -4569,5 +4569,11 @@
 "serving now, in these filters": "wanaohudumu sasa, katika vichujio hivi",
 "{1} addresses unblocked. Press Send again to email them.": "Anwani {1} zimefunguliwa. Bonyeza Tuma tena kuwatumia barua pepe.",
 "{1} in the app and by push, {2} by email. {3} addresses were skipped because Brevo blocks them or they are not usable.": "{1} ndani ya programu na kwa arifa, {2} kwa barua pepe. Anwani {3} zimerukwa kwa sababu Brevo inazizuia au hazitumiki.",
-"{1}% of leaders": "{1}% ya viongozi"
+"{1}% of leaders": "{1}% ya viongozi",
+"Moving the times on the flier…": "Inabadilisha saa kwenye tangazo…",
+"Flier updated": "Tangazo limesasishwa",
+"The flier was not updated": "Tangazo halikusasishwa",
+"Making the flier again in every language…": "Inatengeneza tangazo upya kwa kila lugha…",
+"The times on the flier were moved:\n{1}": "Saa kwenye tangazo zimebadilishwa:\n{1}",
+"One of the times now falls on another day. Check the date on the flier.": "Moja ya saa sasa inaangukia siku nyingine. Angalia tarehe kwenye tangazo."
 }

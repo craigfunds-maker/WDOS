@@ -4342,5 +4342,11 @@
 "serving now, in these filters": "ndị na-eje ozi ugbu a, n'ime nzacha ndị a",
 "{1} addresses unblocked. Press Send again to email them.": "E wepụla mgbochi na adreesị {1}. Pịa Zigharịa iji zigara ha email.",
 "{1} in the app and by push, {2} by email. {3} addresses were skipped because Brevo blocks them or they are not usable.": "{1} n'ime ngwa na site na ọkwa, {2} site na email. A gafere adreesị {3} n'ihi na Brevo gbochiri ha ma ọ bụ na ha anaghị arụ ọrụ.",
-"{1}% of leaders": "{1}% nke ndị ndu"
+"{1}% of leaders": "{1}% nke ndị ndu",
+"Moving the times on the flier…": "Na-agbanwe oge dị na mpempe akwụkwọ mgbasa ozi…",
+"Flier updated": "E melitela mpempe akwụkwọ mgbasa ozi",
+"The flier was not updated": "E melitebeghị mpempe akwụkwọ mgbasa ozi",
+"Making the flier again in every language…": "Na-emegharị mpempe akwụkwọ mgbasa ozi n'asụsụ ọ bụla…",
+"The times on the flier were moved:\n{1}": "E gbanwere oge dị na mpempe akwụkwọ mgbasa ozi:\n{1}",
+"One of the times now falls on another day. Check the date on the flier.": "Otu n'ime oge ndị ahụ adabala n'ụbọchị ọzọ. Lelee ụbọchị dị na mpempe akwụkwọ mgbasa ozi."
 }

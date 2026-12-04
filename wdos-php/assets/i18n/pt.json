@@ -4569,5 +4569,11 @@
 "serving now, in these filters": "em funções agora, nestes filtros",
 "{1} addresses unblocked. Press Send again to email them.": "{1} endereços desbloqueados. Carregue em Reenviar para lhes enviar e-mail.",
 "{1} in the app and by push, {2} by email. {3} addresses were skipped because Brevo blocks them or they are not usable.": "{1} na aplicação e por notificação, {2} por e-mail. {3} endereços foram ignorados porque o Brevo os bloqueia ou não são utilizáveis.",
-"{1}% of leaders": "{1}% das líderes"
+"{1}% of leaders": "{1}% das líderes",
+"Moving the times on the flier…": "A mudar as horas no folheto…",
+"Flier updated": "Folheto atualizado",
+"The flier was not updated": "O folheto não foi atualizado",
+"Making the flier again in every language…": "A refazer o folheto em todas as línguas…",
+"The times on the flier were moved:\n{1}": "As horas do folheto foram mudadas:\n{1}",
+"One of the times now falls on another day. Check the date on the flier.": "Uma das horas passa agora para outro dia. Verifique a data no folheto."
 }
