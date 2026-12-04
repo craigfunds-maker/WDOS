@@ -60,6 +60,7 @@ function md_people(array $m, bool $fresh = false): array {
   $out = [];
   foreach ($ppl as $r) {
     $uid = (int) $r['id']; $addr = strtolower(trim((string) $r['email'])); $prob = md_email_problem($addr); $mx = $mail[$addr] ?? null; $br = $bad[$addr] ?? null;
+    if ($br && !$br['blocked'] && $br['code'] === 'hardBounces' && val('SELECT 1 FROM app_settings WHERE k=?', ['mail_unblocked_' . sha1($addr)])) $br = null;      // v109.84: HQ unblocked her after that bounce
     if ($prob !== '') $email = ['state' => 'no_email', 'why' => $prob];
     elseif ($br) $email = ['state' => $br['blocked'] ? 'blocked' : 'bounced', 'why' => $br['reason'], 'can_unblock' => $br['blocked'] && !str_starts_with($br['code'], 'unsubscribed')];
     elseif (!$mx) $email = ['state' => 'none', 'why' => mail_configured() ? 'No email for this meeting yet' : 'Email is not switched on'];

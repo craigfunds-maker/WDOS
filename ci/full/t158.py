@@ -34,7 +34,7 @@ chk('the hour-before reminder is one email, not two', int(sql("select count(*) f
 ld.get(B+f'/meetings/{mid}'); chk('opening the meeting counts as having read its notices', hq.get(B+f'/meetings/{mid}/delivery').json()['counts']['read']>=1)
 # v109.83: unblock all, then Send again emails the unblocked
 sql(f"update meetings set starts_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 DAY), ends_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 73 HOUR) where id={mid}")
-json.dump({'blocked':{'blocked.one@example.org':'hardBounce','unsub.two@example.org':'unsubscribedViaEmail'}},open('/tmp/brevo_blocked.json','w'))
+json.dump({'blocked':{'blocked.one@example.org':'hardBounce','unsub.two@example.org':'unsubscribedViaEmail'},'hardBounces':['blocked.one@example.org']},open('/tmp/brevo_blocked.json','w'))      # Brevo also lists her old bounce
 r=hq.post(B+f'/meetings/{mid}/delivery/unblock-all',json={}); chk('HQ unblocks every bounce-blocked address in one step, not the unsubscribed', r.ok and r.json()['unblocked']==1 and 'unsub.two@example.org' in json.load(open('/tmp/brevo_blocked.json'))['blocked'], r.text)
 sql("update mail_outbox set status='sent', created_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)")      # on the live server the queue is sent within minutes
 sql("update app_settings set v=UTC_TIMESTAMP() where k like 'mail_unblocked_%'")
