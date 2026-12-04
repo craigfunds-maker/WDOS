@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Configuration comes from environment variables (Render) or from
  * config.local.php beside index.html (shared hosting / cPanel). */
 
-const WDOS_BUILD = 'v109.107';
+const WDOS_BUILD = 'v109.108';
 
 function cfg(string $key, ?string $default = null): ?string {
   static $local = null;
@@ -72,11 +72,11 @@ function str_in(string $k, int $max = 190): string {
 $GLOBALS['wdos_after'] = [];
 /** Run work after the reply has reached the browser (push sends, e-mail). */
 function after_response(callable $fn): void { $GLOBALS['wdos_after'][] = $fn; }
-/** v109.107: a file download (PDF, Excel) has been echoed: close the connection, then run the after-response jobs, as out() does for JSON. */
+/** v109.108: a file download (PDF, Excel) has been echoed: close the connection, then run the after-response jobs, as out() does for JSON. */
 function finish_with_after(): void {
   if (empty($GLOBALS['wdos_after'])) return;
   ignore_user_abort(true); while (ob_get_level() > 0) ob_end_flush(); flush();
-  if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+  if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
   foreach ($GLOBALS['wdos_after'] as $fn) { try { $fn(); } catch (Throwable $e) { error_log('[wdos after] ' . $e->getMessage()); } }
   $GLOBALS['wdos_after'] = [];
 }
@@ -92,7 +92,7 @@ function out($data, int $code = 200): never {
     echo $json;
     while (ob_get_level() > 0) ob_end_flush();
     flush();
-    if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+    if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
     foreach ($GLOBALS['wdos_after'] as $fn) { try { $fn(); } catch (Throwable $e) { error_log('[wdos after] ' . $e->getMessage()); } }
   } else {
     echo $json;

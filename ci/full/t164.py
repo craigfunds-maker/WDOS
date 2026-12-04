@@ -34,4 +34,6 @@ open('/tmp/t164a.pdf', 'wb').write(r.content); at = subprocess.run(['pdftotext',
 chk('By country' in at and 'Signed in to their dashboard' in at and 'Never signed in' in at, 'Dashboard access PDF is grouped and sectioned')
 v = subprocess.run(['php', '-r', 'require "/home/claude/wdos-php/lib/hqreport_fns.php"; echo hr_verify("There are 16 leaders. There are 99 leaders. 13 signed in.", ["16"=>true,"13"=>true]);'], capture_output=True, text=True).stdout
 chk(v == 'There are 16 leaders. 13 signed in.', 'a sentence with a number not in the figures is removed: ' + repr(v))
+j = subprocess.run(['php', '-r', 'require "/home/claude/wdos-php/lib/hqreport_fns.php"; echo json_encode(hr_json("Here: {\\"executive\\": \\"One.\\nTwo.\\"} end"));'], capture_output=True, text=True).stdout
+chk(j == '{"executive":"One.\\nTwo."}', 'an AI answer with a raw line break inside a string is still read: ' + j)
 print('ALL PASS' if ok else 'SOME FAILED')

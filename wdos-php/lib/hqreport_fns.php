@@ -133,10 +133,18 @@ function hr_parts(array $d): array {
 }
 function hr_part_key(array $p): string { return hash('sha256', 'hr_part|' . json_encode($p[0]) . '|' . $p[1]); }
 function hr_part_get(array $p): ?array { try { $c = val('SELECT result FROM ai_cache WHERE cache_key=? AND expires_at>?', [hr_part_key($p), now()]); } catch (Throwable $e) { return null; } $j = $c ? json_decode((string) $c, true) : null; return is_array($j) ? $j : null; }
+/** The JSON object in an AI answer. Models often put a raw line break inside a string (two paragraphs), which is not valid JSON:
+ * those are escaped and the answer read again. */
+function hr_json(string $t): ?array {
+  if (!preg_match('/\{.*\}/s', $t, $m)) return null;
+  $j = json_decode($m[0], true); if (is_array($j)) return $j;
+  $fixed = preg_replace_callback('/"(?:[^"\\\\]|\\\\.)*"/s', fn($x) => str_replace(["\r\n", "\n", "\r", "\t"], ['\\n', '\\n', '\\n', ' '], $x[0]), $m[0]);
+  $j = json_decode((string) $fixed, true); return is_array($j) ? $j : null;
+}
 /** Writes one part with the AI and keeps it. Returns the parsed JSON, or null. */
 function hr_part_write(array $p, int $timeout = 40): ?array {
   try { $r = Ai::chat('hq_report', HR_SYS . ' ' . $p[1], json_encode($p[0], JSON_UNESCAPED_UNICODE), ['class' => 'aggregate', 'max_tokens' => $p[2], 'ttl' => 0, 'timeout' => $timeout]); } catch (Throwable $e) { return null; }
-  $j = !empty($r['ok']) && preg_match('/\{.*\}/s', (string) $r['text'], $m) ? json_decode($m[0], true) : null;
+  $j = !empty($r['ok']) ? hr_json((string) $r['text']) : null;
   if (!is_array($j)) return null;
   try { q('REPLACE INTO ai_cache (cache_key,feature,lane,model,result,created_at,expires_at) VALUES (?,?,?,?,?,?,?)', [hr_part_key($p), 'hq_report', (string) ($r['lane'] ?? ''), mb_substr((string) ($r['model'] ?? ''), 0, 120), json_encode($j), now(), gmdate('Y-m-d H:i:s', time() + 6 * 3600)]); } catch (Throwable $e) { /* not kept */ }
   return $j;
