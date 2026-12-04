@@ -248,18 +248,20 @@ export async function paintFlierWords(src, words, texts, lang) {
       while (gfs > hMed * 0.4 && tall() > pitch * 0.94) gfs--; }
     const gx1 = Math.max(...g.lines.map((l) => l[2])), gx0 = Math.min(...g.lines.map((l) => l[0]));
     // v109.90b: each line gets its own cover in the title's one colour, only as wide as its words (a single panel hid a face)
-    g.lines.forEach((l, li) => {
+    // v109.93b: every cover first, then every line of words, so a cover never clips the tails of the line above (p, g, y)
+    for (const pass of [0, 1]) g.lines.forEach((l, li) => {
       const [x0, y0, x1, y1] = l; const w = x1 - x0, hh = y1 - y0, pad = Math.max(2, hh * 0.12);
       const bg = gbg, fg = gfg;
-      x.fillStyle = css(bg); x.fillRect(x0 - pad, y0 - pad, w + pad * 2, hh + pad * 2);
-      const txt = parts[li] || ''; if (!txt) return;
+      const txt = parts[li] || '';
+      if (pass === 0) { x.fillStyle = css(bg); x.fillRect(x0 - pad, y0 - pad, w + pad * 2, hh + pad * 2); }
+      if (!txt) return;
       const fs = gfs; x.font = `${wt} ${fs}px ${fam}`;
       const maxW = Math.min(W - 4, w * 1.35); const tw = Math.min(maxW, x.measureText(txt).width); let cx, a0;
       // v109.92: Arabic in a left-aligned title is centred in the title's space (right-aligned it hugged the photo and left a blank panel)
       if (leftAligned && lang === 'ar') { x.textAlign = 'center'; cx = (gx0 + gx1) / 2; a0 = cx - tw / 2; }
       else if (leftAligned) { x.textAlign = 'left'; cx = x0; a0 = x0; } else { x.textAlign = 'center'; cx = (x0 + x1) / 2; a0 = cx - tw / 2; }
       // the cover follows where the words really sit, not centred on the old line (that spilled over the photo)
-      if (a0 < x0 || a0 + tw > x1) { x.fillStyle = css(bg); x.fillRect(Math.min(a0, x0) - pad, y0 - pad, Math.max(a0 + tw, x1) - Math.min(a0, x0) + pad * 2, hh + pad * 2); }
+      if (pass === 0) { if (a0 < x0 || a0 + tw > x1) { x.fillStyle = css(bg); x.fillRect(Math.min(a0, x0) - pad, y0 - pad, Math.max(a0 + tw, x1) - Math.min(a0, x0) + pad * 2, hh + pad * 2); } return; }
       x.fillStyle = css(fg); x.fillText(txt, cx, (y0 + y1) / 2, maxW);
     });
   });
