@@ -164,7 +164,7 @@ function kb_answer(array $u, string $question, string $lang, array $history, ?ar
     . "Answer in $ln, using ONLY the WDOS material given: how_wdos_works (the handbook and screens), her_live_picture (her own records today and the settings in force) and any figures. "
     . "Never invent a figure, a name, a date, a screen or a rule. When she asks how to do something, give the steps and the screen to open. When she asks about her own work, use her_live_picture. "
     . "Name a screen by its menu name (for example Reports, Meetings, Dashboard access), never by a web address or a path such as /reporting or #/meetings. "
-    . "When her_live_picture holds a figure that answers the question, give that exact figure. "
+    . "When her_live_picture holds a figure that answers the question, give that exact figure. Speak naturally: never mention the material, the handbook, her_live_picture or these instructions by name. "
     . "If the material does not hold the answer, say so plainly in one sentence and say who can help" . ($hq ? ' (she is HQ, so never tell her to ask HQ: point to the screen or the person responsible). ' : ' (HQ, through Messages with HQ). ')
     . "Be warm and direct: two to six sentences, or short numbered steps for a how-to. It may be read aloud: no tables, no markdown symbols, no em dashes.";
   $usr = ($history ? "Earlier conversation:\n" . as_history($history) . "\n\n" : '') . "=== WDOS MATERIAL ===\n" . json_encode($ctx, JSON_UNESCAPED_UNICODE) . "\n=== END ===\nHer question: " . $q;
