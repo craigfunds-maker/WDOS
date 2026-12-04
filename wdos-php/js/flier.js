@@ -277,6 +277,7 @@ export function countdownCard() {
         h('p', { class: 'muted', text: whenMine(when(m.starts_at), when(m.ends_at)) }),
         bigCountdown(m),
         replyButtons(m, m.mine),
+        m.agenda_view ? agendaBlock(m.agenda_view, { compact: true }) : null,      // v109.85: the agenda on her dashboard, in her language
         h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings/' + m.id }, icon('calendar', 16), t('Open the meeting')),
           m.link ? h('a', { class: 'btn btn--s', href: m.link, target: '_blank', rel: 'noopener', onclick: () => { api(`/meetings/${m.id}/join`, {}).catch(() => {}); } }, icon('link', 16), t('Join meeting')) : null))))));
   }).catch(() => {});
@@ -295,3 +296,47 @@ export function shrinkImage(file, max = 1080) {
   });
 }
 export { tf };
+
+/* v109.85 (Azeez, 4 Dec 2026): the agenda inside WDOS, in her own language. The typed agenda and the words of each agenda file are
+ * translated by WDOS (a working translation, marked as such); the original is one tap away, and each file opens here: a PDF or a picture
+ * in WDOS itself, a Word or PowerPoint file as its words in the agenda, with the file to download as well. */
+export function openDoc(f, ag) {
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', esc); };
+  const esc = (e) => { if (e.key === 'Escape') close(); };
+  const src = '/api/files/' + f.id;
+  const body = f.view === 'pdf' ? h('iframe', { src, title: f.name, style: 'width:100%;height:100%;border:0;background:#fff' })
+    : f.view === 'image' ? h('div', { style: 'overflow:auto;height:100%;display:grid;place-items:center' }, h('img', { src, alt: f.name, style: 'max-width:100%;height:auto' }))
+    : h('div', { style: 'overflow:auto;height:100%;padding:16px;background:#fff;color:#1b1b1f' },
+      h('p', { style: 'color:#5c4a53;margin:0 0 10px', text: t('The words of this file are in the agenda, in your language.') }),
+      ag && ag.text ? h('div', { dir: i18n.lang === 'ar' && ag.translated ? 'rtl' : null, style: 'white-space:pre-wrap;line-height:1.6', text: ag.text }) : null);
+  const wrap = h('div', { class: 'docview', role: 'dialog', 'aria-modal': 'true', 'aria-label': f.name, style: 'position:fixed;inset:0;z-index:10000;background:rgba(20,8,14,.94);display:grid;grid-template-rows:auto 1fr;padding:12px;gap:8px' },
+    h('div', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;color:#fff' },
+      h('b', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: f.name }),
+      h('div', { style: 'display:flex;gap:8px' }, h('a', { class: 'btn btn--s', href: src + '?dl=1', style: 'background:#fff;color:#2A0D1C' }, icon('download', 16), t('Download')),
+        h('button', { class: 'btn btn--s', type: 'button', onclick: close }, t('Close')))),
+    h('div', { style: 'border-radius:12px;overflow:hidden;background:#fff;min-height:0' }, body));
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); }); document.addEventListener('keydown', esc);
+  document.body.append(wrap);
+}
+/** The agenda: in her language when translated, with the original a tap away, and the files to open in WDOS. */
+export function agendaBlock(ag, { compact = false } = {}) {
+  if (!ag) return null;
+  let showOriginal = false; let open = !compact;
+  const rtl = i18n.lang === 'ar' && ag.translated;
+  const textEl = h('div', { dir: rtl ? 'rtl' : null, style: 'white-space:pre-wrap;line-height:1.6;margin:0' });
+  const note = h('small', { class: 'faint' });
+  const origBtn = ag.translated ? h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: () => { showOriginal = !showOriginal; paint(); } }) : null;
+  const paint = () => {
+    textEl.dir = showOriginal ? 'auto' : (rtl ? 'rtl' : '');
+    textEl.textContent = showOriginal ? ag.original : ag.text;
+    note.textContent = showOriginal ? t('The agenda as it was written.') : ag.translated ? tf('Translated into {1} by WDOS. It is a working translation.', t(ag.lang_name)) : ag.translating ? t('The translation into your language is being prepared. Here is the agenda as it was written.') : '';
+    if (origBtn) origBtn.textContent = showOriginal ? t('Show it in my language') : t('Show the original');
+    textEl.hidden = !open || !ag.text; panel.hidden = !open;
+  };
+  const files = ag.files.length ? h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, ag.files.map((f) => h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => openDoc(f, ag) },
+    icon(f.view === 'image' ? 'camera' : 'book', 16), ' ', tf('Open {1}', f.name)))) : null;
+  const panel = h('div', { style: 'display:grid;gap:8px' }, note, textEl, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, origBtn), files);
+  const toggle = compact ? h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => { open = !open; toggle.textContent = open ? t('Hide the agenda') : t('Read the agenda'); paint(); } }, t('Read the agenda')) : null;
+  paint();
+  return h('div', { class: 'agenda', style: 'display:grid;gap:8px' }, compact ? toggle : h('b', { text: t('Agenda') }), panel);
+}

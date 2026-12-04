@@ -155,6 +155,8 @@ function meeting_is_invited(array $u, array $m): bool {
 
 /* ---- reminders -------------------------------------------------------------- */
 function work_automations(array &$done): void {
+  if (function_exists('act_close_seated') && ($n = act_close_seated())) $done['activation_seated'] = $n . ' closed (seated)';      // v109.85: first, so no job below reminds a seated leader
+  if (function_exists('ag_automations')) { try { ag_automations($done); } catch (Throwable $e) { error_log('[wdos agenda] ' . $e->getMessage()); } }      // v109.85
   if (function_exists('ofw_automations')) ofw_automations($done);      // v109.68
   if (function_exists('v171_automations')) { try { v171_automations($done); } catch (Throwable $e) { error_log('[wdos v171] ' . $e->getMessage()); } }      // v109.71: HQ task reminders, the executive summary, the Monthly Report form
   try {

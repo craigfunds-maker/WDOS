@@ -39,6 +39,12 @@ class H(BaseHTTPRequestHandler):
         return self.bj(404,{'message':'not found'})
     def do_PUT(self): self.do_POST()
     def do_POST(self):
+        if self.path.endswith('/tomarkdown'):      # v109.85: a stand-in for Cloudflare's document reader (PDF and pictures)
+            raw=self.rfile.read(int(self.headers.get('Content-Length',0)))
+            name=(raw.split(b'filename="')[1].split(b'"')[0].decode() if b'filename="' in raw else 'file')
+            open(LOG,'a').write(json.dumps({'path':self.path,'method':'POST','file':name})+'\n')
+            r={'success':True,'result':[{'name':name,'format':'text','data':'1. Opening prayer\n2. Reports from each country\n3. Plans for 2027'}]}
+            d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
         b=json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))) or b'{}'); open(LOG,'a').write(json.dumps({'path':self.path,'method':self.command,'body':b})+'\n')
         if '/v1/apps/' in self.path:
             c,r=self.sfu(b); d=json.dumps(r).encode(); self.send_response(c); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
@@ -51,6 +57,9 @@ class H(BaseHTTPRequestHandler):
                 lang=sysm.split('flier into ')[1].split('.')[0]; src=json.loads(usr)
                 out=json.dumps([('['+lang[:2].upper()+'] '+x) for x in src],ensure_ascii=False)
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You translate a WODDI meeting agenda into' in sysm:      # v109.85
+                lang=sysm.split('agenda into ')[1].split('.')[0]
+                r={'choices':[{'message':{'role':'assistant','content':'['+lang+'] '+usr}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
             if 'You translate a WODDI meeting flier into' in sysm:
                 lang=sysm.split('flier into ')[1].split('.')[0]; src=json.loads(usr)
                 out=json.dumps({'headline':'['+lang+'] '+src.get('headline',''),'body':'['+lang+'] '+src.get('body','')},ensure_ascii=False)

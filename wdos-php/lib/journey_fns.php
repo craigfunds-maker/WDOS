@@ -65,7 +65,19 @@ function ref_member_link(array $u, array $seat): array {
 }
 
 /* ---- activation ------------------------------------------------------------ */
+/** v109.85 (Azeez, 4 Dec 2026): "any seated leader should not go through any 3 days activation". Whoever holds a seat (one that has not
+ *  ended, on leave included) has no activation: one still open when she was seated, by appointment, import, letter or drive, is closed
+ *  as 'seated'. Nothing is deleted; the record shows it was set aside because she was seated. Runs on every scheduler pass and wherever an
+ *  activation is read, so no reminder, review or officer task goes to a seated leader. */
+const ACT_OPEN = ['in_progress', 'returned', 'submitted', 'extended', 'incomplete', 'support'];
+function act_close_seated(?int $userId = null): int {
+  try {
+    $st = "'" . implode("','", ACT_OPEN) . "'";
+    return q("UPDATE activations a SET a.status='seated' WHERE a.status IN ($st) AND EXISTS (SELECT 1 FROM seats s WHERE s.user_id=a.user_id AND s.ends_at IS NULL)" . ($userId ? ' AND a.user_id=?' : ''), $userId ? [$userId] : [])->rowCount();
+  } catch (PDOException $e) { return 0; }
+}
 function activation_start(int $userId, string $route, string $network, string $position, int $unitId, string $area, string $referrer, array $place = []): int {
+  if (current_seat($userId) || val('SELECT 1 FROM seats WHERE user_id=? AND ends_at IS NULL LIMIT 1', [$userId])) { act_close_seated($userId); return 0; }      // v109.85: seated, no activation
   $open = row("SELECT id FROM activations WHERE user_id=? AND status IN ('in_progress','returned','submitted') ORDER BY id DESC LIMIT 1", [$userId]);
   if ($open) return (int) $open['id'];
   $deadline = (new DateTimeImmutable('now', new DateTimeZone('Africa/Lagos')))->modify('+' . ACT_ROUTES[$route]['days'] . ' days')->format('Y-m-d');
@@ -220,6 +232,7 @@ function referrer_tell(int $candidateId, string $kind, string $ref, string $x = 
 /** Daily from 10:00: candidates who stopped signing in, and activations whose time ran out without a submission. Only recent ones, so
  *  the first run does not send old history. "Not signed in" can come once a week, three times at most; the rest once. */
 function run_referral_news(DateTimeImmutable $d): string {
+  act_close_seated();      // v109.85: no activation news to a seated leader
   $today = $d->format('Y-m-d'); $n = 0; $week = $d->format('o\WW');
   $base = "FROM referrals r JOIN users u ON u.id=r.user_id JOIN activations a ON a.id=(SELECT MAX(a2.id) FROM activations a2 WHERE a2.user_id=u.id)
     WHERE r.referrer_id IS NOT NULL AND u.status='active' AND NOT EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL)";

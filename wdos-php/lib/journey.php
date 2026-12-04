@@ -58,8 +58,9 @@ route('POST', '/referrals/link/(\d+)', function ($id) {
 
 /* ------------------------------------------------- the candidate's journey -- */
 function activation_mine(int $userId): ?array {
+  act_close_seated($userId);      // v109.85
   $a = row('SELECT * FROM activations WHERE user_id=? ORDER BY id DESC LIMIT 1', [$userId]);
-  if (!$a) return null;
+  if (!$a || $a['status'] === 'seated') return null;      // v109.85: a seated leader has no activation
   $today = (new DateTimeImmutable('now', new DateTimeZone('Africa/Lagos')))->format('Y-m-d');
   if (in_array($a['status'], ['in_progress', 'returned'], true) && $today > $a['deadline']) { q("UPDATE activations SET status='incomplete' WHERE id=?", [(int) $a['id']]); $a['status'] = 'incomplete'; }
   return $a;
@@ -237,7 +238,7 @@ function activation_stage(array $a, int $done): string {
   return $done ? 'In progress, Day ' . $done . ' completed' : 'Not started';
 }
 route('GET', '/hq/activations', function () {
-  require_hq(); $route = isset(ACT_ROUTES[$_GET['route'] ?? '']) ? $_GET['route'] : 'ref3';
+  require_hq(); act_close_seated(); $route = isset(ACT_ROUTES[$_GET['route'] ?? '']) ? $_GET['route'] : 'ref3';
   $list = rows("SELECT a.*, u.first_name, u.last_name, u.has_photo, u.country_code, u.state_region, ou.name unit,
       (SELECT COUNT(*) FROM activation_progress p WHERE p.activation_id=a.id AND p.completed_at IS NOT NULL) done
     FROM activations a JOIN users u ON u.id=a.user_id JOIN org_units ou ON ou.id=a.org_unit_id WHERE a.route=? ORDER BY (a.status='submitted') DESC, (a.extension_status='requested') DESC, a.id DESC LIMIT 300", [$route]);
@@ -261,7 +262,7 @@ route('POST', '/hq/activations/open', function () {
   $me = require_hq(); $b = body();
   $u = row("SELECT * FROM users WHERE email=? AND status='active'", [strtolower(str_in('email', 190))]);
   if (!$u) fail(404, 'No active account has that email. The applicant joins WDOS first, then HQ opens the activation.', 'not_found');
-  if (current_seat((int) $u['id'])) fail(409, 'That person already holds a leadership seat.', 'seated');
+  if (current_seat((int) $u['id']) || val('SELECT 1 FROM seats WHERE user_id=? AND ends_at IS NULL LIMIT 1', [(int) $u['id']])) fail(409, 'That person already holds a leadership seat, so she does no activation.', 'seated');      // v109.85: on leave included
   $pos = row('SELECT * FROM positions WHERE code=?', [str_in('position', 40)]); if (!$pos) fail(422, 'Choose the position.', 'position');
   $unit = row("SELECT id FROM org_units WHERE id=? AND level<>'hq'", [(int) ($b['org_unit_id'] ?? 0)]); if (!$unit) fail(422, 'Choose the country or state.', 'unit');
   $area = str_in('area_label', 120);

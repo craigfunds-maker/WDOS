@@ -11,6 +11,7 @@ require __DIR__ . '/../lib/inspire_fns.php';
 require __DIR__ . '/../lib/reporting_fns.php';
 require __DIR__ . '/../lib/work_fns.php';
 require __DIR__ . '/../lib/flier_fns.php';
+require __DIR__ . '/../lib/agenda_fns.php';       // v109.85: the agenda in each leader's own language
 require __DIR__ . '/../lib/documents_fns.php';
 require __DIR__ . '/../lib/seattrack_fns.php';
 require __DIR__ . '/../lib/staffadmin_fns.php';
@@ -470,7 +471,8 @@ require __DIR__ . '/../lib/dashboards.php';
 require __DIR__ . '/../lib/reporting.php';
 require __DIR__ . '/../lib/work.php';
 require __DIR__ . '/../lib/flier.php';
-require __DIR__ . '/../lib/meetdeliv.php';        // v109.81: who a meeting has reached, send again, Brevo block list
+require __DIR__ . '/../lib/meetdeliv.php';
+require __DIR__ . '/../lib/agenda.php';           // v109.85: the agenda, typed and in files, in each leader's own language (routes)        // v109.81: who a meeting has reached, send again, Brevo block list
 require __DIR__ . '/../lib/documents.php';
 require __DIR__ . '/../lib/seattrack.php';
 require __DIR__ . '/../lib/structure.php';

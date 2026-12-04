@@ -7,7 +7,7 @@ import { INSTITUTE } from './invite.js';
 import { hqView } from '../actfw.js';
 
 const urlOf = (code) => `${location.origin}/#/r/${code}`;
-const ACT_ST = { in_progress: 'In progress', submitted: 'Awaiting review', returned: 'Pending corrections', completed: 'Decided', incomplete: 'Incomplete', support: 'Requiring support' };
+const ACT_ST = { in_progress: 'In progress', submitted: 'Awaiting review', returned: 'Pending corrections', completed: 'Decided', incomplete: 'Incomplete', support: 'Requiring support', seated: 'Seated: no activation needed' };
 
 export async function render(root, params) {
   const hq = app.user.is_hq; const tab = params.tab || '';

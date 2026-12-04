@@ -254,6 +254,7 @@ route('POST', '/meetings', function () {
   }
   log_activity((int) $u['id'], count($invitees) === 1 ? $invitees[0] : null, 'meeting_scheduled', $title . ($invitees ? ' · ' . (count($invitees) === 1 ? 'with ' . (string) val("SELECT CONCAT(first_name,' ',last_name) FROM users WHERE id=?", [$invitees[0]]) : count($invitees) . ' leaders invited') : ''), 'meeting', (int) $mid);
   after_response(fn() => push_drain(80)); after_response(fn() => mail_drain(15));
+  if (function_exists('ag_soon')) ag_soon((int) $mid);      // v109.85: read the agenda files and translate the agenda
   return ['ok' => true, 'id' => $mid, 'invited' => $n, 'emails' => $mailed, 'mail_on' => mail_configured(), 'emails_held' => $held];
 });
 route('GET', '/meetings/(\d+)', function ($id) {
@@ -270,7 +271,7 @@ route('GET', '/meetings/(\d+)', function ($id) {
   }
   $c = row("SELECT COALESCE(SUM(status='present'),0) present, COALESCE(SUM(status='absent'),0) absent FROM meeting_attendance WHERE meeting_id=?", [(int) $id]);
   $rc = ['yes' => 0, 'maybe' => 0, 'no' => 0]; foreach (rows('SELECT answer, COUNT(*) n FROM meeting_rsvps WHERE meeting_id=? GROUP BY answer', [(int) $id]) as $r) $rc[$r['answer']] = (int) $r['n'];
-  return ['meeting' => meeting_shape($m), 'flier' => flier_shape($m, flier_view_lang($u)), 'replies' => $rc, 'files' => doc_list('smeeting', (int) $id), 'host' => $host, 'people' => $people, 'invited' => $total, 'opened_link' => (int) val('SELECT COUNT(*) FROM meeting_joins WHERE meeting_id=?', [(int) $id]), 'now' => now(), 'present' => (int) $c['present'], 'absent' => (int) $c['absent'],
+  return ['meeting' => meeting_shape($m), 'flier' => flier_shape($m, flier_view_lang($u)), 'agenda_view' => function_exists('ag_view') ? ag_view($m, flier_view_lang($u)) : null, 'replies' => $rc, 'files' => doc_list('smeeting', (int) $id), 'host' => $host, 'people' => $people, 'invited' => $total, 'opened_link' => (int) val('SELECT COUNT(*) FROM meeting_joins WHERE meeting_id=?', [(int) $id]), 'now' => now(), 'present' => (int) $c['present'], 'absent' => (int) $c['absent'],
     'my_mark' => val('SELECT status FROM meeting_attendance WHERE meeting_id=? AND user_id=?', [(int) $id, (int) $u['id']]),
     'tasks' => array_map('task_shape', rows(TASK_SELECT . ' WHERE t.source=? ORDER BY t.id', ['meeting:' . (int) $id]))];
 });
@@ -364,6 +365,7 @@ route('POST', '/meetings/(\d+)/edit', function ($id) {
     after_response(fn() => push_drain(80)); after_response(fn() => mail_drain(15));
   }
   log_activity((int) $u['id'], null, 'meeting_changed', $title . ($moved ? ' · new time' : '') . ($placeChanged ? ' · new place or link' : ''), 'meeting', (int) $id);
+  if (function_exists('ag_soon')) ag_soon((int) $id);      // v109.85: a changed agenda is translated again
   return ['ok' => true, 'told' => $told];
 });
 route('POST', '/meetings/(\d+)/delete', function ($id) {

@@ -3,7 +3,7 @@ import { h, t, icon, avatar, card, sk, empty, fmt, toast, input, field, tabs, ne
 import { api } from '../api.js';
 import { taskRow, peoplePicker } from './tasks.js';
 import { whenMine, zonedToUtc, utcToZoned, timeIn, myTz, TZ_CHOICES, TZ_PREVIEW, offsetText } from '../tz.js';
-import { flierView, shrinkImage, bigCountdown, flierTemplate, renderEmailFliers, paintFlierWords } from '../flier.js';
+import { flierView, shrinkImage, bigCountdown, flierTemplate, renderEmailFliers, paintFlierWords, agendaBlock } from '../flier.js';
 import { uploadButton, docList } from '../files.js';
 import { i18n } from '../ui.js';
 import { tag } from '../opsui.js';
@@ -137,8 +137,8 @@ async function detail(root, id) {
         h('button', { class: 'btn btn--ghost', type: 'button', onclick: async () => { const text = shareText(m); try { if (navigator.share) await navigator.share({ title: m.title, text }); else { await navigator.clipboard.writeText(text); toast('Copied', 'Paste it in a message to share the agenda and the link.', 'ok'); } } catch { /* she closed the share sheet */ } } }, icon('send', 18), m.agenda ? 'Share the agenda' : 'Share this meeting')),
       m.link && m.status === 'scheduled' && /meet\.google\.com/.test(m.link) ? h('small', { class: 'muted', text: 'This is a Google Meet call. Inside the call, turn on captions and choose your language to follow in your own language.' }) : null,
       m.status === 'scheduled' ? rsvpBox : null,
-      m.agenda || agendaFs.length || (d.host && m.status !== 'cancelled') ? h('div', { style: 'display:grid;gap:8px' }, h('b', { text: 'Agenda' }), m.agenda ? h('p', { style: 'white-space:pre-wrap;margin:0' }, linkify(m.agenda)) : null,
-        agendaFs.length || d.host ? docList(agendaFs, { emptyText: t('No agenda file yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }) : null,
+      m.agenda || agendaFs.length || (d.host && m.status !== 'cancelled') ? h('div', { style: 'display:grid;gap:8px' }, d.agenda_view ? agendaBlock(d.agenda_view) : h('b', { text: 'Agenda' }),      // v109.85: in her language, files open in WDOS
+        d.host ? docList(agendaFs, { emptyText: t('No agenda file yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }) : null,
         d.host && m.status !== 'cancelled' ? h('div', {}, uploadButton(t('Attach an agenda file'), '', async (file) => { await api(`/meetings/${id}/files`, { file_id: file.id, role: 'agenda' }); toast(t('Agenda file added'), '', 'ok'); load(); }, { multiple: true, cls: 'btn btn--ghost btn--s' })) : null) : null,
       m.minutes ? h('div', {}, h('b', { text: 'Minutes' }), h('p', { style: 'white-space:pre-wrap;margin:6px 0 0' }, linkify(m.minutes))) : null,
       d.my_mark ? h('p', { class: 'muted', text: 'Your attendance: ' + (d.my_mark === 'present' ? 'Present' : 'Absent') }) : null)));

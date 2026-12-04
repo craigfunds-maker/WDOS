@@ -9,7 +9,7 @@ route('GET', '/meetings/countdown', function () {
   foreach ($list as $m) {
     if (count($out) >= 3) break;
     if (!meeting_is_invited($u, $m)) continue;
-    $out[] = meeting_shape($m) + ['flier' => flier_shape($m, $lang), 'mine' => (string) (val('SELECT answer FROM meeting_rsvps WHERE meeting_id=? AND user_id=?', [(int) $m['id'], (int) $u['id']]) ?? '')];
+    $out[] = meeting_shape($m) + ['flier' => flier_shape($m, $lang), 'agenda_view' => function_exists('ag_view') ? ag_view($m, $lang) : null, 'mine' => (string) (val('SELECT answer FROM meeting_rsvps WHERE meeting_id=? AND user_id=?', [(int) $m['id'], (int) $u['id']]) ?? '')];
   }
   return ['items' => $out, 'now' => now()];
 });
@@ -197,11 +197,13 @@ route('POST', '/meetings/(\d+)/files', function ($id) {
     $told = meeting_broadcast($m, 'New document from the meeting: ' . mb_substr($m['title'], 0, 90), 'A document from the meeting was added: ' . $name . '. Open WDOS to download it.', false);
     after_response(fn() => push_drain(80)); after_response(fn() => mail_drain(15));
   }
+  if ($role === 'agenda' && function_exists('ag_soon')) ag_soon((int) $id);      // v109.85
   return ['ok' => true, 'files' => doc_list('smeeting', (int) $id), 'told' => $told];
 });
 route('POST', '/meetings/(\d+)/files/(\d+)/remove', function ($id, $fid) {
   $u = require_user(); $m = meeting_get((int) $id); meeting_host($u, $m);
   q("UPDATE doc_links SET removed_at=? WHERE file_id=? AND owner_type='smeeting' AND owner_id=?", [now(), (int) $fid, (int) $id]);
+  if (function_exists('ag_soon')) ag_soon((int) $id);      // v109.85
   return ['ok' => true, 'files' => doc_list('smeeting', (int) $id)];
 });
 
