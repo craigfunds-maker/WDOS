@@ -222,14 +222,11 @@ export async function paintFlierWords(src, words, texts, lang) {
     if (fitted) parts.splice(0, parts.length, ...fitted);
     else { gfs = Infinity; g.lines.forEach((l, li) => { const txt = parts[li] || ''; if (!txt) return; const w = l[2] - l[0]; let fs = Math.min(hMed, l[3] - l[1]) * 1.02;
       x.font = `${wt} ${fs}px ${fam}`; while (fs > hMed * 0.45 && x.measureText(txt).width > w * 1.12) { fs -= 1; x.font = `${wt} ${fs}px ${fam}`; } gfs = Math.min(gfs, fs); }); if (!isFinite(gfs)) gfs = hMed; }
-    // one clean panel over all the lines of a title, instead of a patch behind each line
-    if (g.lines.length > 1) { x.font = `${wt} ${gfs}px ${fam}`; const pad = Math.max(3, hMed * 0.14);
-      const X0 = Math.min(...g.lines.map((l) => l[0])), X1 = Math.max(...g.lines.map((l, li) => Math.max(l[2], l[0] + x.measureText(parts[li] || '').width))), Y0 = Math.min(...g.lines.map((l) => l[1])), Y1 = Math.max(...g.lines.map((l) => l[3]));
-      x.fillStyle = css(gbg); x.fillRect(X0 - pad, Y0 - pad, X1 - X0 + pad * 2, Y1 - Y0 + pad * 2); }
+    // v109.90b: each line gets its own cover in the title's one colour, only as wide as its words (a single panel hid a face)
     g.lines.forEach((l, li) => {
       const [x0, y0, x1, y1] = l; const w = x1 - x0, hh = y1 - y0, pad = Math.max(2, hh * 0.12);
       const bg = gbg, fg = gfg;
-      if (g.lines.length === 1) { x.fillStyle = css(bg); x.fillRect(x0 - pad, y0 - pad, w + pad * 2, hh + pad * 2); }
+      x.fillStyle = css(bg); x.fillRect(x0 - pad, y0 - pad, w + pad * 2, hh + pad * 2);
       const txt = parts[li] || ''; if (!txt) return;
       const fs = gfs; x.font = `${wt} ${fs}px ${fam}`;
       const tw = x.measureText(txt).width; let cx;
