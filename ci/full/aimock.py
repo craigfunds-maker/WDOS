@@ -16,6 +16,27 @@ class H(BaseHTTPRequestHandler):
         if p.endswith('/renegotiate'): return 200,{}
         if p.endswith('/tracks/close'): return 200,{'tracks':[{'mid':t.get('mid')} for t in b.get('tracks',[])]}
         return 404,{'errorCode':'not_found'}
+    # v109.81: a stand-in for Brevo's block list and bounce report (made-up addresses), for the meeting delivery check
+    def bj(self,code,obj): b=json.dumps(obj).encode(); self.send_response(code); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(b)
+    def brevo_state(self):
+        import os
+        f='/tmp/brevo_blocked.json'
+        if not os.path.exists(f): return {}
+        return json.load(open(f))
+    def do_GET(self):
+        if '/v3/smtp/blockedContacts' in self.path:
+            st=self.brevo_state(); off=int((self.path.split('offset=')+['0'])[1].split('&')[0] or 0)
+            items=[{'email':e,'reason':{'code':c,'message':c},'blockedAt':'2026-12-01T00:00:00Z'} for e,c in st.get('blocked',{}).items()][off:off+100]
+            return self.bj(200,{'contacts':items,'count':len(items)})
+        if '/v3/smtp/statistics/events' in self.path:
+            st=self.brevo_state(); ev='hardBounces' if 'hardBounces' in self.path else 'softBounces'
+            return self.bj(200,{'events':[{'email':e,'event':ev} for e in st.get(ev,[])]})
+        return self.bj(404,{'message':'not found'})
+    def do_DELETE(self):
+        if '/v3/smtp/blockedContacts/' in self.path:
+            import urllib.parse; e=urllib.parse.unquote(self.path.rsplit('/',1)[1]); st=self.brevo_state(); st.get('blocked',{}).pop(e,None); json.dump(st,open('/tmp/brevo_blocked.json','w'))
+            open(LOG,'a').write(json.dumps({'path':self.path,'method':'DELETE'})+'\n'); self.send_response(204); self.end_headers(); return
+        return self.bj(404,{'message':'not found'})
     def do_PUT(self): self.do_POST()
     def do_POST(self):
         b=json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))) or b'{}'); open(LOG,'a').write(json.dumps({'path':self.path,'method':self.command,'body':b})+'\n')

@@ -194,6 +194,7 @@ function app_url(): string { return rtrim((string) cfg('APP_URL', 'https://' . (
 const MAIL_TWIN_KINDS = ['task', 'announcement', 'meeting', 'call', 'report', 'reminder', 'vacancy'];
 function mail_twin_note(string $where, array $params, string $kind, string $title, string $body, string $url): void {
   if (!in_array($kind, MAIL_TWIN_KINDS, true)) return;
+  if (!empty($GLOBALS['wdos_no_twin'])) return;      // v109.81: this message has its own email (meeting invitations and reminders), so no second copy
   if ($kind === 'call' && !preg_match('/^Missed/i', $title)) return;       // a ringing call is answered in the app; a missed one is emailed
   if (empty($GLOBALS['wdos_twins'])) { $GLOBALS['wdos_twins'] = []; register_shutdown_function('mail_twin_flush'); }
   $GLOBALS['wdos_twins'][] = [$where, $params, $kind, $title, $body, $url];

@@ -240,7 +240,8 @@ route('POST', '/meetings', function () {
   $join = meeting_join_sql($m, $w);
   // v109.53: each person reads the time in her own time zone
   $GLOBALS['wdos_push_image'] = flier_has($m) ? flier_image_url($m, true) : '';
-  $n = notify_many_timed("u.id<>? AND $join", array_merge([(int) $u['id']], $p), 'meeting', 'Meeting: ' . mb_substr($title, 0, 120), fn($tz) => 'Called by ' . meeting_caller($u) . ' for ' . tz_when($s, $tz) . '. Tap to open the agenda and the ' . ($mode === 'in_person' ? 'address' : 'meeting link') . '.', '#/meetings/' . $mid);
+  $GLOBALS['wdos_no_twin'] = mail_configured();      // v109.81: the invitation email (meeting_invite_mail) is the email; no second copy
+  $n = notify_many_timed("u.id<>? AND $join", array_merge([(int) $u['id']], $p), 'meeting', 'Meeting: ' . mb_substr($title, 0, 120), fn($tz) => 'Called by ' . meeting_caller($u) . ' for ' . tz_when($s, $tz) . '. Tap to open the agenda and the ' . ($mode === 'in_person' ? 'address' : 'meeting link') . '.', '#/meetings/' . $mid); $GLOBALS['wdos_no_twin'] = false;
   // e-mail to everyone invited (v109.58: from WODDI, with a Join button that goes through WDOS). With a flier, the email
   // waits until the host's browser has made the flier picture in each language; the timer sends it after 4 minutes at most.
   $mailed = 0; $held = false;

@@ -134,7 +134,8 @@ function meeting_broadcast(array $m, string $title, string|callable $body, bool 
   [$w, $p] = meeting_invited_sql($m); $join = meeting_join_sql($m, $w);
   $bf = is_callable($body) ? $body : fn($tz) => $body;
   $GLOBALS['wdos_push_image'] = function_exists('flier_push_image') && flier_has($m) ? flier_push_image($m) : '';
-  $n = notify_many_timed($withHost ? "(u.id=? OR $join)" : "u.id<>? AND $join", array_merge([(int) $m['host_id']], $p), 'meeting', $title, $bf, '#/meetings/' . (int) $m['id']);
+  $GLOBALS['wdos_no_twin'] = mail_configured();      // v109.81: the meeting email below is the email; no "WDOS: Meeting" copy as well
+  try { $n = notify_many_timed($withHost ? "(u.id=? OR $join)" : "u.id<>? AND $join", array_merge([(int) $m['host_id']], $p), 'meeting', $title, $bf, '#/meetings/' . (int) $m['id']); } finally { $GLOBALS['wdos_no_twin'] = false; }
   if (mail_configured()) {
     $link = preg_match('#https://\S+#i', (string) $m['location'], $lm) ? rtrim($lm[0], '.,)') : '';
     $at = strtotime($m['starts_at'] . ' UTC');

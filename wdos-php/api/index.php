@@ -470,6 +470,7 @@ require __DIR__ . '/../lib/dashboards.php';
 require __DIR__ . '/../lib/reporting.php';
 require __DIR__ . '/../lib/work.php';
 require __DIR__ . '/../lib/flier.php';
+require __DIR__ . '/../lib/meetdeliv.php';        // v109.81: who a meeting has reached, send again, Brevo block list
 require __DIR__ . '/../lib/documents.php';
 require __DIR__ . '/../lib/seattrack.php';
 require __DIR__ . '/../lib/structure.php';

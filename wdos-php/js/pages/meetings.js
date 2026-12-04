@@ -6,6 +6,7 @@ import { whenMine, zonedToUtc, utcToZoned, timeIn, myTz, TZ_CHOICES, TZ_PREVIEW,
 import { flierView, shrinkImage, bigCountdown, flierTemplate, renderEmailFliers, paintFlierWords } from '../flier.js';
 import { uploadButton, docList } from '../files.js';
 import { i18n } from '../ui.js';
+import { tag } from '../opsui.js';
 
 const when = (s) => new Date(s.replace(' ', 'T') + 'Z');
 // v109.53: in the phone's own time zone, with the zone named, so a leader in Kenya reads Kenya time
@@ -143,6 +144,7 @@ async function detail(root, id) {
     if (d.flier) parts.push(card('Flier', d.flier.lang !== i18n.lang && i18n.lang !== 'en' ? t('The translation into your language is being prepared. Here are the words as written.') : null, flierView(m, d.flier)));
     if (d.host && m.status !== 'cancelled') parts.push(whoWillAttend(id, m, d.replies));
     if (d.host && m.status === 'scheduled') parts.push(flierAdmin(id, m, load));
+    if (d.host && m.status !== 'cancelled') parts.push(deliveryCard(id, m));
     /* v109.58: slides and documents. Everyone invited can open them; they go out with the minutes when the meeting is closed. */
     if (otherFs.length || d.host) parts.push(card('Slides and documents', d.host ? t('Add the slides before or after the meeting. They go to everyone invited with the minutes.') : null,
       h('div', { style: 'display:grid;gap:12px' }, docList(otherFs, { emptyText: t('No slides yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }),
@@ -281,4 +283,40 @@ function pictureLangs(id, m, d) {
     h('small', { class: 'muted', text: t('WDOS reads the words on your picture, translates them and writes them over the picture in each language. Check each one; correct the words where needed.') }),
     h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, redo, status), grid);
   return box;
+}
+
+/* v109.81: who the meeting has reached (Azeez, 3 Dec 2026). For each person invited: the meeting in her WDOS notifications, her phones
+ * with push, whether she has ever signed in, and what happened to her email (with Brevo's block list and bounces). Send again to those
+ * not reached; HQ can take an address off Brevo's block list unless she unsubscribed. */
+function deliveryCard(id, m) {
+  const body = h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'faint', text: t('Checking who has been reached…') }));
+  let only = true;
+  const EMAIL = { sent: ['Email sent', 'approved'], queued: ['Email waiting', 'pending'], none: ['No email yet', 'pending'], failed: ['Email failed', 'overdue'], blocked: ['Email blocked', 'overdue'], bounced: ['Email bounced', 'overdue'], no_email: ['No usable email', 'overdue'] };
+  async function load(fresh) {
+    let d; try { d = await api(`/meetings/${id}/delivery` + (fresh ? '?fresh=1' : '')); } catch (e) { body.replaceChildren(h('p', { class: 'err', text: e.message })); return; }
+    const c = d.counts; const rows = only ? d.people.filter((p) => !p.reached || p.email_state !== 'sent' || !p.in_app) : d.people;
+    const stat = (n, l) => h('div', { class: 'panel', style: 'padding:10px 12px;min-width:120px' }, h('b', { style: 'font-size:20px;display:block', text: fmt(n) }), h('small', { class: 'faint', text: t(l) }));
+    const resend = h('button', { class: 'btn btn--s', type: 'button', disabled: m.status !== 'scheduled', onclick: async () => {
+      if (resend.dataset.sure !== '1') { resend.dataset.sure = '1'; resend.textContent = t('Press again to send'); setTimeout(() => { resend.dataset.sure = ''; resend.textContent = t('Send again to those not reached'); }, 5000); return; }
+      resend.disabled = true; try { const x = await api(`/meetings/${id}/delivery/resend`, {}); toast(t('Sent again'), tf('{1} in the app and by push, {2} by email. {3} addresses were skipped because Brevo blocks them or they are not usable.', fmt(x.in_app), fmt(x.emailed), fmt(x.skipped_email)), 'ok'); load(true); }
+      catch (e) { toast(t('Not sent'), e.message, 'bad'); resend.disabled = false; } } }, icon('send', 16), ' ', t('Send again to those not reached'));
+    const tog = h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => { only = !only; load(false); } }, only ? t('Show everyone') : t('Show only those with a problem'));
+    const unblock = (p) => h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async (e) => { const b = e.currentTarget;
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('Press again to unblock'); return; }
+      b.disabled = true; try { await api('/hq/mail/unblock', { email: p.email }); toast(t('Unblocked'), t('Her next WODDI email will be delivered.'), 'ok'); load(true); } catch (x) { toast(t('Not unblocked'), x.message, 'bad'); b.disabled = false; } } }, t('Unblock her email'));
+    body.replaceChildren(
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, stat(c.invited, 'Invited'), stat(c.in_app, 'Have it in WDOS'), stat(c.read, 'Opened it'), stat(c.never_signed_in, 'Never signed in'), stat(c.push, 'Get push on a phone'), stat(c.email_sent, 'Email sent'), stat(c.email_blocked, 'Email blocked or bounced'), stat(c.email_missing, 'No usable email')),
+      h('small', { class: 'muted', text: t('Someone who has never signed in cannot see WDOS notifications, and push reaches only phones where she allowed it. Blocked and bounced emails come from Brevo: an address it blocks gets nothing until it is unblocked or corrected.') }),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, resend, tog, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => load(true) }, t('Check again'))),
+      rows.length ? h('div', { class: 'list' }, rows.map((p) => { const [el, tone] = EMAIL[p.email_state] || ['', ''];
+        return h('div', { style: 'flex-wrap:wrap;align-items:flex-start' },
+          h('div', { class: 'grow', style: 'min-width:200px' }, h('b', { text: p.name }), h('small', { class: 'faint', style: 'display:block', text: [p.designation, p.email].filter(Boolean).join(' · ') }),
+            p.email_why ? h('small', { style: 'display:block;color:var(--bad, #b3261e)', text: t(p.email_why) }) : null),
+          h('div', { class: 'tagrow', style: 'justify-content:flex-end' }, tag(p.in_app ? (p.read ? 'Opened in WDOS' : 'In WDOS, not opened') : 'Not in WDOS', p.in_app ? 'approved' : 'overdue'),
+            p.signed_in ? null : tag('Never signed in', 'overdue'), tag(p.push_devices ? tf('Push on {1} device(s)', p.push_devices) : 'No push', p.push_devices ? 'approved' : 'pending'), el ? tag(el, tone) : null,
+            p.can_unblock ? unblock(p) : null)); }))
+        : h('p', { class: 'faint', text: t('Everyone invited has been reached.') }));
+  }
+  load(false);
+  return card('Who has been reached', t('Check that everyone invited got the meeting in WDOS, on her phone and by email.'), body);
 }
