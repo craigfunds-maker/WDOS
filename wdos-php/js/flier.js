@@ -192,12 +192,24 @@ function spread(text, lines) {
   lines.forEach((l, k) => { const n = k === lines.length - 1 ? words.length - i : Math.max(1, Math.round(words.length * (l[4] || 1) / total)); out.push(words.slice(i, i + n).join(' ')); i += n; });
   return out;
 }
+/** v109.92: words that must stay as the picture has them. A logo or network name (WODDI, WGMN, WNNN) is never translated, and a
+ *  time, a time zone or any line whose numbers came back changed keeps the original, so a translation can never move a meeting
+ *  time or turn WAT into another zone (the Arabic model wrote UTC for WAT). */
+const BRAND = /\b(WODDI|WGMN|WNNN|NNN|GOOD|MOTHER|NETWORK|NURTURE|NEXT[- ]?GEN|THE|NURTURER|GOOGLE|MEET)\b/gi;
+const ZONE = /\b(WAT|GMT|UTC|CAT|EAT|SAST|CVT|MUT|SCT|WAST|CET|BST|EST|PST)\b|\d{1,2}(:\d{2})?\s*(AM|PM)\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}h\d{2}\b/i;
+function keepAsIs(orig, tr) {
+  if (!/\p{L}{2}/u.test(String(orig).replace(BRAND, '').replace(/[^\p{L}]/gu, ''))) return true;
+  if (ZONE.test(orig)) return true;
+  const digits = (v) => (String(v).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).match(/\d+/g) || []).sort().join(',');
+  return digits(orig) !== digits(tr);
+}
 /** Paint one language's words over the picture. Returns a canvas the size of the picture. */
 export async function paintFlierWords(src, words, texts, lang) {
   const pic = await loadImg(src); const W = pic.naturalWidth, H = pic.naturalHeight; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   x.drawImage(pic, 0, 0); const px = x.getImageData(0, 0, W, H).data; x.direction = lang === 'ar' ? 'rtl' : 'ltr'; x.textBaseline = 'middle';
   words.groups.forEach((g, gi) => {
     const tr = String((texts && texts[gi]) || '').trim(); if (!tr || tr === g.text) return;
+    if (keepAsIs(g.text, tr)) return;
     const parts = spread(tr, g.lines); const lefts = g.lines.map((l) => l[0]), mids = g.lines.map((l) => (l[0] + l[2]) / 2);
     const spreadOf = (a) => Math.max(...a) - Math.min(...a); const leftAligned = g.lines.length > 1 && spreadOf(lefts) + 4 < spreadOf(mids);
     // v109.89: one cover colour and one text size for the whole group, so a title does not come out in patches and mixed sizes
@@ -219,9 +231,20 @@ export async function paintFlierWords(src, words, texts, lang) {
         if (cur === null) break; out.push(cur); }
       if (out.length === g.lines.length && k >= words.length) { gfs = fs; fitted = out; break; }
     }
+    // v109.92: a shorter translation is shared over every line (no empty cover left behind as a blank box)
+    if (fitted && fitted.some((v) => !v) && words.length >= g.lines.length) {
+      const bal = spread(tr, g.lines.map((l) => [...l.slice(0, 4), 1])); let fs = Math.round(hMed * 1.02);
+      const fits = () => { x.font = `${wt} ${fs}px ${fam}`; return bal.every((v, i) => x.measureText(v).width <= (g.lines[i][2] - g.lines[i][0]) * 1.25); };
+      while (fs > hMed * 0.45 && !fits()) fs--; fitted = bal; gfs = fs;
+    }
     if (fitted) parts.splice(0, parts.length, ...fitted);
     else { gfs = Infinity; g.lines.forEach((l, li) => { const txt = parts[li] || ''; if (!txt) return; const w = l[2] - l[0]; let fs = Math.min(hMed, l[3] - l[1]) * 1.02;
       x.font = `${wt} ${fs}px ${fam}`; while (fs > hMed * 0.45 && x.measureText(txt).width > w * 1.12) { fs -= 1; x.font = `${wt} ${fs}px ${fam}`; } gfs = Math.min(gfs, fs); }); if (!isFinite(gfs)) gfs = hMed; }
+    // v109.92: never taller than the space between the lines (Arabic letters stand taller than Latin ones at the same size)
+    if (g.lines.length > 1) { const cs = g.lines.map((l) => (l[1] + l[3]) / 2); let pitch = Infinity; for (let i = 1; i < cs.length; i++) pitch = Math.min(pitch, cs[i] - cs[i - 1]);
+      const tall = () => { x.font = `${wt} ${gfs}px ${fam}`; return Math.max(...parts.filter(Boolean).map((v) => { const mm = x.measureText(v); return (mm.actualBoundingBoxAscent || gfs * 0.75) + (mm.actualBoundingBoxDescent || gfs * 0.2); })); };
+      while (gfs > hMed * 0.4 && tall() > pitch * 0.94) gfs--; }
+    const gx1 = Math.max(...g.lines.map((l) => l[2]));
     // v109.90b: each line gets its own cover in the title's one colour, only as wide as its words (a single panel hid a face)
     g.lines.forEach((l, li) => {
       const [x0, y0, x1, y1] = l; const w = x1 - x0, hh = y1 - y0, pad = Math.max(2, hh * 0.12);
@@ -229,10 +252,12 @@ export async function paintFlierWords(src, words, texts, lang) {
       x.fillStyle = css(bg); x.fillRect(x0 - pad, y0 - pad, w + pad * 2, hh + pad * 2);
       const txt = parts[li] || ''; if (!txt) return;
       const fs = gfs; x.font = `${wt} ${fs}px ${fam}`;
-      const tw = x.measureText(txt).width; let cx;
-      if (leftAligned) { x.textAlign = lang === 'ar' ? 'right' : 'left'; cx = lang === 'ar' ? x1 : x0; } else { x.textAlign = 'center'; cx = (x0 + x1) / 2; }
-      const room = Math.max(w, tw); if (tw > w) { x.fillStyle = css(bg); x.fillRect((x0 + x1) / 2 - room / 2 - pad, y0 - pad, room + pad * 2, hh + pad * 2); }
-      x.fillStyle = css(fg); x.fillText(txt, cx, (y0 + y1) / 2, Math.min(W - 4, w * 1.35));
+      const maxW = Math.min(W - 4, w * 1.35); const tw = Math.min(maxW, x.measureText(txt).width); let cx, a0;
+      // v109.92: Arabic in a left-aligned title is lined up on the title's right edge, so its lines start evenly
+      if (leftAligned) { x.textAlign = lang === 'ar' ? 'right' : 'left'; cx = lang === 'ar' ? gx1 : x0; a0 = lang === 'ar' ? gx1 - tw : x0; } else { x.textAlign = 'center'; cx = (x0 + x1) / 2; a0 = cx - tw / 2; }
+      // the cover follows where the words really sit, not centred on the old line (that spilled over the photo)
+      if (a0 < x0 || a0 + tw > x1) { x.fillStyle = css(bg); x.fillRect(Math.min(a0, x0) - pad, y0 - pad, Math.max(a0 + tw, x1) - Math.min(a0, x0) + pad * 2, hh + pad * 2); }
+      x.fillStyle = css(fg); x.fillText(txt, cx, (y0 + y1) / 2, maxW);
     });
   });
   return c;
