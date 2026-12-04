@@ -267,6 +267,7 @@ function ai_automations(array &$done): void {
   try {
     if (!Ai::enabled() || !Ai::lanes()) return;
     $r = cron_once('ai_library_index', fn() => ai_library_index(40) . ' indexed'); if ($r !== null) $done['ai_library_index'] = $r;
+    if (function_exists('kb_automations')) { $r = cron_once('kb_daily', function () { $d = []; kb_automations($d); return json_encode($d); }); if ($r !== null) $done['kb_daily'] = $r; }      // v109.101: Ask WDOS knowledge, and old feedback forgotten
     if (gmdate('N') === '1') { $r = cron_once('ai_weekly_brief', function () { $b = ai_brief('en', null); return $b['ok'] ? 'written' : 'not written: ' . ($b['reason'] ?? ''); }); if ($r !== null) $done['ai_weekly_brief'] = $r; }
   } catch (Throwable $e) { error_log('WDOS ai automations: ' . $e->getMessage()); }
 }

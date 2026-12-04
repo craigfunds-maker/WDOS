@@ -4376,5 +4376,14 @@
 "WDOS did not hear anything": "WDOS anụghị ihe ọ bụla",
 "Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Pịa igwe okwu, chere \"Ana m ege ntị… kwuo ugbu a\", wee kwuo okwu. Hụ na igwe okwu agbanyụghị.",
 "Listening could not start": "Ige ntị enweghị ike ịmalite",
-"Try again, or type your question.": "Nwaa ọzọ, ma ọ bụ dee ajụjụ gị."
+"Try again, or type your question.": "Nwaa ọzọ, ma ọ bụ dee ajụjụ gị.",
+"Helpful": "O nyere aka",
+"Not helpful": "O nyeghị aka",
+"Thank you.": "Daalụ.",
+"What was wrong or missing? (optional)": "Gịnị mehiere ma ọ bụ fọdụrụ? (ọ bụghị iwu)",
+"WODDI HQ will see your question and this answer, so it can teach Ask WDOS the right one.": "Isi ụlọ ọrụ WODDI ga-ahụ ajụjụ gị na azịza a, ka ọ kụziere Ask WDOS azịza ziri ezi.",
+"Ask me anything about WDOS and your work: how to do something, your meetings, reports, tasks, leaders, seats and chapters. I can also open a page or call someone. Speak or type in your language.": "Jụọ m ihe ọ bụla gbasara WDOS na ọrụ gị: otu esi eme ihe, nzukọ gị, akụkọ, ọrụ, ndị ndu, oche na ngalaba. Enwere m ike imeghe ibe ma ọ bụ kpọọ mmadụ. Kwuo okwu ma ọ bụ dee n'asụsụ gị.",
+"How do I submit my monthly report?": "Kedu ka m ga-esi zipu akụkọ ọnwa m?",
+"Have I answered the meeting invitation?": "Azala m oku nzukọ ahụ?",
+"How many leaders have never signed in?": "Ndị ndu ole abanyebeghị mgbe ọ bụla?"
 }

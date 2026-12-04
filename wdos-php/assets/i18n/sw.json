@@ -4603,5 +4603,14 @@
 "WDOS did not hear anything": "WDOS haikusikia chochote",
 "Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Bonyeza kipaza sauti, subiri \"Ninasikiliza… ongea sasa\", kisha ongea. Hakikisha kipaza sauti hakijazimwa.",
 "Listening could not start": "Kusikiliza hakukuweza kuanza",
-"Try again, or type your question.": "Jaribu tena, au andika swali lako."
+"Try again, or type your question.": "Jaribu tena, au andika swali lako.",
+"Helpful": "Imesaidia",
+"Not helpful": "Haikusaidia",
+"Thank you.": "Asante.",
+"What was wrong or missing? (optional)": "Nini kilikuwa kibaya au kilikosekana? (si lazima)",
+"WODDI HQ will see your question and this answer, so it can teach Ask WDOS the right one.": "Makao Makuu ya WODDI yataona swali lako na jibu hili, ili yamfundishe Ask WDOS jibu sahihi.",
+"Ask me anything about WDOS and your work: how to do something, your meetings, reports, tasks, leaders, seats and chapters. I can also open a page or call someone. Speak or type in your language.": "Niulize chochote kuhusu WDOS na kazi yako: jinsi ya kufanya jambo, mikutano yako, ripoti, kazi, viongozi, nafasi na chapta. Naweza pia kufungua ukurasa au kumpigia mtu. Ongea au andika kwa lugha yako.",
+"How do I submit my monthly report?": "Ninawasilishaje ripoti yangu ya mwezi?",
+"Have I answered the meeting invitation?": "Je, nimejibu mwaliko wa mkutano?",
+"How many leaders have never signed in?": "Viongozi wangapi hawajawahi kuingia?"
 }

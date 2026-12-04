@@ -4603,5 +4603,14 @@
 "WDOS did not hear anything": "لم يسمع WDOS أي شيء",
 "Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "اضغطي على الميكروفون وانتظري «أستمع… تحدثي الآن» ثم تحدثي. تأكدي أن الميكروفون غير مكتوم.",
 "Listening could not start": "تعذّر بدء الاستماع",
-"Try again, or type your question.": "حاولي مرة أخرى أو اكتبي سؤالك."
+"Try again, or type your question.": "حاولي مرة أخرى أو اكتبي سؤالك.",
+"Helpful": "مفيد",
+"Not helpful": "غير مفيد",
+"Thank you.": "شكرًا.",
+"What was wrong or missing? (optional)": "ما الخطأ أو الناقص؟ (اختياري)",
+"WODDI HQ will see your question and this answer, so it can teach Ask WDOS the right one.": "سيرى المقر الرئيسي لـ WODDI سؤالك وهذه الإجابة، ليعلّم Ask WDOS الإجابة الصحيحة.",
+"Ask me anything about WDOS and your work: how to do something, your meetings, reports, tasks, leaders, seats and chapters. I can also open a page or call someone. Speak or type in your language.": "اسأليني أي شيء عن WDOS وعملك: كيف تفعلين شيئًا، اجتماعاتك، تقاريرك، مهامك، القائدات، المقاعد والفروع. يمكنني أيضًا فتح صفحة أو الاتصال بأحد. تحدثي أو اكتبي بلغتك.",
+"How do I submit my monthly report?": "كيف أقدّم تقريري الشهري؟",
+"Have I answered the meeting invitation?": "هل رددتُ على دعوة الاجتماع؟",
+"How many leaders have never signed in?": "كم قائدة لم تسجّل الدخول قط؟"
 }

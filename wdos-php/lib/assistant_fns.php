@@ -229,7 +229,7 @@ function as_structure(array $u, string $text): array {
 }
 /** Has the question named a place WDOS knows? */
 function as_names_place(array $u, string $text): bool { [, $home] = as_scope($u); $p = as_place($text, $home); return $p['cc'] !== '' || $p['state'] !== '' || $p['lga'] !== ''; }
-const AS_EXAMPLES = ['How many volunteer leaders do I have in Lagos?', 'Which leadership positions are vacant in Ikeja?', 'When is my report due?', 'What tasks do I have?', 'Take me to meetings', 'Call Amara', 'Start a group call with Amara and Ngozi', 'How many chapters are in my area?', 'How am I doing?'];
+const AS_EXAMPLES = ['How do I submit my monthly report?', 'Have I answered the meeting invitation?', 'How many volunteer leaders do I have in Lagos?', 'Which leadership positions are vacant in Ikeja?', 'When is my report due?', 'What tasks do I have?', 'Take me to meetings', 'Call Amara', 'Start a group call with Amara and Ngozi', 'How many chapters are in my area?', 'How am I doing?'];
 
 /** Work out what she asked, from the words alone. Null when nothing is recognised. */
 function as_route(array $u, string $text): ?array {
@@ -286,7 +286,9 @@ function as_ask(array $u, string $text, string $lang, array $history = []): arra
   if (!$r) { $q = as_classify($text); if ($q !== '') { $r = as_route($u, $q); $via = 'ai'; } }
   if (!$r && as_ai_on()) {      // still nothing fixed: the AI answers from the facts of her area (HQ: the place named, or the world)
     [$hq, $home] = as_scope($u); $n = $hq ? as_place(as_low($text), null) : $home;
-    if ($n) { $ans = as_ai_answer($u, $text, as_facts($u, $n, ''), $lang, $history); if ($ans !== '') { $r = ['answer' => $ans, 'native' => true, 'intent' => 'question']; $via = 'ai'; } }
+    $ans = function_exists('kb_answer') ? kb_answer($u, $text, $lang, $history, $n && ($n['cc'] !== '' || $hq) ? as_facts($u, $n, '') : null) : '';      // v109.101
+    if ($ans === '' && $n) $ans = as_ai_answer($u, $text, as_facts($u, $n, ''), $lang, $history);
+    if ($ans !== '') { $r = ['answer' => $ans, 'native' => true, 'intent' => 'howto']; $via = 'ai'; }
   }
   if (!$r) $r = ['answer' => 'I did not understand that yet. You can ask me, for example: ' . implode(' · ', array_slice(AS_EXAMPLES, 0, 5)), 'intent' => 'unknown'];
   $english = $r['answer']; $r['answer'] = !empty($r['native']) ? $english : as_in_lang($english, $lang); unset($r['native']); $r['answer_en'] = $english; $r['via'] = $via; $r['lang'] = $lang;
@@ -302,7 +304,7 @@ function as_ask(array $u, string $text, string $lang, array $history = []): arra
  * 3. For anything that is not a fixed action (structure, comparisons, "which state has the most", advice on what to do next), WDOS gathers
  *    the facts of that place and the AI answers from those facts alone, in her language. The AI never invents a figure: it sees only WDOS's.
  * Where the AI service does not answer, the word rules above still serve. */
-const AS_INTENTS = ['count_leaders', 'count_members', 'count_chapters', 'vacant', 'report_due', 'tasks', 'navigate', 'call', 'group_call', 'summary', 'question', 'help'];
+const AS_INTENTS = ['count_leaders', 'count_members', 'count_chapters', 'vacant', 'report_due', 'tasks', 'navigate', 'call', 'group_call', 'summary', 'question', 'howto', 'help'];
 function as_ai_on(): bool { return class_exists('Ai') && Ai::enabled() && (bool) Ai::lanes(); }
 /** The pages she may be taken to, for the planner. */
 function as_pages(array $u): array { $o = []; foreach (is_hq($u) ? array_merge(AS_NAV_HQ, AS_NAV) : AS_NAV as [$h, $l]) $o[$h] = $l; return $o; }
@@ -320,7 +322,8 @@ function as_ai_plan(array $u, string $text, string $lang, array $history): ?arra
     . "Choose navigate ONLY when she plainly asks to open, go to or be taken to a page. A question about a structure, a place, leaders, seats or coverage (\"structure for all Nigerians\", \"how is Lagos doing\") is question, never navigate; WDOS adds a link to the page itself. "
     . "Meanings: count_leaders, count_members, count_chapters = a number for a place; vacant = which leadership seats are empty; report_due = her monthly report deadline or status; tasks = her tasks; "
     . "navigate = open a page (set page to one of these keys: " . json_encode(as_pages($u), JSON_UNESCAPED_UNICODE) . "); call = ring one person (people = [her name]) or HQ (people = [\"HQ\"]); group_call = call several people; "
-    . "summary = how she or WODDI is doing; question = anything else about the structure, leaders, chapters, members, reports or tasks (overviews, comparisons, rankings, what to do next); help = what can you do. "
+    . "summary = how she or WODDI is doing; question = the structure, leaders, seats, chapters or members of a place (overviews, comparisons, rankings); "
+    . "howto = anything else about WDOS or her work: how to do something, what a screen, word, rule or setting means, why something happened, her meetings and replies, her appointment, activation, messages, emails, languages, WODDI, WGMN or WNNN; help = what can you do. "
     . "Places: write names as the person wrote them, in English spelling (\"Nigerians\" or \"Naija\" means Nigeria). Use the earlier conversation to fill a place she leaves out in a follow-up.";
   $usr = ($history ? "Earlier conversation:\n" . as_history($history) . "\n\n" : '') . "Her message (language $lang): " . $text;
   try { $r = Ai::chat('assistant_plan', $sys, $usr, ['class' => 'aggregate', 'max_tokens' => 220, 'ttl' => 600, 'user_id' => (int) $u['id']]); } catch (Throwable $e) { return null; }
@@ -400,6 +403,9 @@ function as_run_plan(array $u, array $p, string $text, string $lang, array $hist
       $names = array_values(array_filter(array_map('strval', (array) ($p['people'] ?? []))));
       if ($p['intent'] === 'call' && $names && preg_match('/^(hq|headquarters|woddi hq)$/i', $names[0])) return as_call($u, 'call hq', false) + ['intent' => 'call'];
       return as_call($u, mb_strtolower(($p['intent'] === 'group_call' ? 'group call ' : 'call ') . implode(' and ', $names)), $p['intent'] === 'group_call') + ['intent' => $p['intent']];
+    }
+    case 'howto': {      // v109.101: the handbook, the screens, her own records and the settings in force
+      if (!function_exists('kb_answer')) return null; $ans = kb_answer($u, $q, $lang, $history); return $ans === '' ? null : ['answer' => $ans, 'native' => true, 'intent' => 'howto'];
     }
     case 'question': {
       [$n, $note] = as_allowed($place, $hq, $home); if (!$n) return ['answer' => $note, 'intent' => 'question'];

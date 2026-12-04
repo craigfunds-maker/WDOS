@@ -25,13 +25,42 @@ const LABEL = { members_total: 'All members', joined_last_7_days: 'Joined in the
   reports_overdue: 'Reports overdue', issues_open: 'Issues open', issues_open_red_or_critical: 'Issues open, red or critical', private_reports_open: 'Private reports open', members_waiting_for_a_chapter: 'Members waiting for a chapter', chapters_with_no_leader: 'Chapters with no leader', phone_notifications_failed_last_7_days: 'Phone notifications failed, 7 days' };
 
 export async function render(root) {
-  const checks = h('div', {}, sk.rows(3));
+  const checks = h('div', {}, sk.rows(3)); const teach = h('div', { style: 'display:grid;gap:12px' }, sk.rows(3));
+  /* ---- v109.101: teach Ask WDOS ---- */
+  async function loadTeach() {
+    let d; try { d = await api('/hq/assistant/learning'); } catch (e) { teach.replaceChildren(note(e.message)); return; }
+    const form = (init = {}) => { const q = h('input', { class: 'input', maxlength: 400, value: init.question || '', placeholder: 'The question, as a leader or HQ would ask it' });
+      const a = h('textarea', { class: 'input', rows: 4, maxlength: 4000, placeholder: 'The right answer. Write the steps and the screen to open.' }); a.value = init.answer || '';
+      const aud = h('select', { class: 'input', style: 'max-width:260px' }, h('option', { value: 'all', text: 'Everyone (HQ and leaders)' }), h('option', { value: 'hq', text: 'HQ only' })); aud.value = init.audience || 'all';
+      const save = h('button', { class: 'btn btn--s', type: 'button', onclick: async () => { save.disabled = true;
+        try { await api('/hq/assistant/teach', { question: q.value, answer: a.value, audience: aud.value, feedback_id: init.feedback_id || 0, id: init.id || 0 }); toast('Taught', 'Ask WDOS will use this answer from now on.', 'ok'); loadTeach(); } catch (e) { toast('Not saved', e.message, 'bad'); save.disabled = false; } } }, 'Save the answer');
+      return h('div', { class: 'panel', style: 'display:grid;gap:8px;padding:12px' }, q, a, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, aud, save)); };
+    const waitList = d.waiting.length ? h('div', { class: 'list' }, d.waiting.map((f) => { const slot = h('div');
+      return h('div', { style: 'display:grid;gap:6px' }, h('b', { text: f.question }), h('small', { class: 'faint', text: [f.who, f.is_hq ? 'HQ' : 'leader', f.lang, fmtDate(f.created_at)].filter(Boolean).join(' · ') }),
+        h('p', { style: 'margin:0;white-space:pre-wrap', class: 'muted', text: 'Ask WDOS said: ' + f.answer }), f.note ? h('p', { style: 'margin:0', text: 'What was wrong: ' + f.note }) : null,
+        h('div', { style: 'display:flex;gap:8px' }, h('button', { class: 'btn btn--s', type: 'button', onclick: () => slot.replaceChildren(form({ question: f.question, feedback_id: f.id })) }, 'Teach the right answer'),
+          h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async () => { await api(`/hq/assistant/feedback/${f.id}/dismiss`, {}); loadTeach(); } }, 'The answer was fine')), slot); }))
+      : note('No answers are waiting. Answers people mark unhelpful appear here.', 'faint');
+    const taughtList = d.taught.length ? h('div', { class: 'list' }, d.taught.map((x) => { const slot = h('div');
+      return h('div', { style: 'display:grid;gap:4px' }, h('b', { text: x.question }), h('p', { style: 'margin:0;white-space:pre-wrap', text: x.answer }), h('small', { class: 'faint', text: [x.audience === 'hq' ? 'HQ only' : 'Everyone', x.who, fmtDate(x.updated_at)].filter(Boolean).join(' · ') }),
+        h('div', { style: 'display:flex;gap:8px' }, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => slot.replaceChildren(form(x)) }, 'Change'),
+          h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async () => { await api(`/hq/assistant/teach/${x.id}/archive`, {}); loadTeach(); } }, 'Remove')), slot); })) : null;
+    const addSlot = h('div');
+    teach.replaceChildren(
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, stat('Helpful, last 30 days', d.last_30_days.helpful), stat('Unhelpful, last 30 days', d.last_30_days.unhelpful), stat('Knowledge passages', d.passages), stat('Indexed by meaning', d.indexed)),
+      h('b', { text: 'Waiting for the right answer' }), waitList,
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => addSlot.replaceChildren(form()) }, 'Add an answer'),
+        h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; try { const x = await api('/hq/assistant/index', {}); toast('Knowledge updated', x.added + ' passages added.', 'ok'); loadTeach(); } catch (er) { toast('Not updated', er.message, 'bad'); } } }, 'Update the knowledge now')), addSlot,
+      taughtList ? h('b', { text: 'Answers HQ has taught' }) : null, taughtList);
+  }
   const status = h('div', {}, sk.rows(3)), digest = h('div', {}, sk.rows(4)), brief = h('div', {}, sk.rows(4)), gaps = h('div', {}, sk.rows(4));
   root.append(card('AI assistant', 'AI writes drafts and points to where to look. It never appoints, sanctions, publishes or sends. Every number on this page is counted by WDOS from its own records.', status),
     card('Work check: handed-in work that needs correction', 'Tasks HQ gave and reports leaders submitted are checked against what was asked. When something clear is missing, the work goes back to the leader with the corrections and she is reminded every two days. Open an item to read it, or mark it as done.', checks),
     card('Monthly report digest', 'What the leadership reports of one country say for one month: done, stuck and repeating issues.', digest),
     card('Weekly brief', 'One page from live counts: growth, activity, concerns and wins. Written every Monday when an AI key is set, or on request.', brief),
-    card('Coverage gap finder', 'Where to recruit and appoint next. This is arithmetic on WDOS records, not a model: areas with members and thin structure come first.', gaps));
+    card('Coverage gap finder', 'Where to recruit and appoint next. This is arithmetic on WDOS records, not a model: areas with members and thin structure come first.', gaps),
+    card('Teach Ask WDOS', 'Ask WDOS answers from the WDOS handbook, the words on every screen, each person\'s own records and the rules in force. When someone marks an answer unhelpful it appears here: write the right answer once and Ask WDOS uses it from then on. You can also add any answer HQ wants it to give.', teach));
+  loadTeach();
 
   /* ---- work check ---- */
   api('/hq/work-checks').then((d) => checks.replaceChildren(

@@ -74,8 +74,14 @@ class H(BaseHTTPRequestHandler):
                 if 'open' in msg and 'seat tracker' in msg: plan.update(intent='navigate',page='#/hq/seat-tracker')
                 if 'open' in msg and 'global structure' in msg: plan.update(intent='navigate',page='#/hq/world')
                 if 'ring' in msg and 'headquarters' in msg: plan.update(intent='call',people=['HQ'])
+                if msg.startswith('how do i') or msg.startswith('have i') or 'what does' in msg: plan['intent']='howto'
                 known=('structure' in msg or 'nigerians' in msg or msg.startswith('and in') or plan['intent']!='question')
                 out=json.dumps(plan) if known else 'I am not sure.'
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You are ASK WDOS' in sysm:      # v109.101: echo what it was given, so tests can check the context
+                c=json.loads(usr.split('=== WDOS MATERIAL ===')[1].split('=== END ===')[0])
+                kb=c.get('how_wdos_works',[]); live=c.get('her_live_picture',{})
+                out='DEEP kb='+str(len(kb))+' first='+(kb[0][:90] if kb else '')+' | live='+','.join(sorted(live.keys()))+(' | HQGUIDE' if any('Quick guide for HQ' in x for x in kb) else '')+(' | TAUGHT' if any('Answer from WODDI HQ' in x for x in kb) else '')+(' | HELPFUL' if c.get('answers_people_found_helpful_before') else '')
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
             if 'You are the WDOS ASSISTANT for WODDI' in sysm:
                 f=json.loads(usr.split('=== WDOS FIGURES ===')[1].split('=== END ===')[0])

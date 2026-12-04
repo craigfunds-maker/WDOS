@@ -9,8 +9,8 @@ import { app, go } from './app.js';
 
 const SPEECH = { en: 'en-GB', fr: 'fr-FR', pt: 'pt-PT', ar: 'ar-SA', sw: 'sw-KE', ha: 'ha-NG', yo: 'yo-NG', ig: 'ig-NG' };
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CHIPS_HQ = ['Structure for all Nigerians', 'Which leadership positions are vacant?', 'How many volunteer leaders do I have in Lagos?', 'How are we doing?', 'Which state has the most leaders?', 'Open HQ task assignments'];
-const CHIPS_LEAD = ['When is my report due?', 'What tasks do I have?', 'Which seats are vacant in my area?', 'How many leaders are in my area?', 'How am I doing?', 'Take me to meetings'];
+const CHIPS_HQ = ['How many leaders have never signed in?', 'Structure for all Nigerians', 'Which leadership positions are vacant?', 'How many volunteer leaders do I have in Lagos?', 'How are we doing?', 'Which state has the most leaders?', 'Open HQ task assignments'];
+const CHIPS_LEAD = ['How do I submit my monthly report?', 'Have I answered the meeting invitation?', 'When is my report due?', 'What tasks do I have?', 'Which seats are vacant in my area?', 'How many leaders are in my area?', 'How am I doing?', 'Take me to meetings'];
 let mounted = false;
 
 let speakingBtn = null;
@@ -57,7 +57,7 @@ export function mountAssistant() {
     log.append(h('div', { class: 'asst__row' }, h('div', { class: 'asst__av' }, icon('spark', 14)), b)); scroll(); return { b, body, play }; };
   function hello() {
     const name = (app.user && app.user.first_name) || '';
-    theirs(t('Hello') + (name ? ' ' + name : '') + '! ' + t('Ask me about your leaders, vacant seats, chapters, reports and tasks, or tell me to open a page or call someone. Speak or type in your language.'));
+    theirs(t('Hello') + (name ? ' ' + name : '') + '! ' + t('Ask me anything about WDOS and your work: how to do something, your meetings, reports, tasks, leaders, seats and chapters. I can also open a page or call someone. Speak or type in your language.'));
     log.append(chips); scroll();
   }
   async function act(a) {
@@ -66,6 +66,19 @@ export function mountAssistant() {
     if (a.type === 'call') { const m = await import('./pages/calls.js'); panel.hidden = true; m.ring(a.to, a.name, ''); return; }
     if (a.type === 'group_call') { const m = await import('./pages/calls.js'); panel.hidden = true; m.groupCall(a.people); }
   }
+  /* v109.101: a thumbs up or down on an answer. Helpful "how do I" answers guide the next similar question; an unhelpful one goes to HQ,
+   * who can teach the right answer. She is told HQ will see it. */
+  const rate = (question, r) => {
+    const box = h('span', { class: 'asst__rate' });
+    const send = async (rating, note) => { box.replaceChildren(h('small', { class: 'faint', text: t('Thank you.') }));
+      try { await api('/assistant/feedback', { question, answer: r.answer, intent: r.intent || '', rating, note: note || '', lang: r.lang || i18n.lang }); } catch { /* the answer stands either way */ } };
+    const up = h('button', { class: 'asst__play', type: 'button', title: t('Helpful'), 'aria-label': t('Helpful'), onclick: () => send(1) }, '👍');
+    const down = h('button', { class: 'asst__play', type: 'button', title: t('Not helpful'), 'aria-label': t('Not helpful'), onclick: () => {
+      const inp = h('input', { class: 'asst__input', type: 'text', maxlength: 400, placeholder: t('What was wrong or missing? (optional)'), style: 'min-width:180px' });
+      box.replaceChildren(h('div', { style: 'display:grid;gap:6px;width:100%' }, h('small', { class: 'faint', text: t('WODDI HQ will see your question and this answer, so it can teach Ask WDOS the right one.') }), inp,
+        h('div', { style: 'display:flex;gap:6px' }, h('button', { class: 'btn btn--s', type: 'button', onclick: () => send(-1, inp.value) }, t('Send')), h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: () => box.replaceChildren(up, down) }, t('Cancel'))))); inp.focus(); scroll(); } }, '👎');
+    box.append(up, down); return box;
+  };
   const history = [];      // this conversation, so follow-up questions are understood
   async function ask(text) {
     text = String(text || '').trim(); if (!text) return; input.value = ''; if (chips.isConnected) chips.remove(); stopSpeaking(); mine(text);
@@ -76,6 +89,7 @@ export function mountAssistant() {
     const tools = w.b.querySelector('.asst__tools');
     if (r.link) tools.prepend(h('a', { class: 'asst__link', href: r.link.to, onclick: () => { if (window.innerWidth < 700) panel.hidden = true; } }, r.link.label, ' ›'));
     if (r.action && r.action.type !== 'navigate') tools.prepend(h('span', { class: 'asst__tag', text: r.action.type === 'call' ? t('Calling…') : t('Starting a group call…') }));
+    if (!r.action) tools.append(rate(text, r));      // v109.101: was this helpful?
     scroll();
     if (talk) speak(r.answer, r.lang || i18n.lang, w.play);
     if (r.action) setTimeout(() => act(r.action), talk && r.action.type !== 'navigate' ? 1200 : 400);

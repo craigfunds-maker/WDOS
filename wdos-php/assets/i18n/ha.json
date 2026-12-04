@@ -4472,5 +4472,14 @@
 "WDOS did not hear anything": "WDOS bai ji komai ba",
 "Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Danna makirufo, ki jira \"Ina saurare… yi magana yanzu\", sannan ki yi magana. Ki tabbata makirufo ba a kashe shi ba.",
 "Listening could not start": "Sauraro bai fara ba",
-"Try again, or type your question.": "Ki sake gwadawa, ko ki rubuta tambayarki."
+"Try again, or type your question.": "Ki sake gwadawa, ko ki rubuta tambayarki.",
+"Helpful": "Ya taimaka",
+"Not helpful": "Bai taimaka ba",
+"Thank you.": "Na gode.",
+"What was wrong or missing? (optional)": "Me ya yi kuskure ko ya ɓace? (ba dole ba)",
+"WODDI HQ will see your question and this answer, so it can teach Ask WDOS the right one.": "Hedikwatar WODDI za ta ga tambayarki da wannan amsar, domin ta koya wa Ask WDOS amsar da ta dace.",
+"Ask me anything about WDOS and your work: how to do something, your meetings, reports, tasks, leaders, seats and chapters. I can also open a page or call someone. Speak or type in your language.": "Tambaye ni komai game da WDOS da aikinki: yadda ake yin abu, tarurrukanki, rahotanni, ayyuka, shugabanni, kujeru da reshe. Zan iya kuma buɗe shafi ko kiran wani. Yi magana ko rubuta da harshenki.",
+"How do I submit my monthly report?": "Yaya zan aika rahotona na wata?",
+"Have I answered the meeting invitation?": "Na amsa gayyatar taron?",
+"How many leaders have never signed in?": "Shugabanni nawa ne ba su taɓa shiga ba?"
 }

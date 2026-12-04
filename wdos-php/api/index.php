@@ -19,7 +19,8 @@ require __DIR__ . '/../lib/opsfw_fns.php';
 require __DIR__ . '/../lib/world_fns.php';        // v109.71: the 197 countries, five levels, coverage
 require __DIR__ . '/../lib/export_fns.php';       // v109.71: Excel and PDF exports
 require __DIR__ . '/../lib/v171_fns.php';
-require __DIR__ . '/../lib/assistant_fns.php';    // v109.71: the voice and text assistant         // v109.71: chapters, HQ tasks, the Monthly Report, AI oversight        // v109.68: the Founder's areas 24 to 40    // v109.65: staff invitations, the owner account, the kill switch    // v109.63: the seat tracker    // v109.61: the documents archive (HQ only)      // v109.56: meeting fliers, their translations, replies from the email
+require __DIR__ . '/../lib/assistant_fns.php'; require __DIR__ . '/../lib/kb_fns.php';      // v109.101: what Ask WDOS knows and learns
+//    // v109.71: the voice and text assistant         // v109.71: chapters, HQ tasks, the Monthly Report, AI oversight        // v109.68: the Founder's areas 24 to 40    // v109.65: staff invitations, the owner account, the kill switch    // v109.63: the seat tracker    // v109.61: the documents archive (HQ only)      // v109.56: meeting fliers, their translations, replies from the email
 require __DIR__ . '/../lib/photos.php';
 require __DIR__ . '/../lib/journey_fns.php';
 require __DIR__ . '/../lib/amend_fns.php';
