@@ -227,7 +227,8 @@ export async function paintFlierWords(src, words, texts, lang) {
     // and its lines come out even (rather than splitting the words in proportion to the English lines)
     // v109.95: the words never reach past where the English title ended (wider went over the face beside it)
     const gx1 = Math.max(...g.lines.map((l) => l[2])), gx0 = Math.min(...g.lines.map((l) => l[0]));
-    const lim = (l) => (leftAligned ? (lang === 'ar' ? gx1 - gx0 : gx1 - l[0]) : (l[2] - l[0]) * 1.1);
+    // v109.95b: and each line stays inside its own English line, which follows the edge of the photo
+    const lim = (l) => (l[2] - l[0]) * 1.03;
     const words = tr.split(/\s+/).filter(Boolean); let gfs = 0, fitted = null;
     for (let fs = Math.round(hMed * 1.02); fs >= Math.max(6, Math.round(hMed * 0.45)); fs--) {
       x.font = `${wt} ${fs}px ${fam}`; const out = []; let k = 0;
@@ -260,7 +261,7 @@ export async function paintFlierWords(src, words, texts, lang) {
       const fs = gfs; x.font = `${wt} ${fs}px ${fam}`;
       const maxW = Math.min(W - 4, lim(l)); const tw = Math.min(maxW, x.measureText(txt).width); let cx, a0;
       // v109.92: Arabic in a left-aligned title is centred in the title's space (right-aligned it hugged the photo and left a blank panel)
-      if (leftAligned && lang === 'ar') { x.textAlign = 'center'; cx = (gx0 + gx1) / 2; a0 = cx - tw / 2; }
+      if (leftAligned && lang === 'ar') { x.textAlign = 'center'; cx = (x0 + x1) / 2; a0 = cx - tw / 2; }
       else if (leftAligned) { x.textAlign = 'left'; cx = x0; a0 = x0; } else { x.textAlign = 'center'; cx = (x0 + x1) / 2; a0 = cx - tw / 2; }
       // the cover follows where the words really sit, not centred on the old line (that spilled over the photo)
       if (pass === 0) { if (a0 < x0 || a0 + tw > x1) { x.fillStyle = css(bg); x.fillRect(Math.min(a0, x0) - pad, y0 - pad, Math.max(a0 + tw, x1) - Math.min(a0, x0) + pad * 2, hh + pad * 2); } return; }
