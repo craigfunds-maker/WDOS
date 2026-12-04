@@ -200,6 +200,8 @@ const ZONE = /\b(WAT|GMT|UTC|CAT|EAT|SAST|CVT|MUT|SCT|WAST|CET|BST|EST|PST)\b|\d
 function keepAsIs(orig, tr) {
   if (!/\p{L}{2}/u.test(String(orig).replace(BRAND, '').replace(/[^\p{L}]/gu, ''))) return true;
   if (ZONE.test(orig)) return true;
+  // a misread logo or photo ("wéppl &", "hoo J"): the reader works in English, so accented letters or fewer than two real words mean noise
+  if (/[^\x00-\x7F]/.test(String(orig).replace(/[«»•·–—’‘“”]/g, '')) || (String(orig).match(/\b[A-Za-z]{3,}\b/g) || []).length < 2) return true;
   const digits = (v) => (String(v).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).match(/\d+/g) || []).sort().join(',');
   return digits(orig) !== digits(tr);
 }
@@ -244,7 +246,7 @@ export async function paintFlierWords(src, words, texts, lang) {
     if (g.lines.length > 1) { const cs = g.lines.map((l) => (l[1] + l[3]) / 2); let pitch = Infinity; for (let i = 1; i < cs.length; i++) pitch = Math.min(pitch, cs[i] - cs[i - 1]);
       const tall = () => { x.font = `${wt} ${gfs}px ${fam}`; return Math.max(...parts.filter(Boolean).map((v) => { const mm = x.measureText(v); return (mm.actualBoundingBoxAscent || gfs * 0.75) + (mm.actualBoundingBoxDescent || gfs * 0.2); })); };
       while (gfs > hMed * 0.4 && tall() > pitch * 0.94) gfs--; }
-    const gx1 = Math.max(...g.lines.map((l) => l[2]));
+    const gx1 = Math.max(...g.lines.map((l) => l[2])), gx0 = Math.min(...g.lines.map((l) => l[0]));
     // v109.90b: each line gets its own cover in the title's one colour, only as wide as its words (a single panel hid a face)
     g.lines.forEach((l, li) => {
       const [x0, y0, x1, y1] = l; const w = x1 - x0, hh = y1 - y0, pad = Math.max(2, hh * 0.12);
@@ -253,8 +255,9 @@ export async function paintFlierWords(src, words, texts, lang) {
       const txt = parts[li] || ''; if (!txt) return;
       const fs = gfs; x.font = `${wt} ${fs}px ${fam}`;
       const maxW = Math.min(W - 4, w * 1.35); const tw = Math.min(maxW, x.measureText(txt).width); let cx, a0;
-      // v109.92: Arabic in a left-aligned title is lined up on the title's right edge, so its lines start evenly
-      if (leftAligned) { x.textAlign = lang === 'ar' ? 'right' : 'left'; cx = lang === 'ar' ? gx1 : x0; a0 = lang === 'ar' ? gx1 - tw : x0; } else { x.textAlign = 'center'; cx = (x0 + x1) / 2; a0 = cx - tw / 2; }
+      // v109.92: Arabic in a left-aligned title is centred in the title's space (right-aligned it hugged the photo and left a blank panel)
+      if (leftAligned && lang === 'ar') { x.textAlign = 'center'; cx = (gx0 + gx1) / 2; a0 = cx - tw / 2; }
+      else if (leftAligned) { x.textAlign = 'left'; cx = x0; a0 = x0; } else { x.textAlign = 'center'; cx = (x0 + x1) / 2; a0 = cx - tw / 2; }
       // the cover follows where the words really sit, not centred on the old line (that spilled over the photo)
       if (a0 < x0 || a0 + tw > x1) { x.fillStyle = css(bg); x.fillRect(Math.min(a0, x0) - pad, y0 - pad, Math.max(a0 + tw, x1) - Math.min(a0, x0) + pad * 2, hh + pad * 2); }
       x.fillStyle = css(fg); x.fillText(txt, cx, (y0 + y1) / 2, maxW);
