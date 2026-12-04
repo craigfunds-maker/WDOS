@@ -17,7 +17,7 @@ require_once __DIR__ . '/xlsx_fns.php';
 
 const HR_LEVELS = ['country' => 'Country', 'state_region' => 'State or Region', 'lga' => 'LGA or District', 'community_cluster' => 'Community Cluster', 'chapter' => 'Chapter'];
 const HR_REPORT = ['submitted' => 'Submitted', 'under_review' => 'Under review', 'reviewed' => 'Reviewed', 'pending' => 'Not yet due', 'overdue' => 'Overdue', 'returned' => 'Returned for clarification'];
-function hr_pct(int $a, int $b): string { return $b ? (string) round(100 * $a / $b) . '%' : '0%'; }
+function hr_pct(int $a, int $b): string { if (!$b) return '0%'; $p = (int) round(100 * $a / $b); if ($p === 0 && $a > 0) return 'under 1%'; if ($p === 100 && $a < $b) return 'over 99%'; return $p . '%'; }
 function hr_in(string $rs): bool { return in_array($rs, ['submitted', 'under_review', 'reviewed'], true); }
 
 /** Everything in the report, for one network ('' both) and one country ('' all). */
@@ -80,6 +80,7 @@ function hr_data(string $net = '', string $cc = ''): array {
   $checks[] = ['Report states add up to the total', $total['report_in'] + $total['report_overdue'] + $total['report_returned'] + $total['report_pending'] === $total['leaders']];
   $checks[] = ['Every leader in Dashboard access is in Leader compliance', count(array_diff_key($acc, $ovs)) === 0 && count($acc) === count($ovs)];
   [$from, , $due] = rp_period('monthly');
+  $GLOBALS['hr_month'] = (new DateTimeImmutable($from))->format('F Y');
   return ['as_of' => now(), 'scope' => ['network' => $net ?: 'Both networks', 'country' => $cc ? country_name($cc) : 'Every country'], 'nets' => $nets,
     'month' => (new DateTimeImmutable($from))->format('F Y'), 'due' => (new DateTimeImmutable($due))->format('j F Y'),
     'world' => ['countries_we_are_in' => $ws['totals']['present'], 'countries_in_world' => $ws['totals']['countries'], 'country_seats' => $ws['totals']['seats'], 'country_seats_filled' => $ws['totals']['filled'], 'rule' => $ws['totals']['present_rule'],
@@ -89,13 +90,54 @@ function hr_data(string $net = '', string $cc = ''): array {
 
 /* ---- the write-ups ---- */
 /** WDOS's own plain summary of one block of figures: always correct, used when the AI is off and beside the AI's analysis. */
+function hr_n(int $n, string $one, string $many): string { return $n . ' ' . ($n === 1 ? $one : $many); }
 function hr_plain(array $s, string $who): array {
-  $o = [];
-  $o[] = "$who has {$s['leaders']} serving volunteer leaders. {$s['signed']} ({$s['signed_pct']}) have signed in to their dashboard and {$s['never']} have never signed in.";
-  $o[] = "For the current month, {$s['report_in']} monthly reports are in ({$s['report_in_pct']}), {$s['report_overdue']} are overdue, {$s['report_returned']} were returned for clarification and {$s['report_pending']} are not yet due or not started.";
-  $o[] = "Over the last 90 days {$s['tasks_total']} tasks were given and {$s['tasks_done']} handed in; {$s['tasks_overdue']} are overdue, held by {$s['leaders_with_overdue_tasks']} leaders.";
-  $o[] = "The average compliance score is {$s['avg_score']} out of 100, and {$s['below_50']} leaders are below 50.";
-  return $o;
+  $m = $GLOBALS['hr_month'] ?? 'this month\'s';
+  return [
+    "$who has " . hr_n($s['leaders'], 'serving volunteer leader', 'serving volunteer leaders') . ". {$s['signed']} ({$s['signed_pct']}) " . ($s['signed'] === 1 ? 'has' : 'have') . " signed in to the dashboard and {$s['never']} " . ($s['never'] === 1 ? 'has' : 'have') . ' never signed in.',
+    "For the $m monthly report, " . hr_n($s['report_in'], 'report is', 'reports are') . " in ({$s['report_in_pct']}), {$s['report_overdue']} overdue, {$s['report_returned']} returned for clarification and {$s['report_pending']} not yet due or not started.",
+    'Over the last 90 days ' . hr_n($s['tasks_total'], 'task was', 'tasks were') . " given and {$s['tasks_done']} handed in; " . hr_n($s['tasks_overdue'], 'task is', 'tasks are') . ' overdue, held by ' . hr_n($s['leaders_with_overdue_tasks'], 'leader', 'leaders') . '.',
+    "The average compliance score is {$s['avg_score']} out of 100, and " . hr_n($s['below_50'], 'leader is', 'leaders are') . ' below 50.'];
+}
+/* v109.106: the analysis is written in small parts (summary, each network, countries seven at a time) so no single AI call runs past
+ * its time limit, and each part is kept for six hours. A download uses the parts already written and tries the rest within a time
+ * budget; anything still missing is written straight after the download (and every morning by the server timer), so the next
+ * download has it. A part the AI has not written is WDOS's own plain text, never a gap. */
+const HR_SYS = "You are the senior analyst of WODDI headquarters. WODDI is a women's organisation with two networks: WGMN (women 30 and over) and WNNN (young women 18 to 29), each with volunteer leaders at Country, State or Region, LGA or District, Community Cluster and Chapter level. "
+  . "You write part of a leadership report for the Founder and HQ, using ONLY the figures given. Never invent or estimate a number: every number you write must appear in the figures exactly as given (quote a percentage only if it is given). "
+  . "Be specific: name the countries that lead and lag, explain what the figures mean for the work, and say what HQ should do next. Plain, professional English; no markdown; no em dashes. Reply with ONE JSON object only.";
+function hr_cfacts(array $c): array {
+  return ['country' => $c['name'], 'leaders' => $c['leaders'], 'by_network' => $c['by_network'], 'signed_in' => $c['signed'], 'signed_pct' => $c['signed_pct'], 'never_signed_in' => $c['never'],
+    'reports_in' => $c['report_in'], 'reports_overdue' => $c['report_overdue'], 'tasks_overdue' => $c['tasks_overdue'], 'avg_score' => $c['avg_score'], 'below_50' => $c['below_50'], 'members' => $c['members'], 'chapters' => $c['chapters'],
+    'country_seats_filled_of_4' => $c['country_seats_filled'], 'vacant_state_or_region_seats' => array_sum(array_map(fn($lv) => $lv['state_region']['vacant'] ?? 0, $c['seats'])), 'vacant_lga_seats' => array_sum(array_map(fn($lv) => $lv['lga']['vacant'] ?? 0, $c['seats']))];
+}
+/** The parts of the analysis: [key => [facts, instruction, max_tokens]]. */
+function hr_parts(array $d): array {
+  $cf = array_map('hr_cfacts', $d['countries']);
+  $brief = array_map(fn($c) => ['country' => $c['country'], 'leaders' => $c['leaders'], 'signed_pct' => $c['signed_pct'], 'never_signed_in' => $c['never_signed_in'], 'avg_score' => $c['avg_score']], $cf);
+  $parts = ['exec' => [['month' => $d['month'], 'report_due' => $d['due'], 'world' => $d['world'], 'total' => $d['total'], 'by_network' => $d['by_network'], 'countries' => $brief],
+    'Write {"executive": "two short paragraphs for the Founder", "actions": ["five to eight concrete actions for HQ"]}.', 900]];
+  foreach ($d['by_network'] as $n => $s) $parts['net_' . $n] = [['network' => $n, 'month' => $d['month'], 'figures' => $s, 'seats_by_level' => $d['vacancies'][$n] ?? [],
+    'countries' => array_values(array_filter(array_map(fn($c) => ['country' => $c['country'], 'leaders_in_this_network' => $c['by_network'][$n] ?? 0], $cf), fn($c) => $c['leaders_in_this_network'] > 0))],
+    'Write {"text": "one paragraph on this network: where it is strong, where it is weak, and what to do"}.', 500];
+  foreach (array_chunk($cf, 7) as $i => $chunk) $parts['countries_' . $i] = [['countries' => $chunk], 'Write {"countries": {"<country name exactly as given>": "two or three sentences on that country"}} with every country given.', 900];
+  return $parts;
+}
+function hr_part_key(array $p): string { return hash('sha256', 'hr_part|' . json_encode($p[0]) . '|' . $p[1]); }
+function hr_part_get(array $p): ?array { try { $c = val('SELECT result FROM ai_cache WHERE cache_key=? AND expires_at>?', [hr_part_key($p), now()]); } catch (Throwable $e) { return null; } $j = $c ? json_decode((string) $c, true) : null; return is_array($j) ? $j : null; }
+/** Writes one part with the AI and keeps it. Returns the parsed JSON, or null. */
+function hr_part_write(array $p, int $timeout = 40): ?array {
+  try { $r = Ai::chat('hq_report', HR_SYS . ' ' . $p[1], json_encode($p[0], JSON_UNESCAPED_UNICODE), ['class' => 'aggregate', 'max_tokens' => $p[2], 'ttl' => 0, 'timeout' => $timeout]); } catch (Throwable $e) { return null; }
+  $j = !empty($r['ok']) && preg_match('/\{.*\}/s', (string) $r['text'], $m) ? json_decode($m[0], true) : null;
+  if (!is_array($j)) return null;
+  try { q('REPLACE INTO ai_cache (cache_key,feature,lane,model,result,created_at,expires_at) VALUES (?,?,?,?,?,?,?)', [hr_part_key($p), 'hq_report', (string) ($r['lane'] ?? ''), mb_substr((string) ($r['model'] ?? ''), 0, 120), json_encode($j), now(), gmdate('Y-m-d H:i:s', time() + 6 * 3600)]); } catch (Throwable $e) { /* not kept */ }
+  return $j;
+}
+/** Writes every part not yet written, within $budget seconds. Used straight after a download and by the morning timer. */
+function hr_warm(string $net = '', string $cc = '', int $budget = 240): string {
+  if (!class_exists('Ai') || !Ai::enabled() || !Ai::lanes()) return 'AI off'; @set_time_limit($budget + 60);
+  $t = time(); $done = 0; $miss = 0; foreach (hr_parts(hr_data($net, $cc)) as $p) { if (hr_part_get($p)) continue; if (time() - $t > $budget) { $miss++; continue; } hr_part_write($p) ? $done++ : $miss++; }
+  return "$done written, $miss not written";
 }
 /** Every number written in $text must be one of $allowed; sentences that break this are removed. */
 function hr_verify(string $text, array $allowed): string {
@@ -107,50 +149,45 @@ function hr_verify(string $text, array $allowed): string {
   return implode(' ', $ok);
 }
 function hr_numbers($x, array &$out): void { if (is_array($x)) { foreach ($x as $k => $v) { if (is_string($k)) hr_numbers($k, $out); hr_numbers($v, $out); } return; } if (is_int($x) || is_float($x)) { $out[(string) $x] = true; return; } if (is_string($x) && preg_match_all('/\d+(?:\.\d+)?/', $x, $m)) foreach ($m[0] as $n) $out[$n] = true; }
-/** The AI's analysis, checked. Returns ['executive' => text, 'networks' => [net => text], 'countries' => [name => text], 'actions' => [..], 'ai' => bool, 'removed' => n]. */
-function hr_ai(array $d): array {
-  $facts = ['month' => $d['month'], 'report_due' => $d['due'], 'world' => $d['world'], 'total' => $d['total'], 'by_network' => $d['by_network'],
-    'vacancies' => $d['vacancies'], 'countries' => array_map(fn($c) => ['country' => $c['name'], 'leaders' => $c['leaders'], 'by_network' => $c['by_network'], 'signed_in' => $c['signed'], 'signed_pct' => $c['signed_pct'],
-      'never_signed_in' => $c['never'], 'reports_in' => $c['report_in'], 'reports_overdue' => $c['report_overdue'], 'tasks_overdue' => $c['tasks_overdue'], 'avg_score' => $c['avg_score'], 'below_50' => $c['below_50'],
-      'members' => $c['members'], 'chapters' => $c['chapters'], 'country_seats_filled_of_4' => $c['country_seats_filled'],
-      'vacant_state_or_region_seats' => array_sum(array_map(fn($lv) => $lv['state_region']['vacant'] ?? 0, $c['seats'])), 'vacant_lga_seats' => array_sum(array_map(fn($lv) => $lv['lga']['vacant'] ?? 0, $c['seats']))], $d['countries'])];
-  $allowed = []; hr_numbers($facts, $allowed); foreach (range(0, 12) as $n) $allowed[(string) $n] = true; $allowed['100'] = true; $allowed[gmdate('Y')] = true;
-  $plain = ['executive' => implode(' ', hr_plain($d['total'], $d['scope']['country'] === 'Every country' ? 'WODDI' : $d['scope']['country'])), 'networks' => [], 'countries' => [], 'actions' => [], 'ai' => false, 'removed' => 0];
+/** The analysis, checked. Returns ['executive', 'networks' => [net => text], 'countries' => [name => text], 'actions', 'ai' (parts by AI), 'parts', 'removed']. */
+function hr_ai(array $d, int $budget = 45): array {
+  $plain = ['executive' => implode(' ', hr_plain($d['total'], $d['scope']['country'] === 'Every country' ? 'WODDI' : $d['scope']['country'])), 'networks' => [], 'countries' => [], 'actions' => [], 'ai' => 0, 'parts' => 0, 'removed' => 0];
   foreach ($d['by_network'] as $n => $s) $plain['networks'][$n] = implode(' ', hr_plain($s, $n));
   if (!class_exists('Ai') || !Ai::enabled() || !Ai::lanes()) return $plain;
-  $key = 'hr_ai_' . hash('sha256', json_encode($facts));
-  try { if ($c = val('SELECT result FROM ai_cache WHERE cache_key=? AND expires_at>?', [hash('sha256', $key), now()])) { $j = json_decode((string) $c, true); if (is_array($j)) return $j; } } catch (Throwable $e) { /* write it */ }
-  $sys = "You are the senior analyst of WODDI headquarters. WODDI is a women's organisation with two networks: WGMN (women 30 and over) and WNNN (young women 18 to 29), each with volunteer leaders at Country, State or Region, LGA or District, Community Cluster and Chapter level. "
-    . "Write the analysis of a leadership report for the Founder and HQ, using ONLY the figures given. Never invent or estimate a number: every number you write must appear in the figures exactly as given (you may quote a percentage only if it is given). "
-    . "Be specific: name the countries that lead and lag, explain what the figures mean for the work, and say what HQ should do next. Plain, professional English; no markdown; no em dashes. "
-    . 'Reply with ONE JSON object only: {"executive": "two short paragraphs", "networks": {"WGMN": "one paragraph", "WNNN": "one paragraph"}, "countries": {"<country name>": "two or three sentences"}, "actions": ["five to eight concrete actions for HQ"]}. '
-    . 'Include every country in the figures in "countries", and only the networks present in by_network.';
-  try { $r = Ai::chat('hq_report', $sys, json_encode($facts, JSON_UNESCAPED_UNICODE), ['class' => 'aggregate', 'max_tokens' => 3500]); } catch (Throwable $e) { return $plain; }
-  $j = !empty($r['ok']) && preg_match('/\{.*\}/s', (string) $r['text'], $m) ? json_decode($m[0], true) : null;
-  if (!is_array($j)) return $plain;
-  $removed = 0; $chk = function ($t) use ($allowed, &$removed) { $t = str_replace(['—', '–'], [',', '-'], trim((string) $t)); $v = hr_verify($t, $allowed); $removed += max(0, count(preg_split('/(?<=[.!?])\s+/u', $t)) - count(preg_split('/(?<=[.!?])\s+/u', $v ?: ''))); return $v; };
-  $out = ['executive' => $chk($j['executive'] ?? '') ?: $plain['executive'], 'networks' => [], 'countries' => [], 'actions' => [], 'ai' => true];
-  foreach ($d['by_network'] as $n => $s) $out['networks'][$n] = $chk($j['networks'][$n] ?? '') ?: $plain['networks'][$n];
-  foreach ($d['countries'] as $c) { $t = $chk($j['countries'][$c['name']] ?? ''); if ($t !== '') $out['countries'][$c['name']] = $t; }
-  foreach ((array) ($j['actions'] ?? []) as $a) { $t = $chk($a); if ($t !== '') $out['actions'][] = $t; }
+  $parts = hr_parts($d); $plain['parts'] = count($parts); $t = time(); $got = []; $missing = false;
+  foreach ($parts as $k => $p) { $j = hr_part_get($p); if (!$j && time() - $t < $budget) $j = hr_part_write($p, max(10, min(40, $budget - (time() - $t)))); if ($j) $got[$k] = $j; else $missing = true; }
+  if ($missing) { $net = $d['nets'] === ['WGMN', 'WNNN'] ? '' : $d['nets'][0]; $cc = count($d['countries']) === 1 && $d['scope']['country'] !== 'Every country' ? $d['countries'][0]['code'] : ''; after_response(fn() => hr_warm($net, $cc, 200)); }
+  $allowed = []; foreach ($parts as $p) hr_numbers($p[0], $allowed); foreach (range(0, 12) as $n) $allowed[(string) $n] = true; $allowed['100'] = true; $allowed[gmdate('Y')] = true;
+  $removed = 0; $chk = function ($t) use ($allowed, &$removed) { $t = str_replace(['—', '–'], [',', '-'], trim((string) $t)); if ($t === '') return ''; $v = hr_verify($t, $allowed); $removed += max(0, count(preg_split('/(?<=[.!?])\s+/u', $t)) - ($v === '' ? 0 : count(preg_split('/(?<=[.!?])\s+/u', $v)))); return $v; };
+  $out = $plain; $out['ai'] = count($got);
+  if (isset($got['exec'])) { $out['executive'] = $chk($got['exec']['executive'] ?? '') ?: $plain['executive']; foreach ((array) ($got['exec']['actions'] ?? []) as $a) { $v = $chk($a); if ($v !== '') $out['actions'][] = $v; } }
+  foreach ($d['by_network'] as $n => $s) if (isset($got['net_' . $n])) $out['networks'][$n] = $chk($got['net_' . $n]['text'] ?? '') ?: $plain['networks'][$n];
+  foreach ($got as $k => $j) if (str_starts_with($k, 'countries_')) foreach ((array) ($j['countries'] ?? []) as $name => $txt) { $v = $chk($txt); if ($v !== '') $out['countries'][(string) $name] = $v; }
   $out['removed'] = $removed;
-  try { q('REPLACE INTO ai_cache (cache_key,feature,lane,model,result,created_at,expires_at) VALUES (?,?,?,?,?,?,?)', [hash('sha256', $key), 'hq_report', (string) ($r['lane'] ?? ''), (string) ($r['model'] ?? ''), json_encode($out), now(), gmdate('Y-m-d H:i:s', time() + 6 * 3600)]); } catch (Throwable $e) { /* not kept */ }
   return $out;
+}
+
+function hr_ai_note(array $ai): string {
+  if (!$ai['parts']) return 'The AI service is switched off, so the write-ups are WDOS\'s own, written from the figures. ';
+  $a = $ai['ai'] >= $ai['parts'] ? 'The analysis was drafted by AI from the figures in this report and checked by WDOS: every number in it was matched against the figures'
+    : ($ai['ai'] ? "AI drafted {$ai['ai']} of the {$ai['parts']} parts of the analysis (every number checked against the figures); WDOS wrote the rest from the figures. The AI is finishing the rest now, so a download in a few minutes will have it all"
+    : 'The AI service did not answer in time, so the write-ups are WDOS\'s own, written from the figures. The AI is writing its analysis now, so a download in a few minutes will have it');
+  return $a . (!empty($ai['removed']) ? ' (' . $ai['removed'] . ' sentence(s) with a number not in the figures were removed)' : '') . '. ';
 }
 
 /* ---- the PDF ---- */
 function hr_pdf(array $d, array $ai): WPdf {
   $scope = $d['scope']['network'] . ' · ' . $d['scope']['country']; $T = $d['total'];
-  $p = new WPdf('Leadership Intelligence Report', $scope . ' · ' . gmdate('j M Y', strtotime($d['as_of'])));
+  $p = new WPdf('Leadership Intelligence Report', $scope . ' · ' . gmdate('j M Y', strtotime($d['as_of'] . ' UTC')));
   $p->h1('WODDI Leadership Intelligence Report');
-  $p->para($scope . '. Figures as at ' . gmdate('j F Y, H:i', strtotime($d['as_of'])) . ' UTC. Monthly report period: ' . $d['month'] . ', due ' . $d['due'] . '.', 9.5, false, WPdf::MUTED);
+  $p->para($scope . '. Figures as at ' . gmdate('j F Y, H:i', strtotime($d['as_of'] . ' UTC')) . ' UTC. Monthly report period: ' . $d['month'] . ', due ' . $d['due'] . '.', 9.5, false, WPdf::MUTED);
   $p->tiles([['Countries we are in', $d['world']['countries_we_are_in'], 'of ' . $d['world']['countries_in_world']], ['Volunteer leaders', $T['leaders'], implode(' · ', array_map(fn($n, $v) => "$n $v", array_keys($T['by_network']), $T['by_network']))],
     ['Signed in to dashboard', $T['signed'], $T['signed_pct'] . ' of leaders'], ['Never signed in', $T['never']], ['Monthly reports in', $T['report_in'], $T['report_in_pct'] . ' · ' . $T['report_overdue'] . ' overdue'],
     ['Overdue tasks', $T['tasks_overdue'], $T['leaders_with_overdue_tasks'] . ' leaders'], ['Average compliance', $T['avg_score'] . '/100', $T['below_50'] . ' below 50'], ['Members · chapters', $d['world']['members'] . ' · ' . $d['world']['chapters']]]);
   $p->h2('Executive summary');
   $p->para($ai['executive']);
   if ($ai['actions']) { $p->h3('What HQ should do next'); $p->bullets($ai['actions']); }
-  $p->note(($ai['ai'] ? 'The analysis was drafted by AI from the figures in this report and checked by WDOS: every number in it was matched against the figures' . (!empty($ai['removed']) ? ' (' . $ai['removed'] . ' sentence(s) that did not match were removed)' : '') . '. ' : 'The AI service did not answer, so this summary is WDOS\'s own, written from the figures. ')
+  $p->note(hr_ai_note($ai)
     . 'All figures come from the same records as the WDOS screens: Dashboard access, Leader compliance, the Seat tracker and the Global structure.');
   $p->h3('Figures in brief'); $p->bullets(hr_plain($T, 'WODDI'));
   // networks
@@ -201,7 +238,7 @@ function hr_pdf(array $d, array $ai): WPdf {
   // every leader
   $p->page(); $p->h1('Every serving leader');
   $byC = []; foreach ($d['leaders'] as $l) $byC[$l['country']][] = $l;
-  foreach ($byC as $cn => $L) { $p->h2($cn . ' (' . count($L) . ')'); $p->table([['Name', 0.19], ['Position', 0.19], ['Place', 0.21], ['Network', 0.085], ['Signed in', 0.1], ['Report', 0.12], ['Score', 0.065, 'R']], array_map(fn($l) => [$l['name'], $l['title'], $l['region'], $l['network'], $l['signed_in'] ? gmdate('j M Y', strtotime($l['last_seen'])) : 'Never', HR_REPORT[$l['report']] ?? $l['report'], $l['score']], $L), true, 7.2); }
+  foreach ($byC as $cn => $L) { $p->h2($cn . ' (' . count($L) . ')'); $p->table([['Name', 0.19], ['Position', 0.19], ['Place', 0.21], ['Network', 0.085], ['Signed in', 0.1], ['Report', 0.12], ['Score', 0.065, 'R']], array_map(fn($l) => [$l['name'], $l['title'], $l['region'], $l['network'], $l['signed_in'] ? gmdate('j M Y', strtotime($l['last_seen'] . ' UTC')) : 'Never', HR_REPORT[$l['report']] ?? $l['report'], $l['score']], $L), true, 7.2); }
   $p->h2('How these figures were checked');
   $p->bullets(array_map(fn($c) => ($c[1] ? 'Passed: ' : 'DID NOT MATCH: ') . $c[0], $d['checks']));
   $p->para('Countries we are in: ' . $d['world']['rule']);
@@ -217,7 +254,7 @@ function hr_xlsx(array $d, array $ai): WXlsx {
   foreach ([['Signed in to dashboard', $T['signed']], ['Signed in (%)', $T['signed_pct']], ['Never signed in', $T['never']], ['Monthly reports in', $T['report_in']], ['Monthly reports overdue', $T['report_overdue']], ['Reports returned for clarification', $T['report_returned']],
     ['Reports not yet due or not started', $T['report_pending']], ['Tasks given (90 days)', $T['tasks_total']], ['Tasks handed in', $T['tasks_done']], ['Tasks overdue', $T['tasks_overdue']], ['Leaders with overdue tasks', $T['leaders_with_overdue_tasks']],
     ['Average compliance score', $T['avg_score']], ['Leaders below 50', $T['below_50']], ['Members', $d['world']['members']], ['Chapters', $d['world']['chapters']]] as $kv) $sum[] = $kv;
-  $sum[] = ['h' => 'Executive summary' . ($ai['ai'] ? ' (AI, every number checked against the figures)' : '')]; $sum[] = $ai['executive'];
+  $sum[] = ['h' => 'Executive summary']; $sum[] = $ai['executive']; $sum[] = hr_ai_note($ai);
   foreach ($ai['networks'] as $n => $t) { $sum[] = ['h' => $n]; $sum[] = $t; }
   if ($ai['actions']) { $sum[] = ['h' => 'What HQ should do next']; foreach ($ai['actions'] as $a) $sum[] = '• ' . $a; }
   $sum[] = ['h' => 'Checks']; foreach ($d['checks'] as $c) $sum[] = [$c[1] ? 'Passed' : 'DID NOT MATCH', $c[0]];
@@ -251,6 +288,6 @@ function hr_xlsx(array $d, array $ai): WXlsx {
     ['Signed in', 'Has signed in to her WDOS dashboard at least once (Dashboard access).'], ['Monthly report', 'This month\'s leadership report: in (submitted, under review or reviewed), overdue, returned for clarification, or not yet due.'],
     ['Tasks', 'Tasks given in the last 90 days, handed in (completed or submitted) and overdue (open past the due date).'], ['Compliance score', 'Out of 100: report 35 (pending before the deadline 20), tasks handed in 30, onboarding 20, signed in within 14 days 15, minus 5 per overdue task (at most 15).'],
     ['Leaderboard score', 'The Leaderboard score over the last 30 days.'], ['Seats and vacancies', 'Two seats per place (the leader and her deputy or assistant) over the official places of each country (Seat tracker). Vacant = seats minus filled.'],
-    ['Countries we are in', $d['world']['rule']], ['AI', $ai['ai'] ? 'The write-ups were drafted by AI from these figures only; every number in them was checked against the figures and any sentence that did not match was removed.' : 'The AI service did not answer; the write-ups are WDOS\'s own.']]);
+    ['Countries we are in', $d['world']['rule']], ['AI', hr_ai_note($ai)]]);
   return $x;
 }

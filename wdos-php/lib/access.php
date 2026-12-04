@@ -55,7 +55,7 @@ route('GET', '/hq/access/export', function () {
   $signed = array_values(array_filter($rows, fn($r) => $r['signed_in'])); $never = array_values(array_filter($rows, fn($r) => !$r['signed_in']));
   $scope = implode(' · ', array_filter([$f['network'] ?: 'Both networks', $f['cc'] ? country_name($f['cc']) : 'Every country', $f['level'] ? ucwords(str_replace('_', ' ', $f['level'])) : '', $f['q'] !== '' ? 'Search: ' . $f['q'] : '']));
   log_activity((int) $me['id'], null, 'access_export', $scope, 'report', 0);
-  $when = fn($r) => $r['last_seen_at'] ? gmdate('j M Y', strtotime($r['last_seen_at'])) : '';
+  $when = fn($r) => $r['last_seen_at'] ? gmdate('j M Y', strtotime($r['last_seen_at'] . ' UTC')) : '';
   if (($_GET['format'] ?? 'pdf') === 'xlsx')
     xp_xlsx('WDOS-dashboard-access-' . gmdate('Y-m-d') . '.xlsx', 'Dashboard access', ['Name', 'Designation', 'Region', 'Network', 'Signed in to dashboard', 'Last sign-in', 'Note'],
       array_map(fn($r) => [$r['name'], $r['designation'], $r['region'], $r['network'], $r['signed_in'] ? 'Yes' : 'No', $when($r), $r['note']], $rows));

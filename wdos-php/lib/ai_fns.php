@@ -89,7 +89,7 @@ final class Ai {
       $key = hash('sha256', $feature . '|' . $l['chat'] . '|' . $system . '|' . $text);
       if ($ttl > 0) { $hit = row('SELECT result, lane, model FROM ai_cache WHERE cache_key=? AND expires_at>?', [$key, now()]); if ($hit) { self::log($feature, 'chat', $hit['lane'], $hit['model'], 0, true, '', mb_strlen($text), mb_strlen($hit['result']), $uid, true); return ['ok' => true, 'text' => $hit['result'], 'lane' => $hit['lane'], 'model' => $hit['model'], 'cached' => true, 'redacted' => $l['redact']]; } }
       $t0 = microtime(true);
-      [$code, $j, $err] = self::post($l['base'] . '/chat/completions', $l['key'], ['model' => $l['chat'], 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $text]], 'max_tokens' => (int) ($o['max_tokens'] ?? 700), 'temperature' => 0.2], (int) cfg('AI_TIMEOUT', '25'));
+      [$code, $j, $err] = self::post($l['base'] . '/chat/completions', $l['key'], ['model' => $l['chat'], 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $text]], 'max_tokens' => (int) ($o['max_tokens'] ?? 700), 'temperature' => 0.2], (int) ($o['timeout'] ?? cfg('AI_TIMEOUT', '25')));
       $ms = (int) round((microtime(true) - $t0) * 1000); $ans = is_array($j) ? trim((string) ($j['choices'][0]['message']['content'] ?? '')) : '';
       if ($ans === '') { $last = $err ?: 'empty answer'; self::log($feature, 'chat', $name, (string) $l['chat'], $ms, false, $last, mb_strlen($text), 0, $uid); continue; }
       self::log($feature, 'chat', $name, (string) $l['chat'], $ms, true, '', mb_strlen($text), mb_strlen($ans), $uid);
@@ -267,6 +267,7 @@ function ai_automations(array &$done): void {
   try {
     if (!Ai::enabled() || !Ai::lanes()) return;
     $r = cron_once('ai_library_index', fn() => ai_library_index(40) . ' indexed'); if ($r !== null) $done['ai_library_index'] = $r;
+    if (function_exists('hr_warm')) { $r = cron_once('hq_report_ai', fn() => hr_warm('', '', 240)); if ($r !== null) $done['hq_report_ai'] = $r; }      // v109.106: the HQ report's AI analysis written ahead each day
     if (function_exists('kb_automations')) { $r = cron_once('kb_daily', function () { $d = []; kb_automations($d); return json_encode($d); }); if ($r !== null) $done['kb_daily'] = $r; }      // v109.101: Ask WDOS knowledge, and old feedback forgotten
     if (gmdate('N') === '1') { $r = cron_once('ai_weekly_brief', function () { $b = ai_brief('en', null); return $b['ok'] ? 'written' : 'not written: ' . ($b['reason'] ?? ''); }); if ($r !== null) $done['ai_weekly_brief'] = $r; }
   } catch (Throwable $e) { error_log('WDOS ai automations: ' . $e->getMessage()); }
