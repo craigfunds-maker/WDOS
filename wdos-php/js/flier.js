@@ -225,28 +225,30 @@ export async function paintFlierWords(src, words, texts, lang) {
     const hs = g.lines.map((l) => l[3] - l[1]).sort((a, b) => a - b); const hMed = hs[Math.floor(hs.length / 2)];
     // v109.89b: fill the lines by their real width at the biggest size that fits the whole translation, so a title keeps its size
     // and its lines come out even (rather than splitting the words in proportion to the English lines)
+    // v109.95: the words never reach past where the English title ended (wider went over the face beside it)
+    const gx1 = Math.max(...g.lines.map((l) => l[2])), gx0 = Math.min(...g.lines.map((l) => l[0]));
+    const lim = (l) => (leftAligned ? (lang === 'ar' ? gx1 - gx0 : gx1 - l[0]) : (l[2] - l[0]) * 1.1);
     const words = tr.split(/\s+/).filter(Boolean); let gfs = 0, fitted = null;
     for (let fs = Math.round(hMed * 1.02); fs >= Math.max(6, Math.round(hMed * 0.45)); fs--) {
       x.font = `${wt} ${fs}px ${fam}`; const out = []; let k = 0;
-      for (const l of g.lines) { const room = (l[2] - l[0]) * 1.1; let cur = '';
-        while (k < words.length) { const test = cur ? cur + ' ' + words[k] : words[k]; if (cur && x.measureText(test).width > room) break; if (!cur && x.measureText(test).width > room * 1.15) { cur = null; break; } cur = test; k++; }
+      for (const l of g.lines) { const room = lim(l); let cur = '';
+        while (k < words.length) { const test = cur ? cur + ' ' + words[k] : words[k]; if (cur && x.measureText(test).width > room) break; if (!cur && x.measureText(test).width > room) { cur = null; break; } cur = test; k++; }
         if (cur === null) break; out.push(cur); }
       if (out.length === g.lines.length && k >= words.length) { gfs = fs; fitted = out; break; }
     }
     // v109.92: a shorter translation is shared over every line (no empty cover left behind as a blank box)
     if (fitted && fitted.some((v) => !v) && words.length >= g.lines.length) {
       const bal = spread(tr, g.lines.map((l) => [...l.slice(0, 4), 1])); let fs = Math.round(hMed * 1.02);
-      const fits = () => { x.font = `${wt} ${fs}px ${fam}`; return bal.every((v, i) => x.measureText(v).width <= (g.lines[i][2] - g.lines[i][0]) * 1.25); };
+      const fits = () => { x.font = `${wt} ${fs}px ${fam}`; return bal.every((v, i) => x.measureText(v).width <= lim(g.lines[i])); };
       while (fs > hMed * 0.45 && !fits()) fs--; fitted = bal; gfs = fs;
     }
     if (fitted) parts.splice(0, parts.length, ...fitted);
     else { gfs = Infinity; g.lines.forEach((l, li) => { const txt = parts[li] || ''; if (!txt) return; const w = l[2] - l[0]; let fs = Math.min(hMed, l[3] - l[1]) * 1.02;
-      x.font = `${wt} ${fs}px ${fam}`; while (fs > hMed * 0.45 && x.measureText(txt).width > w * 1.12) { fs -= 1; x.font = `${wt} ${fs}px ${fam}`; } gfs = Math.min(gfs, fs); }); if (!isFinite(gfs)) gfs = hMed; }
+      x.font = `${wt} ${fs}px ${fam}`; while (fs > hMed * 0.45 && x.measureText(txt).width > Math.min(lim(l), w * 1.12)) { fs -= 1; x.font = `${wt} ${fs}px ${fam}`; } gfs = Math.min(gfs, fs); }); if (!isFinite(gfs)) gfs = hMed; }
     // v109.92: never taller than the space between the lines (Arabic letters stand taller than Latin ones at the same size)
     if (g.lines.length > 1) { const cs = g.lines.map((l) => (l[1] + l[3]) / 2); let pitch = Infinity; for (let i = 1; i < cs.length; i++) pitch = Math.min(pitch, cs[i] - cs[i - 1]);
       const tall = () => { x.font = `${wt} ${gfs}px ${fam}`; return Math.max(...parts.filter(Boolean).map((v) => { const mm = x.measureText(v); return (mm.actualBoundingBoxAscent || gfs * 0.75) + (mm.actualBoundingBoxDescent || gfs * 0.2); })); };
       while (gfs > hMed * 0.4 && tall() > pitch * 0.94) gfs--; }
-    const gx1 = Math.max(...g.lines.map((l) => l[2])), gx0 = Math.min(...g.lines.map((l) => l[0]));
     // v109.90b: each line gets its own cover in the title's one colour, only as wide as its words (a single panel hid a face)
     // v109.93b: every cover first, then every line of words, so a cover never clips the tails of the line above (p, g, y)
     for (const pass of [0, 1]) g.lines.forEach((l, li) => {
@@ -256,7 +258,7 @@ export async function paintFlierWords(src, words, texts, lang) {
       if (pass === 0) { x.fillStyle = css(bg); x.fillRect(x0 - pad, y0 - pad, w + pad * 2, hh + pad * 2); }
       if (!txt) return;
       const fs = gfs; x.font = `${wt} ${fs}px ${fam}`;
-      const maxW = Math.min(W - 4, w * 1.35); const tw = Math.min(maxW, x.measureText(txt).width); let cx, a0;
+      const maxW = Math.min(W - 4, lim(l)); const tw = Math.min(maxW, x.measureText(txt).width); let cx, a0;
       // v109.92: Arabic in a left-aligned title is centred in the title's space (right-aligned it hugged the photo and left a blank panel)
       if (leftAligned && lang === 'ar') { x.textAlign = 'center'; cx = (gx0 + gx1) / 2; a0 = cx - tw / 2; }
       else if (leftAligned) { x.textAlign = 'left'; cx = x0; a0 = x0; } else { x.textAlign = 'center'; cx = (x0 + x1) / 2; a0 = cx - tw / 2; }
