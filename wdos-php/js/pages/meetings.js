@@ -287,7 +287,7 @@ function pictureLangs(id, m, d) {
         const cur = (d.words_by_lang || {})[l] || d.words.groups.map((g) => g.text);
         slot.replaceChildren(editForm(tf('The words on the flier in {1}', t(LANG_NAMES[l])), d.words.groups.map((g, i) => ({ k: 'g' + i, label: g.text.slice(0, 80), value: cur[i] || '', max: 600 })),
           async (v) => { const texts = d.words.groups.map((g, i) => v['g' + i]); await api(`/meetings/${id}/flier/words/${l}`, { texts });
-            const c = await paintFlierWords(d.image, d.words, texts, l); await api(`/meetings/${id}/flier/render/${l}`, { image: c.toDataURL('image/jpeg', 0.88) });
+            const c = await paintFlierWords(d.image, d.words, texts, l, { when: m && m.starts_at }); await api(`/meetings/${id}/flier/render/${l}`, { image: c.toDataURL('image/jpeg', 0.88) });
             toast(t('Saved'), '', 'ok'); slot.replaceChildren(); paint(await api(`/meetings/${id}/flier/langs`)); }, () => slot.replaceChildren())); } }, icon('edit', 16), ' ', t('Correct the words')) : null, slot); })); };
   paint(d);
   box.append(h('hr', { class: 'sep' }), h('b', { text: t('Your flier picture in each language') }),

@@ -205,13 +205,35 @@ function keepAsIs(orig, tr) {
   const digits = (v) => (String(v).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).match(/\d+/g) || []).sort().join(',');
   return digits(orig) !== digits(tr);
 }
+/** v109.99: the meeting date in each language, written by WDOS from the meeting itself. The word reader can misread a date line
+ *  (it read a calendar icon and "Tuesday" as "i] | Thc"), and the translator then guessed: Swahili came out "Septemba" for December
+ *  and Wednesday for Monday. A date on a flier is now never translated from the picture. Hausa, Yoruba and Igbo are written here
+ *  because browsers do not have their day and month names. */
+const DATE_LINE = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\b[^\n]*\b20\d\d\b|\b20\d\d\b[^\n]*\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
+const OWN_DATES = {
+  ha: { d: ['Lahadi', 'Litinin', 'Talata', 'Laraba', 'Alhamis', 'Jummaʼa', 'Asabar'], m: ['Janairu', 'Faburairu', 'Maris', 'Afirilu', 'Mayu', 'Yuni', 'Yuli', 'Agusta', 'Satumba', 'Oktoba', 'Nuwamba', 'Disamba'], f: (w, d, m, y) => `${w}, ${d} ${m}, ${y}` },
+  yo: { d: ['Ọjọ́ Àìkú', 'Ọjọ́ Ajé', 'Ọjọ́ Ìsẹ́gun', 'Ọjọ́rú', 'Ọjọ́bọ', 'Ọjọ́ Ẹtì', 'Ọjọ́ Àbámẹ́ta'], m: ['Oṣù Kínní', 'Oṣù Kejì', 'Oṣù Kẹta', 'Oṣù Kẹrin', 'Oṣù Karùn-ún', 'Oṣù Kẹfà', 'Oṣù Keje', 'Oṣù Kẹjọ', 'Oṣù Kẹsàn-án', 'Oṣù Kẹwàá', 'Oṣù Kọkànlá', 'Oṣù Kejìlá'], f: (w, d, m, y) => `${w}, ${d} ${m} ${y}` },
+  ig: { d: ['Sọndee', 'Mọnde', 'Tiuzdee', 'Wenezdee', 'Tọọzdee', 'Fraịdee', 'Satọdee'], m: ['Jenụwarị', 'Febrụwarị', 'Maachị', 'Epreel', 'Mee', 'Jun', 'Julaị', 'Ọgọọst', 'Septemba', 'Ọktoba', 'Novemba', 'Disemba'], f: (w, d, m, y) => `${w}, ${d} ${m} ${y}` },
+};
+/** A date line by its shape: a year and a day, no clock time, no link (the month itself may be misread, "Sdaimbir"). */
+function isDateLine(t) { t = String(t); if (t.length > 50 || /\d:\d\d|\d\s*(am|pm)\b|https?:|www\.|@/i.test(t)) return false;
+  return DATE_LINE.test(t) || /\b\d{1,2}(st|nd|rd|th)?\s+[A-Za-z]{3,10}\.?,?\s+20\d\d\b|\b[A-Za-z]{3,10}\.?\s+\d{1,2}(st|nd|rd|th)?,?\s+20\d\d\b/.test(t); }
+export function flierDate(lang, when, tz = 'Africa/Lagos') {
+  const s = String(when || ''); if (!s) return '';
+  const dt = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z'); if (isNaN(dt)) return '';
+  const own = OWN_DATES[lang];
+  if (own) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(dt).map((x) => [x.type, x.value]));
+    const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday); return own.f(own.d[wd], String(Number(p.day)), own.m[Number(p.month) - 1], p.year); }
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: tz }).format(dt);
+}
 /** Paint one language's words over the picture. Returns a canvas the size of the picture. */
-export async function paintFlierWords(src, words, texts, lang) {
+export async function paintFlierWords(src, words, texts, lang, opts = {}) {
   const pic = await loadImg(src); const W = pic.naturalWidth, H = pic.naturalHeight; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   x.drawImage(pic, 0, 0); const px = x.getImageData(0, 0, W, H).data; x.direction = lang === 'ar' ? 'rtl' : 'ltr'; x.textBaseline = 'middle';
   words.groups.forEach((g, gi) => {
-    const tr = String((texts && texts[gi]) || '').trim(); if (!tr || tr === g.text) return;
-    if (keepAsIs(g.text, tr)) return;
+    const isDate = opts.when && g.lines.length === 1 && isDateLine(g.text);
+    const tr = isDate ? flierDate(lang, opts.when) : String((texts && texts[gi]) || '').trim(); if (!tr || tr === g.text) return;
+    if (!isDate && keepAsIs(g.text, tr)) return;
     const parts = spread(tr, g.lines); const lefts = g.lines.map((l) => l[0]), mids = g.lines.map((l) => (l[0] + l[2]) / 2);
     const spreadOf = (a) => Math.max(...a) - Math.min(...a); let leftAligned = g.lines.length > 1 && spreadOf(lefts) + 4 < spreadOf(mids);
     // v109.89: one cover colour and one text size for the whole group, so a title does not come out in patches and mixed sizes
@@ -297,7 +319,7 @@ export async function renderEmailFliers(id, m, onStep = () => {}, opts = {}) {
     for (const l of LANGS) {
       onStep(tf('Making the flier in {1}…', l.toUpperCase()));
       const texts = l === 'en' ? null : d.words_by_lang[l];
-      const img = d.words && texts ? (await paintFlierWords(d.image, d.words, texts, l)).toDataURL('image/jpeg', 0.88) : orig;
+      const img = d.words && texts ? (await paintFlierWords(d.image, d.words, texts, l, { when: m && m.starts_at })).toDataURL('image/jpeg', 0.88) : orig;
       await api(`/meetings/${id}/flier/render/${l}`, { image: img });
     }
     if (opts.send) { onStep(t('Sending the invitations…')); return api(`/meetings/${id}/send-invites`, {}); }

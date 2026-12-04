@@ -213,7 +213,7 @@ function meeting_files_html(int $mid): string {
  * paints the translation in the same places. HQ can correct any language by hand; a hand-written language is kept. */
 function flier_words(array $m): ?array { $w = json_decode((string) ($m['flier_words'] ?? ''), true); return is_array($w) && !empty($w['groups']) ? $w : null; }
 function flier_words_translate(int $mid, bool $redo = false): array {
-  $m = row('SELECT id, flier_words FROM meetings WHERE id=?', [$mid]); $w = $m ? flier_words($m) : null;
+  $m = row('SELECT id, title, flier_words FROM meetings WHERE id=?', [$mid]); $w = $m ? flier_words($m) : null;
   if (!$w) return ['done' => 0, 'reason' => 'no_words'];
   if (!class_exists('Ai') || !Ai::enabled() || !Ai::lanes()) return ['done' => 0, 'reason' => 'ai_off'];
   $src = array_map(fn($g) => (string) $g['text'], $w['groups']); $done = 0; $failed = []; $why = '';
@@ -223,6 +223,10 @@ function flier_words_translate(int $mid, bool $redo = false): array {
     $r = Ai::chat('meeting_flier_words', 'You translate the words printed on a WODDI meeting flier into ' . FLIER_LANG_NAMES[$l] . '. WODDI is a women\'s organisation; write simply and warmly. '
       . 'You get a JSON array of short texts. Translate each one faithfully and keep it about as short as the original, because it must fit in the same place on the picture. '
       . 'Keep names of people and places, links, email addresses, phone numbers, dates, times, numbers, hashtags and the words WODDI, WGMN, WNNN and WDOS exactly as they are. Add nothing. '
+      // v109.99: the texts come from a machine reading the picture, so they can hold misread words ("Leadershipand Strategic Bo,");
+      // the real meeting title lets the translator see what the title says, and logo noise is sent back untouched (WDOS then leaves it)
+      . 'The texts were read from the picture by a machine and can contain misread words, joined words or stray letters. The meeting is called: "' . str_replace('"', "'", (string) $m['title']) . '". '
+      . 'When a text is part of that title, translate what the title means and leave out stray letters. When a text is not readable words (letters misread from a logo, a drawing or a photo), give it back exactly as it is. '
       . 'Answer with a JSON array only, with exactly ' . count($src) . ' strings in the same order.', json_encode($src, JSON_UNESCAPED_UNICODE), ['class' => 'aggregate', 'max_tokens' => 1600]);
     $j = ($r['ok'] ?? false) && preg_match('/\[.*\]/s', (string) $r['text'], $x) ? json_decode($x[0], true) : null;
     if (!is_array($j) || count($j) !== count($src)) { $failed[] = $l; $why = (string) ($r['reason'] ?? 'unreadable answer'); continue; }
