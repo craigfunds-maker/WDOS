@@ -213,7 +213,7 @@ export async function paintFlierWords(src, words, texts, lang) {
     const tr = String((texts && texts[gi]) || '').trim(); if (!tr || tr === g.text) return;
     if (keepAsIs(g.text, tr)) return;
     const parts = spread(tr, g.lines); const lefts = g.lines.map((l) => l[0]), mids = g.lines.map((l) => (l[0] + l[2]) / 2);
-    const spreadOf = (a) => Math.max(...a) - Math.min(...a); const leftAligned = g.lines.length > 1 && spreadOf(lefts) + 4 < spreadOf(mids);
+    const spreadOf = (a) => Math.max(...a) - Math.min(...a); let leftAligned = g.lines.length > 1 && spreadOf(lefts) + 4 < spreadOf(mids);
     // v109.89: one cover colour and one text size for the whole group, so a title does not come out in patches and mixed sizes
     const rings = []; g.lines.forEach(([x0, y0, x1, y1]) => { const pad = Math.max(2, (y1 - y0) * 0.12); rings.push(...sample(px, W, H, x0 - pad * 2, y0 - pad * 2, x1 + pad * 2, y0 - pad), ...sample(px, W, H, x0 - pad * 2, y1 + pad, x1 + pad * 2, y1 + pad * 2)); });
     const gbg = median(rings);
@@ -221,6 +221,16 @@ export async function paintFlierWords(src, words, texts, lang) {
     insideAll.sort((p, q) => Math.abs(lum(q) - lum(gbg)) - Math.abs(lum(p) - lum(gbg)));
     const gfg = insideAll.length ? median(insideAll.slice(0, Math.max(3, Math.floor(insideAll.length * 0.12)))) : (lum(gbg) > 140 ? [20, 10, 20] : [255, 255, 255]);
     const gink = insideAll.filter((p) => Math.abs(lum(p) - lum(gbg)) > 60).length / Math.max(1, insideAll.length);
+    // v109.96b: the reader's box for a line can run past the words onto the photo (the "Strategic" box went across a face),
+    // so each box is trimmed to where the letters really are: it stops at the first gap wider than the letters are tall
+    const isInk = (k) => Math.abs(lum([px[k], px[k + 1], px[k + 2]]) - lum(gfg)) < 70 && Math.abs(lum([px[k], px[k + 1], px[k + 2]]) - lum(gbg)) > 70;
+    const tight = (l) => { const [x0, y0, x1, y1] = l.map(Math.round), hh = y1 - y0; let first = -1, last = -1;
+      for (let cx = Math.max(0, x0); cx <= Math.min(W - 1, x1); cx++) { let n = 0;
+        for (let cy = Math.max(0, y0 + 2); cy <= Math.min(H - 1, y1 - 2); cy += 2) if (isInk((cy * W + cx) * 4)) n++;
+        if (n >= 2) { if (first < 0) first = cx; else if (cx - last > hh * 0.75) break; last = cx; } }
+      return first < 0 || last - first < hh * 0.6 ? l : [Math.max(x0, first - 2), l[1], Math.min(x1, last + 3), l[3], l[4]]; };
+    g = { ...g, lines: g.lines.map(tight) };
+    { const lf = g.lines.map((l) => l[0]), md = g.lines.map((l) => (l[0] + l[2]) / 2); leftAligned = g.lines.length > 1 && spreadOf(lf) + 4 < spreadOf(md); }
     const wt = gink > 0.22 ? 800 : 600; const fam = 'Inter, Arial, sans-serif';
     const hs = g.lines.map((l) => l[3] - l[1]).sort((a, b) => a - b); const hMed = hs[Math.floor(hs.length / 2)];
     // v109.89b: fill the lines by their real width at the biggest size that fits the whole translation, so a title keeps its size
