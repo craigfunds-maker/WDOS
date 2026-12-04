@@ -65,19 +65,27 @@ function hr_data(string $net = '', string $cc = ''): array {
     $c['regions'] = []; foreach ($reg as $rn => $RL) $c['regions'][] = ['name' => $rn] + $sum($RL);
     usort($c['regions'], fn($a, $b) => ($a['name'] === '(Country level)' ? -1 : ($b['name'] === '(Country level)' ? 1 : strcmp($a['name'], $b['name']))));
     $c['seats'] = [];
-    foreach ($nets as $n) { try { $st = st_country($code, $n); $lv = []; foreach (($st['levels'] ?? []) as $k => $v) $lv[$k] = ['places' => (int) $v['places'], 'seats' => (int) $v['seats'], 'filled' => (int) $v['filled'], 'vacant' => max(0, (int) $v['seats'] - (int) $v['filled']), 'official' => (bool) ($v['official'] ?? true)]; $c['seats'][$n] = $lv; } catch (Throwable $e) { $c['seats'][$n] = []; } }
+    foreach ($nets as $n) {      // v109.106: only where the network has a serving leader, the same rule as the network's own figures
+      if (($c['by_network'][$n] ?? 0) === 0) continue;
+      try { $st = st_country($code, $n); $off = []; foreach (($st['off_list'] ?? []) as $o) $off[$o['level']] = ($off[$o['level']] ?? 0) + 1;
+        $lv = []; foreach (($st['levels'] ?? []) as $k => $v) $lv[$k] = ['places' => (int) $v['places'], 'seats' => (int) $v['seats'], 'filled' => (int) $v['filled'], 'vacant' => max(0, (int) $v['seats'] - (int) $v['filled']),
+          'beyond' => (int) ($v['extra'] ?? 0) + (int) ($v['other'] ?? 0) + ($off[$k] ?? 0), 'official' => (bool) ($v['official'] ?? true)];
+        $c['seats'][$n] = $lv; } catch (Throwable $e) { $c['seats'][$n] = []; }
+    }
     $countries[] = $c;
   }
   usort($countries, fn($a, $b) => $b['leaders'] <=> $a['leaders'] ?: strcmp($a['name'], $b['name']));
   // vacancies, all countries in the report, by network and level
-  $vac = []; foreach ($nets as $n) foreach (array_keys(HR_LEVELS) as $k) { if ($k === 'chapter') continue; $vac[$n][$k] = ['places' => 0, 'seats' => 0, 'filled' => 0, 'vacant' => 0]; }
-  foreach ($countries as $c) foreach ($c['seats'] as $n => $lv) foreach ($lv as $k => $v) if (isset($vac[$n][$k])) foreach (['places', 'seats', 'filled', 'vacant'] as $x) $vac[$n][$k][$x] += $v[$x];
+  $vac = []; foreach ($nets as $n) foreach (array_keys(HR_LEVELS) as $k) { if ($k === 'chapter') continue; $vac[$n][$k] = ['places' => 0, 'seats' => 0, 'filled' => 0, 'vacant' => 0, 'beyond' => 0]; }
+  foreach ($countries as $c) foreach ($c['seats'] as $n => $lv) foreach ($lv as $k => $v) if (isset($vac[$n][$k])) foreach (['places', 'seats', 'filled', 'vacant', 'beyond'] as $x) $vac[$n][$k][$x] += $v[$x];
   // self-check: the parts add up to the whole
   $checks = [];
   $checks[] = ['Leaders counted by country add up to the total', array_sum(array_column($countries, 'leaders')) === $total['leaders']];
   $checks[] = ['Leaders counted by network add up to the total', array_sum(array_map(fn($n) => $n['leaders'], $byNet)) === $total['leaders']];
   $checks[] = ['Signed in plus never signed in equals the total', $total['signed'] + $total['never'] === $total['leaders']];
   $checks[] = ['Report states add up to the total', $total['report_in'] + $total['report_overdue'] + $total['report_returned'] + $total['report_pending'] === $total['leaders']];
+  $mis = []; foreach ($vac as $n => $lv) foreach ($lv as $k => $v) { $sv = $byNet[$n]['by_level'][$k] ?? 0; if ($sv !== $v['filled'] + $v['beyond']) $mis[] = "$n " . HR_LEVELS[$k] . ": $sv serving, seat tracker " . ($v['filled'] + $v['beyond']); }
+  $checks[] = ['Serving leaders at each level equal the Seat tracker (filled seats plus holders beyond the seats)' . ($mis ? ' [' . implode('; ', $mis) . ']' : ''), !$mis];
   $checks[] = ['Every leader in Dashboard access is in Leader compliance', count(array_diff_key($acc, $ovs)) === 0 && count($acc) === count($ovs)];
   [$from, , $due] = rp_period('monthly');
   $GLOBALS['hr_month'] = (new DateTimeImmutable($from))->format('F Y');
@@ -96,7 +104,7 @@ function hr_plain(array $s, string $who): array {
   return [
     "$who has " . hr_n($s['leaders'], 'serving volunteer leader', 'serving volunteer leaders') . ". {$s['signed']} ({$s['signed_pct']}) " . ($s['signed'] === 1 ? 'has' : 'have') . " signed in to the dashboard and {$s['never']} " . ($s['never'] === 1 ? 'has' : 'have') . ' never signed in.',
     "For the $m monthly report, " . hr_n($s['report_in'], 'report is', 'reports are') . " in ({$s['report_in_pct']}), {$s['report_overdue']} overdue, {$s['report_returned']} returned for clarification and {$s['report_pending']} not yet due or not started.",
-    'Over the last 90 days ' . hr_n($s['tasks_total'], 'task was', 'tasks were') . " given and {$s['tasks_done']} handed in; " . hr_n($s['tasks_overdue'], 'task is', 'tasks are') . ' overdue, held by ' . hr_n($s['leaders_with_overdue_tasks'], 'leader', 'leaders') . '.',
+    $s['tasks_total'] === 0 ? 'No task was given to these leaders in the last 90 days.' : 'Over the last 90 days ' . hr_n($s['tasks_total'], 'task was', 'tasks were') . " given and {$s['tasks_done']} handed in; " . ($s['tasks_overdue'] ? hr_n($s['tasks_overdue'], 'task is', 'tasks are') . ' overdue, held by ' . hr_n($s['leaders_with_overdue_tasks'], 'leader', 'leaders') . '.' : 'none is overdue.'),
     "The average compliance score is {$s['avg_score']} out of 100, and " . hr_n($s['below_50'], 'leader is', 'leaders are') . ' below 50.'];
 }
 /* v109.106: the analysis is written in small parts (summary, each network, countries seven at a time) so no single AI call runs past
@@ -105,7 +113,7 @@ function hr_plain(array $s, string $who): array {
  * download has it. A part the AI has not written is WDOS's own plain text, never a gap. */
 const HR_SYS = "You are the senior analyst of WODDI headquarters. WODDI is a women's organisation with two networks: WGMN (women 30 and over) and WNNN (young women 18 to 29), each with volunteer leaders at Country, State or Region, LGA or District, Community Cluster and Chapter level. "
   . "You write part of a leadership report for the Founder and HQ, using ONLY the figures given. Never invent or estimate a number: every number you write must appear in the figures exactly as given (quote a percentage only if it is given). "
-  . "Be specific: name the countries that lead and lag, explain what the figures mean for the work, and say what HQ should do next. Plain, professional English; no markdown; no em dashes. Reply with ONE JSON object only.";
+  . "Be specific: name the countries that lead and lag, explain what the figures mean for the work, and say what HQ should do next. Plain, professional English; no markdown; no em dashes. Never write a field name such as state_region or report_in_pct: write State or Region, LGA or District, Community Cluster, reports in. Reply with ONE JSON object only.";
 function hr_cfacts(array $c): array {
   return ['country' => $c['name'], 'leaders' => $c['leaders'], 'by_network' => $c['by_network'], 'signed_in' => $c['signed'], 'signed_pct' => $c['signed_pct'], 'never_signed_in' => $c['never'],
     'reports_in' => $c['report_in'], 'reports_overdue' => $c['report_overdue'], 'tasks_overdue' => $c['tasks_overdue'], 'avg_score' => $c['avg_score'], 'below_50' => $c['below_50'], 'members' => $c['members'], 'chapters' => $c['chapters'],
@@ -116,8 +124,8 @@ function hr_parts(array $d): array {
   $cf = array_map('hr_cfacts', $d['countries']);
   $brief = array_map(fn($c) => ['country' => $c['country'], 'leaders' => $c['leaders'], 'signed_pct' => $c['signed_pct'], 'never_signed_in' => $c['never_signed_in'], 'avg_score' => $c['avg_score']], $cf);
   $parts = ['exec' => [['month' => $d['month'], 'report_due' => $d['due'], 'world' => $d['world'], 'total' => $d['total'], 'by_network' => $d['by_network'], 'countries' => $brief],
-    'Write {"executive": "two short paragraphs for the Founder", "actions": ["five to eight concrete actions for HQ"]}.', 900]];
-  foreach ($d['by_network'] as $n => $s) $parts['net_' . $n] = [['network' => $n, 'month' => $d['month'], 'figures' => $s, 'seats_by_level' => $d['vacancies'][$n] ?? [],
+    'Write {"executive": "two short paragraphs for the Founder", "actions": ["five to seven concrete actions for HQ, one sentence each"]}.', 1400]];
+  foreach ($d['by_network'] as $n => $s) $parts['net_' . $n] = [['network' => $n, 'month' => $d['month'], 'figures' => $s, 'seats_by_level' => array_combine(array_map(fn($k) => HR_LEVELS[$k], array_keys($d['vacancies'][$n] ?? [])), array_values($d['vacancies'][$n] ?? [])),
     'countries' => array_values(array_filter(array_map(fn($c) => ['country' => $c['country'], 'leaders_in_this_network' => $c['by_network'][$n] ?? 0], $cf), fn($c) => $c['leaders_in_this_network'] > 0))],
     'Write {"text": "one paragraph on this network: where it is strong, where it is weak, and what to do"}.', 500];
   foreach (array_chunk($cf, 7) as $i => $chunk) $parts['countries_' . $i] = [['countries' => $chunk], 'Write {"countries": {"<country name exactly as given>": "two or three sentences on that country"}} with every country given.', 900];
@@ -189,16 +197,16 @@ function hr_pdf(array $d, array $ai): WPdf {
   if ($ai['actions']) { $p->h3('What HQ should do next'); $p->bullets($ai['actions']); }
   $p->note(hr_ai_note($ai)
     . 'All figures come from the same records as the WDOS screens: Dashboard access, Leader compliance, the Seat tracker and the Global structure.');
-  $p->h3('Figures in brief'); $p->bullets(hr_plain($T, 'WODDI'));
+  if ($ai['executive'] !== implode(' ', hr_plain($T, $d['scope']['country'] === 'Every country' ? 'WODDI' : $d['scope']['country']))) { $p->h3('Figures in brief'); $p->bullets(hr_plain($T, 'WODDI')); }
   // networks
   foreach ($d['by_network'] as $n => $s) {
     $p->page(); $p->h1($n === 'WGMN' ? 'WGMN, WODDI Good Mother Network' : 'WNNN, WODDI Nurture Next-Gen Network');
     $p->tiles([['Volunteer leaders', $s['leaders']], ['Signed in', $s['signed'], $s['signed_pct']], ['Reports in', $s['report_in'], $s['report_overdue'] . ' overdue'], ['Average compliance', $s['avg_score'] . '/100', $s['below_50'] . ' below 50']]);
     $p->para($ai['networks'][$n] ?? '');
     $p->bullets(hr_plain($s, $n));
-    $p->table([['Level', 0.4], ['Serving leaders', 0.2, 'R'], ['Seats', 0.13, 'R'], ['Filled', 0.13, 'R'], ['Vacant', 0.14, 'R']],
-      array_map(fn($k, $lab) => [$lab, $s['by_level'][$k] ?? 0, $d['vacancies'][$n][$k]['seats'] ?? '', $d['vacancies'][$n][$k]['filled'] ?? '', $d['vacancies'][$n][$k]['vacant'] ?? ''], array_keys(HR_LEVELS), HR_LEVELS));
-    $p->note('Seats: two per place (the leader and her deputy or assistant), counted over the official places of each country the network is present in. A Community Cluster count can be large where WDOS holds the official ward list.');
+    $p->table([['Level', 0.24], ['Serving leaders', 0.14, 'R'], ['Places', 0.12, 'R'], ['Seats', 0.12, 'R'], ['Filled', 0.12, 'R'], ['Vacant', 0.12, 'R'], ['Other holders', 0.14, 'R']],
+      array_map(fn($k, $lab) => [$lab, $s['by_level'][$k] ?? 0, $d['vacancies'][$n][$k]['places'] ?? '', $d['vacancies'][$n][$k]['seats'] ?? '', $d['vacancies'][$n][$k]['filled'] ?? '', $d['vacancies'][$n][$k]['vacant'] ?? '', $d['vacancies'][$n][$k]['beyond'] ?? ''], array_keys(HR_LEVELS), HR_LEVELS));
+    $p->note('Seats: two per place (the leader and her deputy or assistant), counted over the official places of every country where this network has a serving leader. Serving leaders = filled seats + other holders (a third holder at a place, another role at the place, or a place not on the official list). A Community Cluster count is large where WDOS holds the official ward list.');
     $cs = array_values(array_filter($d['countries'], fn($c) => ($c['by_network'][$n] ?? 0) > 0));
     $p->bars('Leaders by country: signed in and never signed in', array_map(function ($c) use ($d, $n) { $L = array_filter($d['leaders'], fn($l) => $l['cc'] === $c['code'] && $l['network'] === $n); $sg = count(array_filter($L, fn($l) => $l['signed_in'])); return [$c['name'], [$sg, count($L) - $sg]]; }, $cs), [['Signed in', WPdf::GREEN], ['Never signed in', WPdf::MAGENTA]]);
     $p->bars('This month\'s report by country: in and overdue', array_map(function ($c) use ($d, $n) { $L = array_filter($d['leaders'], fn($l) => $l['cc'] === $c['code'] && $l['network'] === $n); return [$c['name'], [count(array_filter($L, fn($l) => hr_in($l['report']))), count(array_filter($L, fn($l) => $l['report'] === 'overdue'))]]; }, $cs), [['In', WPdf::GREEN], ['Overdue', WPdf::MAGENTA]], false);
@@ -214,8 +222,8 @@ function hr_pdf(array $d, array $ai): WPdf {
     $p->para(implode(' ', hr_plain($c, $c['name'])), 9, true, WPdf::MUTED);
     $p->table([['Region', 0.3], ['WGMN', 0.09, 'R'], ['WNNN', 0.09, 'R'], ['Signed in', 0.12, 'R'], ['Reports in', 0.11, 'R'], ['Overdue', 0.1, 'R'], ['Overdue tasks', 0.1, 'R'], ['Avg score', 0.09, 'R']],
       array_map(fn($r) => [$r['name'], $r['by_network']['WGMN'] ?? '', $r['by_network']['WNNN'] ?? '', $r['signed'] . ' of ' . $r['leaders'], $r['report_in'], $r['report_overdue'], $r['tasks_overdue'], $r['avg_score']], $c['regions']), false, 7.5);
-    $vr = []; foreach ($c['seats'] as $n => $lv) foreach (['country', 'state_region', 'lga', 'community_cluster'] as $k) if (isset($lv[$k]) && $lv[$k]['seats']) $vr[] = [$n, HR_LEVELS[$k], $lv[$k]['places'], $lv[$k]['seats'], $lv[$k]['filled'], $lv[$k]['vacant']];
-    if ($vr) $p->table([['Network', 0.14], ['Level', 0.3], ['Places', 0.14, 'R'], ['Seats', 0.14, 'R'], ['Filled', 0.14, 'R'], ['Vacant', 0.14, 'R']], $vr, false, 7.5);
+    $vr = []; foreach ($c['seats'] as $n => $lv) foreach (['country', 'state_region', 'lga', 'community_cluster'] as $k) if (isset($lv[$k]) && ($lv[$k]['seats'] || $lv[$k]['beyond'])) $vr[] = [$n, HR_LEVELS[$k], $lv[$k]['places'], $lv[$k]['seats'], $lv[$k]['filled'], $lv[$k]['vacant'], $lv[$k]['beyond']];
+    if ($vr) $p->table([['Network', 0.12], ['Level', 0.24], ['Places', 0.12, 'R'], ['Seats', 0.12, 'R'], ['Filled', 0.12, 'R'], ['Vacant', 0.12, 'R'], ['Other holders', 0.16, 'R']], $vr, false, 7.5);
   }
   // reports, tasks, compliance, leaderboard
   $p->page(); $p->h1('Monthly reports, ' . $d['month']);
@@ -260,8 +268,8 @@ function hr_xlsx(array $d, array $ai): WXlsx {
   $sum[] = ['h' => 'Checks']; foreach ($d['checks'] as $c) $sum[] = [$c[1] ? 'Passed' : 'DID NOT MATCH', $c[0]];
   $x->text('Summary', 'WODDI Leadership Intelligence Report: ' . $d['scope']['network'] . ', ' . $d['scope']['country'], $sum);
   // networks by level
-  $nr = []; foreach ($d['by_network'] as $n => $s) foreach (HR_LEVELS as $k => $lab) $nr[] = [$n, $lab, $s['by_level'][$k] ?? 0, $d['vacancies'][$n][$k]['places'] ?? '', $d['vacancies'][$n][$k]['seats'] ?? '', $d['vacancies'][$n][$k]['filled'] ?? '', $d['vacancies'][$n][$k]['vacant'] ?? ''];
-  $x->sheet('Networks and levels', [['Network', 12], ['Level', 22], ['Serving leaders', 16], ['Places', 12], ['Seats', 12], ['Filled', 12], ['Vacant', 12]], $nr);
+  $nr = []; foreach ($d['by_network'] as $n => $s) foreach (HR_LEVELS as $k => $lab) $nr[] = [$n, $lab, $s['by_level'][$k] ?? 0, $d['vacancies'][$n][$k]['places'] ?? '', $d['vacancies'][$n][$k]['seats'] ?? '', $d['vacancies'][$n][$k]['filled'] ?? '', $d['vacancies'][$n][$k]['vacant'] ?? '', $d['vacancies'][$n][$k]['beyond'] ?? ''];
+  $x->sheet('Networks and levels', [['Network', 12], ['Level', 22], ['Serving leaders', 16], ['Places', 12], ['Seats', 12], ['Filled', 12], ['Vacant', 12], ['Other holders', 14]], $nr);
   // countries + chart
   $cr = array_map(fn($c) => [$c['name'], $c['by_network']['WGMN'] ?? 0, $c['by_network']['WNNN'] ?? 0, $c['leaders'], $c['signed'], $c['never'], $c['report_in'], $c['report_overdue'], $c['report_returned'], $c['tasks_overdue'], $c['avg_score'], $c['below_50'], $c['members'], $c['chapters'], $c['country_seats_filled'], $ai['countries'][$c['name']] ?? ''], $d['countries']);
   $nC = count($cr);
@@ -270,8 +278,8 @@ function hr_xlsx(array $d, array $ai): WXlsx {
     $nC ? [['Leaders by country and network', 2, $nC + 1, 0, [1, 2], true, 17, 1, 10, max(18, $nC + 6)], ['Signed in and never signed in', 2, $nC + 1, 0, [4, 5], true, 17, max(20, $nC + 8), 10, max(18, $nC + 6)]] : [], ['total_last' => true]);
   $rr = []; foreach ($d['countries'] as $c) foreach ($c['regions'] as $r) $rr[] = [$c['name'], $r['name'], $r['by_network']['WGMN'] ?? 0, $r['by_network']['WNNN'] ?? 0, $r['leaders'], $r['signed'], $r['never'], $r['report_in'], $r['report_overdue'], $r['tasks_overdue'], $r['avg_score']];
   $x->sheet('Regions', [['Country', 24], ['Region', 26], ['WGMN', 9], ['WNNN', 9], ['Leaders', 9], ['Signed in', 10], ['Never signed in', 11], ['Reports in', 10], ['Reports overdue', 11], ['Overdue tasks', 11], ['Avg score', 10]], $rr);
-  $vr = []; foreach ($d['countries'] as $c) foreach ($c['seats'] as $n => $lv) foreach (['country', 'state_region', 'lga', 'community_cluster'] as $k) if (isset($lv[$k])) $vr[] = [$c['name'], $n, HR_LEVELS[$k], $lv[$k]['places'], $lv[$k]['seats'], $lv[$k]['filled'], $lv[$k]['vacant'], $lv[$k]['official'] ? 'Official list' : 'No official list held'];
-  $x->sheet('Vacancies', [['Country', 24], ['Network', 10], ['Level', 20], ['Places', 10], ['Seats', 10], ['Filled', 10], ['Vacant', 10], ['Places counted from', 22]], $vr);
+  $vr = []; foreach ($d['countries'] as $c) foreach ($c['seats'] as $n => $lv) foreach (['country', 'state_region', 'lga', 'community_cluster'] as $k) if (isset($lv[$k])) $vr[] = [$c['name'], $n, HR_LEVELS[$k], $lv[$k]['places'], $lv[$k]['seats'], $lv[$k]['filled'], $lv[$k]['vacant'], $lv[$k]['beyond'], $lv[$k]['official'] ? 'Official list' : 'No official list held'];
+  $x->sheet('Vacancies', [['Country', 24], ['Network', 10], ['Level', 20], ['Places', 10], ['Seats', 10], ['Filled', 10], ['Vacant', 10], ['Other holders', 12], ['Places counted from', 22]], $vr);
   $L = fn(array $l) => [$l['name'], $l['title'], $l['network'], HR_LEVELS[$l['level']] ?? $l['level'], $l['country'], $l['state'], $l['region']];
   $x->sheet('Every leader', [['Name', 28], ['Position', 30], ['Network', 9], ['Level', 16], ['Country', 18], ['State or Region', 20], ['Place', 36], ['Signed in', 10], ['Last sign-in (UTC)', 18], ['Monthly report', 18], ['Tasks given', 10], ['Handed in', 10], ['Overdue', 9], ['Onboarding %', 12], ['Compliance score', 12], ['Leaderboard score (30 days)', 14], ['Needs attention', 50]],
     array_map(fn($l) => array_merge($L($l), [$l['signed_in'] ? 'Yes' : 'No', (string) ($l['last_seen'] ?? ''), HR_REPORT[$l['report']] ?? $l['report'], $l['tasks_total'], $l['tasks_done'], $l['tasks_overdue'], $l['onboarding'], $l['score'], $l['kpi'], implode('; ', $l['flags'])]), $d['leaders']));
@@ -287,7 +295,7 @@ function hr_xlsx(array $d, array $ai): WXlsx {
   $x->text('Definitions', 'How each figure is counted', [['Volunteer leaders', 'Every serving leader in a seat that has not ended, not on leave, not suspended and not hidden from dashboards. The same list as Dashboard access and Leader compliance.'],
     ['Signed in', 'Has signed in to her WDOS dashboard at least once (Dashboard access).'], ['Monthly report', 'This month\'s leadership report: in (submitted, under review or reviewed), overdue, returned for clarification, or not yet due.'],
     ['Tasks', 'Tasks given in the last 90 days, handed in (completed or submitted) and overdue (open past the due date).'], ['Compliance score', 'Out of 100: report 35 (pending before the deadline 20), tasks handed in 30, onboarding 20, signed in within 14 days 15, minus 5 per overdue task (at most 15).'],
-    ['Leaderboard score', 'The Leaderboard score over the last 30 days.'], ['Seats and vacancies', 'Two seats per place (the leader and her deputy or assistant) over the official places of each country (Seat tracker). Vacant = seats minus filled.'],
+    ['Leaderboard score', 'The Leaderboard score over the last 30 days.'], ['Seats and vacancies', 'Two seats per place (the leader and her deputy or assistant) over the official places of every country where the network has a serving leader (Seat tracker). Vacant = seats minus filled. Other holders = a third holder at a place, another role at the place, or a place not on the official list; serving leaders = filled + other holders.'],
     ['Countries we are in', $d['world']['rule']], ['AI', hr_ai_note($ai)]]);
   return $x;
 }

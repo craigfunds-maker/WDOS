@@ -22,7 +22,7 @@ final class WXlsx {
   public function output(string $file): void {
     $tmp = tempnam(sys_get_temp_dir(), 'wx'); $this->save($tmp);
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $file) . '"');
-    header('Cache-Control: no-store'); header('Content-Length: ' . filesize($tmp)); readfile($tmp); @unlink($tmp); exit;
+    header('Cache-Control: no-store'); header('Content-Length: ' . filesize($tmp)); header('Connection: close'); readfile($tmp); @unlink($tmp); if (function_exists('finish_with_after')) finish_with_after(); exit;
   }
   public function save(string $path): void {
     $z = new ZipArchive(); $z->open($path, ZipArchive::OVERWRITE | ZipArchive::CREATE);

@@ -167,7 +167,7 @@ final class WPdf {
     $this->y += $h + 8;
   }
   /* ---- output ---- */
-  public function output(string $file): void { $pdf = $this->render(); header('Content-Type: application/pdf'); header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $file) . '"'); header('Cache-Control: no-store'); header('Content-Length: ' . strlen($pdf)); echo $pdf; exit; }
+  public function output(string $file): void { $pdf = $this->render(); header('Content-Type: application/pdf'); header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $file) . '"'); header('Cache-Control: no-store'); header('Content-Length: ' . strlen($pdf)); header('Connection: close'); echo $pdf; if (function_exists('finish_with_after')) finish_with_after(); exit; }
   public function render(): string {
     $pages = $this->pages; $pages[] = $this->cur; $n = count($pages);
     foreach ($pages as $i => &$p) {      // the footer, with the page count now known
