@@ -76,9 +76,16 @@ chk('its email still has the countdown and reply buttons', 'J-2' in pmail or 'J-
 # 8. the countdown reminders: a week and three days before
 r=hq.post(B+'/meetings',json={**base,'title':'Week away','starts_at':tt(days=6,hours=12),'ends_at':tt(days=6,hours=13),'flier_headline':'Week away forum','flier_text':'Plan ahead.'}); wk=r.json()['id']; time.sleep(4)
 r=hq.post(B+'/meetings',json={**base,'title':'Three days away','starts_at':tt(days=2,hours=12),'ends_at':tt(days=2,hours=13)}); td=r.json()['id']
+# v109.80: a countdown every morning (from 07:00 UTC) after the day of the invitation, counted in calendar days
+sql(f"update meetings set created_at=date_sub(utc_timestamp(), interval 1 day) where id in ({wk},{td})")
+import datetime as _dt
+def _days(mid): st=_dt.datetime.strptime(sql(f"select starts_at from meetings where id={mid}"),'%Y-%m-%d %H:%M:%S').date(); return (st-_dt.datetime.now(_dt.UTC).date()).days
 out=subprocess.run(['bash','-c','. /tmp/env.sh; BREVO_API_KEY=ci-not-real MAIL_FROM=wdos-ci@wdos-mail.org BREVO_API_URL=http://127.0.0.1:8099/v3/smtp/email php /home/claude/wa.php'],capture_output=True,text=True).stdout
-chk('a week before, everyone is reminded', f'meeting_{wk}' in out and int(sql(f"select count(*) from notifications where user_id={lid} and title='7 days to go: Week away'"))==1, out[:300])
-chk('three days before, everyone is reminded', f'meeting_{td}' in out and int(sql(f"select count(*) from notifications where user_id={lid} and title='3 days to go: Three days away'"))==1)
+_m=_dt.datetime.now(_dt.UTC).hour>=7
+chk('a week ahead, everyone gets the morning countdown', (f'meeting_{wk}' in out and int(sql(f"select count(*) from notifications where user_id={lid} and title='{_days(wk)} days to go: Week away'"))==1) if _m else f'meeting_{wk}' not in out, out[:300])
+chk('days ahead, everyone gets the morning countdown', (f'meeting_{td}' in out and int(sql(f"select count(*) from notifications where user_id={lid} and title='{_days(td)} days to go: Three days away'"))==1) if _m else True)
+out2=subprocess.run(['bash','-c','. /tmp/env.sh; BREVO_API_KEY=ci-not-real MAIL_FROM=wdos-ci@wdos-mail.org BREVO_API_URL=http://127.0.0.1:8099/v3/smtp/email php /home/claude/wa.php'],capture_output=True,text=True).stdout
+chk('the countdown goes once a day, not every run', f'meeting_{wk}' not in out2 and f'meeting_{td}' not in out2)
 wm=mailhtml('amara.leader@example.org','7 days to go: Week away')
 chk('the week reminder email has the flier in her language', '[French] Week away forum' in wm, wm[:200])
 out2=subprocess.run(['bash','-c','. /tmp/env.sh; BREVO_API_KEY=ci-not-real MAIL_FROM=wdos-ci@wdos-mail.org BREVO_API_URL=http://127.0.0.1:8099/v3/smtp/email php /home/claude/wa.php'],capture_output=True,text=True).stdout

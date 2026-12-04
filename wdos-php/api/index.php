@@ -463,6 +463,7 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   if (!cfg('ADMIN_KEY') || !hash_equals((string) cfg('ADMIN_KEY'), $key)) { http_response_code(403); echo 'forbidden'; exit; }
   q("DELETE FROM app_settings WHERE k='auto_tick'"); q("INSERT INTO app_settings (k,v) VALUES ('auto_tick',?)", [(string) time()]);
   $auto = run_automations(); run_inspiration_automations($auto); rp_reminders_daily($auto); work_automations($auto);
+  if (function_exists('amend_automations')) amend_automations($auto);      // v109.104: journeys, chapter placement, scheduled announcements and the AI jobs also run when no one is signed in
   out(['ok' => true, 'automations' => $auto, 'push' => push_drain(150), 'time' => now()]);
 }
 

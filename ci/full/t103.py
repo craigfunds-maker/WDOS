@@ -20,9 +20,14 @@ sm=hq.get(B+'/hq/meetings/summary').json(); x=[m for m in sm['items'] if m['id']
 # reminders
 n0=sql(f"select count(*) from notifications where user_id={u1['id']} and kind='meeting'"); run(); chk('no reminder two days ahead', sql(f"select count(*) from notifications where user_id={u1['id']} and kind='meeting'")==n0)
 def at(**k): sql(f"update meetings set starts_at=date_add(utc_timestamp(), interval {k['m']} minute), ends_at=date_add(utc_timestamp(), interval {k['m']+60} minute) where id={mid}")
-at(m=23*60+40); run(); run(); chk('the day before: one reminder, once', sql(f"select count(*) from notifications where user_id={u1['id']} and title like 'Tomorrow: WGMN members forum%'")=='1')
-at(m=45); run(); run(); chk('one hour before: one reminder, once', sql(f"select count(*) from notifications where user_id={u1['id']} and title like 'Starting soon: WGMN members forum%'")=='1')
-at(m=3); run(); run(); chk('as it starts: one reminder, once, and it reaches her phone queue', sql(f"select count(*) from notifications where user_id={u1['id']} and title like 'Starting now: WGMN members forum%'")=='1')
+# v109.80 schedule: a morning countdown ("Tomorrow" in the morning run, from 07:00 UTC), "In one hour", "In 15 minutes", "We are live"; each once
+import datetime as _dt
+_now=_dt.datetime.now(_dt.UTC); _tom=(_now+_dt.timedelta(days=1)).replace(hour=12,minute=0,second=0,microsecond=0)
+sql(f"update meetings set starts_at='{_tom.strftime('%Y-%m-%d %H:%M:%S')}', ends_at=date_add('{_tom.strftime('%Y-%m-%d %H:%M:%S')}', interval 60 minute) where id={mid}"); sql(f"update meetings set created_at=date_sub(utc_timestamp(), interval 2 day) where id={mid}"); run(); run()
+chk('the day before: one "Tomorrow" reminder in the morning run, once', sql(f"select count(*) from notifications where user_id={u1['id']} and title like 'Tomorrow: WGMN members forum%'")==('1' if _now.hour>=7 else '0'))
+at(m=45); run(); run(); chk('one hour before: one reminder, once', sql(f"select count(*) from notifications where user_id={u1['id']} and title like 'In one hour: WGMN members forum%'")=='1')
+at(m=10); run(); run(); chk('fifteen minutes before: one reminder, once', sql(f"select count(*) from notifications where user_id={u1['id']} and title like 'In 15 minutes: WGMN members forum%'")=='1')
+at(m=1); run(); run(); chk('as it starts: "We are live", once', sql(f"select count(*) from notifications where user_id={u1['id']} and title like 'We are live: WGMN members forum%'")=='1')
 chk('reminders never reached the member who was not invited', sql(f"select count(*) from notifications where user_id={u2['id']} and title like '%WGMN members forum%'")=='0')
 # attendance and minutes
 chk('HQ marks attendance', hq.post(B+f'/meetings/{mid}/attendance',json={'marks':{str(u1['id']):'present'}}).ok and hq.get(B+f'/meetings/{mid}').json()['present']==1)

@@ -1,7 +1,7 @@
 /* v109.56: meeting fliers (Azeez, 25 Nov 2026). A flier is either the picture HQ uploaded, or one WDOS draws from the
  * meeting's details and the words HQ wrote, in the language the app is showing. The date and time are in the phone's own
  * time zone. The countdown card sits at the top of every dashboard, with one-touch replies. */
-import { h, t, tf, i18n, icon, toast } from './ui.js';
+import { h, t, tf, i18n, icon, toast, fmt } from './ui.js';
 import { api } from './api.js';
 import { whenMine, timeIn } from './tz.js';
 
@@ -374,7 +374,9 @@ export function countdownCard() {
         h('h2', { class: 'display', text: (m.flier && m.flier.headline) || m.title }),
         h('p', { class: 'muted', text: whenMine(when(m.starts_at), when(m.ends_at)) }),
         bigCountdown(m),
-        replyButtons(m, m.mine),
+        m.host_view && m.replies ? h('div', { class: 'reply' }, h('b', { text: t('Replies so far') }),      // v109.104: the host's view
+          h('div', { class: 'tagrow' }, h('span', { class: 'tag tag--wnnn', text: tf('{1} will attend', fmt(m.replies.yes)) }), h('span', { class: 'tag', text: tf('{1} maybe', fmt(m.replies.maybe)) }),
+            h('span', { class: 'tag', text: tf('{1} cannot attend', fmt(m.replies.no)) }), h('span', { class: 'tag', text: tf('{1} not answered yet', fmt(Math.max(0, m.replies.invited - m.replies.yes - m.replies.maybe - m.replies.no))) }))) : replyButtons(m, m.mine),
         m.agenda_view ? agendaBlock(m.agenda_view, { compact: true }) : null,      // v109.85: the agenda on her dashboard, in her language
         h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, h('a', { class: 'btn btn--ghost btn--s', href: '#/meetings/' + m.id }, icon('calendar', 16), t('Open the meeting')),
           m.link ? h('a', { class: 'btn btn--s', href: m.link, target: '_blank', rel: 'noopener', onclick: () => { api(`/meetings/${m.id}/join`, {}).catch(() => {}); } }, icon('link', 16), t('Join meeting')) : null))))));

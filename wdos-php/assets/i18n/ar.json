@@ -4612,5 +4612,9 @@
 "Ask me anything about WDOS and your work: how to do something, your meetings, reports, tasks, leaders, seats and chapters. I can also open a page or call someone. Speak or type in your language.": "اسأليني أي شيء عن WDOS وعملك: كيف تفعلين شيئًا، اجتماعاتك، تقاريرك، مهامك، القائدات، المقاعد والفروع. يمكنني أيضًا فتح صفحة أو الاتصال بأحد. تحدثي أو اكتبي بلغتك.",
 "How do I submit my monthly report?": "كيف أقدّم تقريري الشهري؟",
 "Have I answered the meeting invitation?": "هل رددتُ على دعوة الاجتماع؟",
-"How many leaders have never signed in?": "كم قائدة لم تسجّل الدخول قط؟"
+"How many leaders have never signed in?": "كم قائدة لم تسجّل الدخول قط؟",
+"Replies so far": "الردود حتى الآن",
+"{1} maybe": "{1} ربما",
+"{1} cannot attend": "{1} لن يحضرن",
+"{1} not answered yet": "{1} لم يرددن بعد"
 }

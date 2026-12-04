@@ -4612,5 +4612,9 @@
 "Ask me anything about WDOS and your work: how to do something, your meetings, reports, tasks, leaders, seats and chapters. I can also open a page or call someone. Speak or type in your language.": "Niulize chochote kuhusu WDOS na kazi yako: jinsi ya kufanya jambo, mikutano yako, ripoti, kazi, viongozi, nafasi na chapta. Naweza pia kufungua ukurasa au kumpigia mtu. Ongea au andika kwa lugha yako.",
 "How do I submit my monthly report?": "Ninawasilishaje ripoti yangu ya mwezi?",
 "Have I answered the meeting invitation?": "Je, nimejibu mwaliko wa mkutano?",
-"How many leaders have never signed in?": "Viongozi wangapi hawajawahi kuingia?"
+"How many leaders have never signed in?": "Viongozi wangapi hawajawahi kuingia?",
+"Replies so far": "Majibu hadi sasa",
+"{1} maybe": "{1} huenda",
+"{1} cannot attend": "{1} hawataweza kuhudhuria",
+"{1} not answered yet": "{1} bado hawajajibu"
 }

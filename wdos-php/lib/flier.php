@@ -8,8 +8,13 @@ route('GET', '/meetings/countdown', function () {
   $list = rows("SELECT m.*, h.first_name h_first, h.last_name h_last FROM meetings m JOIN users h ON h.id=m.host_id WHERE m.status='scheduled' AND m.ends_at>=? ORDER BY m.starts_at LIMIT 80", [now()]);
   foreach ($list as $m) {
     if (count($out) >= 3) break;
-    if (!meeting_is_invited($u, $m)) continue;
-    $out[] = meeting_shape($m) + ['flier' => flier_shape($m, $lang), 'agenda_view' => function_exists('ag_view') ? ag_view($m, $lang) : null, 'mine' => (string) (val('SELECT answer FROM meeting_rsvps WHERE meeting_id=? AND user_id=?', [(int) $m['id'], (int) $u['id']]) ?? '')];
+    // v109.104: the host, and HQ, see every coming meeting with how replies stand instead of being asked "Will you attend?"
+    $isHost = (int) $m['host_id'] === (int) $u['id']; $invited = !$isHost && meeting_is_invited($u, $m);
+    if (!$isHost && !$invited && !is_hq($u)) continue;
+    $hostView = !$invited; $replies = null;
+    if ($hostView) { $replies = ['yes' => 0, 'maybe' => 0, 'no' => 0]; foreach (rows('SELECT answer, COUNT(*) n FROM meeting_rsvps WHERE meeting_id=? GROUP BY answer', [(int) $m['id']]) as $r) if (isset($replies[$r['answer']])) $replies[$r['answer']] = (int) $r['n'];
+      [$w, $p] = meeting_invited_sql($m); $replies['invited'] = (int) val("SELECT COUNT(*) FROM users u LEFT JOIN org_units ou ON ou.id=u.org_unit_id WHERE u.status='active' AND ($w)", $p); }
+    $out[] = meeting_shape($m) + ['flier' => flier_shape($m, $lang), 'agenda_view' => function_exists('ag_view') ? ag_view($m, $lang) : null, 'host_view' => $hostView, 'replies' => $replies, 'mine' => (string) (val('SELECT answer FROM meeting_rsvps WHERE meeting_id=? AND user_id=?', [(int) $m['id'], (int) $u['id']]) ?? '')];
   }
   return ['items' => $out, 'now' => now()];
 });

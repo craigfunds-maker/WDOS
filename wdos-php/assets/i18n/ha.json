@@ -4481,5 +4481,9 @@
 "Ask me anything about WDOS and your work: how to do something, your meetings, reports, tasks, leaders, seats and chapters. I can also open a page or call someone. Speak or type in your language.": "Tambaye ni komai game da WDOS da aikinki: yadda ake yin abu, tarurrukanki, rahotanni, ayyuka, shugabanni, kujeru da reshe. Zan iya kuma buɗe shafi ko kiran wani. Yi magana ko rubuta da harshenki.",
 "How do I submit my monthly report?": "Yaya zan aika rahotona na wata?",
 "Have I answered the meeting invitation?": "Na amsa gayyatar taron?",
-"How many leaders have never signed in?": "Shugabanni nawa ne ba su taɓa shiga ba?"
+"How many leaders have never signed in?": "Shugabanni nawa ne ba su taɓa shiga ba?",
+"Replies so far": "Amsoshi zuwa yanzu",
+"{1} maybe": "{1} wataƙila",
+"{1} cannot attend": "{1} ba za su halarta ba",
+"{1} not answered yet": "{1} ba su amsa ba tukuna"
 }

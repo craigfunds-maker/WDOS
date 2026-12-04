@@ -31,13 +31,13 @@ chk('stored in UTC', sql(f"select starts_at from meetings where id={mid}")=='202
 # reminders, each in her own time
 def at(m): sql(f"update meetings set starts_at=date_add(utc_timestamp(), interval {m} minute), ends_at=date_add(utc_timestamp(), interval {m+60} minute) where id={mid}")
 at(45); run(); run()
-rb=lambda u: sql(f"select body from notifications where user_id={u['id']} and title='Starting soon: TZ forum'")
+rb=lambda u: sql(f"select body from notifications where user_id={u['id']} and title='In one hour: TZ forum'")
 st=sql(f"select timestampdiff(second,'1970-01-01 00:00:00',starts_at) from meetings where id={mid}")
 def local(ts, tz): return datetime.datetime.fromtimestamp(int(ts), __import__('zoneinfo').ZoneInfo(tz)).strftime('%H:%M')
 chk('reminder an hour before, in Kenya time', rb(uK).startswith('Begins at '+local(st,'Africa/Nairobi')+' EAT'), rb(uK))
 chk('reminder an hour before, in New York time', local(st,'America/New_York') in rb(uY) and ('EST' in rb(uY) or 'EDT' in rb(uY)), rb(uY))
 chk('reminder an hour before, in Nigeria time', rb(uN).startswith('Begins at '+local(st,'Africa/Lagos')+' WAT'), rb(uN))
-chk('one reminder each', all(sql(f"select count(*) from notifications where user_id={u['id']} and title='Starting soon: TZ forum'")=='1' for u in (uN,uK,uY)))
+chk('one reminder each', all(sql(f"select count(*) from notifications where user_id={u['id']} and title='In one hour: TZ forum'")=='1' for u in (uN,uK,uY)))
 # HQ staff's own notices stay in Nigeria time when their phone has not said otherwise
 # the screen code: typing 10:00 in Nigeria time, Nairobi and New York, and how each time reads elsewhere
 harness=f"""

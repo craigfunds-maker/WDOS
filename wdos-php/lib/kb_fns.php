@@ -130,9 +130,10 @@ function kb_live(array $u): array {
     return $o;
   });
   if ($hq) {
-    $try('leaders_never_signed_in', function () { $ids = []; foreach (lm_seats() as $s) if (empty($s['hidden'])) $ids[(int) $s['user_id']] = true; if (!$ids) return null;
-      $r = row('SELECT COUNT(*) n, COALESCE(SUM(last_seen_at IS NULL),0) never, COALESCE(SUM(last_seen_at>=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)),0) week FROM users WHERE id IN (' . implode(',', array_keys($ids)) . ')');
-      return ['serving_leaders' => (int) $r['n'], 'never_signed_in' => (int) $r['never'], 'signed_in_in_the_last_7_days' => (int) $r['week'], 'where_to_see_them' => 'Dashboard access'];
+    // v109.104: counted exactly as the Dashboard access page counts (serving leaders, not hidden, on leave or suspended), so the figures agree
+    $try('leaders_never_signed_in', function () { if (!function_exists('access_rows')) return null; $rows = access_rows(); if (!$rows) return null;
+      $never = count(array_filter($rows, fn($r) => !$r['signed_in'])); $week = count(array_filter($rows, fn($r) => $r['last_seen_at'] && strtotime($r['last_seen_at'] . ' UTC') >= time() - 7 * 86400));
+      return ['serving_leaders' => count($rows), 'never_signed_in' => $never, 'signed_in_in_the_last_7_days' => $week, 'where_to_see_them' => 'Dashboard access'];
     });
     $try('tasks_platform', fn() => row("SELECT COUNT(*) open, COALESCE(SUM(due_on IS NOT NULL AND due_on<?),0) overdue FROM tasks WHERE status IN " . TASK_OPEN, [work_today()]));
     $try('emails_that_do_not_exist', fn() => (int) val("SELECT COUNT(*) FROM app_settings WHERE k LIKE 'mail_dead_%'"));
