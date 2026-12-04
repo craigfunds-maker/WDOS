@@ -11,6 +11,6 @@ route('GET', '/meetings/(\d+)/agenda', function ($id) {
 route('POST', '/meetings/(\d+)/agenda/translate', function ($id) {
   $u = require_user(); $m = meeting_get((int) $id); meeting_host($u, $m);
   throttle('agtr:' . (int) $id, 10, 3600); throttle_hit('agtr:' . (int) $id);
-  $r = ag_translate((int) $id, 3); ag_soon((int) $id);
+  $r = ag_translate((int) $id, 3, true); ag_soon((int) $id);
   return ['ok' => true] + $r + ['agenda' => ag_view(meeting_get((int) $id), flier_view_lang($u))];
 });

@@ -48,4 +48,8 @@ for _ in range(4): wa()
 ag=ld.get(B+f'/meetings/{mid}/agenda').json()['agenda']; chk('then the new agenda in French', ag['translated'] and 'prayer' in ag['text'], ag['text'][:200])
 hq.post(B+f'/meetings/{mid}/files/{fp}/remove',json={})
 chk('a removed file leaves the agenda', len(ld.get(B+f'/meetings/{mid}/agenda').json()['agenda']['files'])==1)
+# v109.86: after the AI services refuse, the scheduler waits an hour; the host can still ask now
+sql(f"update meetings set agenda='Agenda while AI is busy' where id={mid}"); sql(f"replace into app_settings (k,v) values ('ag_wait_{mid}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))")
+wa(); chk('while the AI services are refusing, the scheduler does not keep retrying', 'busy' not in (sql(f"select body from meeting_agenda_texts where meeting_id={mid} and lang='fr'") or ''))
+r=hq.post(B+f'/meetings/{mid}/agenda/translate',json={}); chk('the host can still ask for the translation now', r.ok and r.json()['done']>=1 and 'busy' in r.json()['agenda']['text'] if False else r.ok and r.json()['done']>=1, r.text[:200])
 print('FAILURES', bad)

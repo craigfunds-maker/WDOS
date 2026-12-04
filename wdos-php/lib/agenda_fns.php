@@ -77,10 +77,12 @@ function ag_source(array $m, bool $tryNow = false): array {
   return [$text, sha1($text), $pending];
 }
 /** Translate the agenda into every language WDOS offers. A translation HQ corrected by hand is kept. Returns what happened. */
-function ag_translate(int $mid, int $maxLangs = 99): array {
+function ag_translate(int $mid, int $maxLangs = 99, bool $force = false): array {
   $m = row('SELECT * FROM meetings WHERE id=?', [$mid]); if (!$m) return ['done' => 0, 'reason' => 'not_found'];
   [$src, $hash] = ag_source($m, true); if ($src === '') return ['done' => 0, 'reason' => 'nothing_to_translate'];
   if (!class_exists('Ai') || !Ai::enabled() || !Ai::lanes()) return ['done' => 0, 'reason' => 'ai_off'];
+  $wait = (string) (val('SELECT v FROM app_settings WHERE k=?', ['ag_wait_' . $mid]) ?? '');      // v109.86: after the AI services refuse, wait an hour
+  if (!$force && $wait !== '' && $wait > now()) return ['done' => 0, 'reason' => 'ai_busy', 'retry_at' => $wait];
   $done = 0; $failed = [];
   foreach (FLIER_LANGS as $l) {
     if ($done + count($failed) >= $maxLangs) break;
@@ -102,6 +104,7 @@ function ag_translate(int $mid, int $maxLangs = 99): array {
       [$mid, $l, mb_substr(implode("\n\n", $out), 0, 60000), $hash, 'ai', now()]);
     $done++;
   }
+  if ($failed && !$done) q('REPLACE INTO app_settings (k,v) VALUES (?,?)', ['ag_wait_' . $mid, gmdate('Y-m-d H:i:s', time() + 3600)]);      // v109.86: try again in an hour, not on every scheduler run
   return ['done' => $done, 'failed' => $failed];
 }
 function ag_chunks(string $s, int $n = 3500): array {
