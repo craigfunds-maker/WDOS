@@ -4373,5 +4373,12 @@
 "The flier was not updated": "A kò ṣe àtúnṣe ìwé ìpolówó",
 "Making the flier again in every language…": "Ó ń tún ìwé ìpolówó ṣe ní gbogbo èdè…",
 "The times on the flier were moved:\n{1}": "A ti yí àwọn àkókò lórí ìwé ìpolówó padà:\n{1}",
-"One of the times now falls on another day. Check the date on the flier.": "Ọ̀kan nínú àwọn àkókò ti bọ́ sí ọjọ́ mìíràn báyìí. Ṣàyẹ̀wò déètì lórí ìwé ìpolówó."
+"One of the times now falls on another day. Check the date on the flier.": "Ọ̀kan nínú àwọn àkókò ti bọ́ sí ọjọ́ mìíràn báyìí. Ṣàyẹ̀wò déètì lórí ìwé ìpolówó.",
+"Could not open the agenda": "Kò ṣeé ṣí ètò ìpàdé",
+"Agenda saved": "A ti fi ètò ìpàdé pamọ́",
+"It is being translated into every language now.": "A ń túmọ̀ rẹ̀ sí gbogbo èdè báyìí.",
+"Edit the agenda": "Ṣàtúnṣe ètò ìpàdé",
+"Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "Kọ \"# \" ṣáájú àkọlé, fi **ìràwọ̀ méjì** yí àwọn ọ̀rọ̀ tó nípọn ká, bẹ̀rẹ̀ ìlà àkójọ pẹ̀lú \"- \", kí o sì kọ ìlà tábìlì báyìí: | 1 | Àdúrà ìbẹ̀rẹ̀ | ìṣẹ́jú 5 |. Àwòkọ́ṣe fi bí àwọn aṣáájú yóò ṣe rí i hàn.",
+"Save the agenda": "Fi ètò ìpàdé pamọ́",
+"Go back to the agenda from the file": "Padà sí ètò ìpàdé láti inú fáìlì"
 }

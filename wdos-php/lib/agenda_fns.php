@@ -10,23 +10,72 @@ declare(strict_types=1);
 
 const AG_MAX = 12000;      // characters of agenda translated; a longer agenda is cut with a note, and the original file stays whole
 
-/** The words in a Word or PowerPoint file, read here without any service. */
+/** The words in a Word or PowerPoint file, read here without any service, kept in their shape: headings, bold words, lists and tables
+ *  come out as simple Markdown ("# Heading", "**bold**", "- item", "| a | b |"), which WDOS shows formatted and the AI keeps when it translates.
+ *  v109.87 (Azeez, 4 Dec 2026: "not properly arranged/formatted"): before, every table cell came out on a line of its own. */
 function ag_office_text(string $bytes, string $mime): string {
   if (!class_exists('ZipArchive')) return '';
   $tmp = tempnam(sys_get_temp_dir(), 'agd'); file_put_contents($tmp, $bytes); $z = new ZipArchive(); $out = '';
   if ($z->open($tmp) === true) {
-    $parts = str_contains($mime, 'presentation') ? array_values(array_filter(array_map(fn($i) => $z->getNameIndex($i), range(0, max(0, $z->numFiles - 1))), fn($n) => preg_match('#^ppt/slides/slide\d+\.xml$#', (string) $n)))
-      : ['word/document.xml'];
-    natsort($parts);
-    foreach ($parts as $p) {
-      $x = $z->getFromName($p); if ($x === false) continue;
-      $x = preg_replace(['#</w:p>#', '#<w:tab/>#', '#<w:br/>#', '#</a:p>#'], ["\n", "\t", "\n", "\n"], $x);
-      $out .= trim(html_entity_decode(strip_tags($x), ENT_QUOTES | ENT_XML1, 'UTF-8')) . "\n\n";
-    }
+    if (str_contains($mime, 'presentation')) {
+      $parts = array_values(array_filter(array_map(fn($i) => $z->getNameIndex($i), range(0, max(0, $z->numFiles - 1))), fn($n) => preg_match('#^ppt/slides/slide\d+\.xml$#', (string) $n)));
+      natsort($parts); $k = 0;
+      foreach ($parts as $p) { $x = $z->getFromName($p); if ($x === false) continue; $k++;
+        $lines = []; foreach (ag_xml_paras($x, 'a') as $t) if ($t !== '') $lines[] = $t;
+        if ($lines) $out .= '## ' . array_shift($lines) . "\n" . implode("\n", array_map(fn($l) => '- ' . $l, $lines)) . "\n\n"; }
+    } else { $x = $z->getFromName('word/document.xml'); if ($x !== false) $out = ag_docx_md($x); }
     $z->close();
   }
   @unlink($tmp);
   return trim(preg_replace("/\n{3,}/", "\n\n", $out));
+}
+/** The text of each paragraph (<w:p> or <a:p>) in a piece of Office XML, with **bold** kept. */
+function ag_xml_paras(string $x, string $ns): array {
+  $out = [];
+  if (!preg_match_all('#<' . $ns . ':p[ >].*?</' . $ns . ':p>|<' . $ns . ':p/>#s', $x, $ps)) return $out;
+  foreach ($ps[0] as $p) $out[] = ag_runs($p, $ns);
+  return $out;
+}
+function ag_runs(string $p, string $ns): string {
+  $txt = '';
+  if (!preg_match_all('#<' . $ns . ':r[ >].*?</' . $ns . ':r>#s', $p, $rs)) return '';
+  foreach ($rs[0] as $r) {
+    $t = '';
+    if (preg_match_all('#<' . $ns . ':t(?:\s[^>]*)?>(.*?)</' . $ns . ':t>|<' . $ns . ':(tab|br)\s*/>#s', $r, $ts, PREG_SET_ORDER))
+      foreach ($ts as $m) $t .= (isset($m[2]) && $m[2] !== '') ? ' ' : $m[1];
+    $t = html_entity_decode($t, ENT_QUOTES | ENT_XML1, 'UTF-8'); if (trim($t) === '') { $txt .= $t; continue; }
+    $bold = $ns === 'w' ? (bool) preg_match('#<w:b(?:\s+w:val="(?:1|true|on)")?\s*/>#', $r) : (bool) preg_match('#\sb="1"#', $r);
+    $txt .= $bold ? (preg_match('/^\s/', $t) ? ' ' : '') . '**' . trim($t) . '**' . (preg_match('/\s$/', $t) ? ' ' : '') : $t;
+  }
+  return trim(preg_replace('/\*\*\s*\*\*/', ' ', $txt));
+}
+/** Word's body as Markdown: headings, list items, tables as Markdown tables, paragraphs. */
+function ag_docx_md(string $x): string {
+  $body = preg_match('#<w:body>(.*)</w:body>#s', $x, $m) ? $m[1] : $x; $out = [];
+  // walk the top-level paragraphs and tables in order
+  preg_match_all('#<w:tbl>.*?</w:tbl>|<w:p[ >].*?</w:p>|<w:p/>#s', $body, $blocks);
+  foreach ($blocks[0] as $b) {
+    if (str_starts_with($b, '<w:tbl>')) {
+      $rows = [];
+      preg_match_all('#<w:tr[ >].*?</w:tr>#s', $b, $trs);
+      foreach ($trs[0] as $tr) { preg_match_all('#<w:tc>.*?</w:tc>#s', $tr, $tcs); $cells = [];
+        foreach ($tcs[0] as $tc) { $cells[] = str_replace('|', '/', trim(implode(' ', array_filter(ag_xml_paras($tc, 'w'), fn($s) => $s !== '')))); }
+        if (array_filter($cells, fn($c) => $c !== '')) $rows[] = $cells; }
+      if (!$rows) continue;
+      $n = max(array_map('count', $rows));
+      if ($n === 2 && count($rows) > 1 && !array_filter($rows, fn($r) => mb_strlen($r[0] ?? '') > 40)) {      // a two-column "label | value" table: Label: value lines
+        foreach ($rows as $r) $out[] = '**' . trim($r[0], '* ') . ':** ' . ($r[1] ?? ''); $out[] = ''; continue; }
+      foreach ($rows as $k => $r) { $r = array_pad($r, $n, ''); if ($k === 0) $r = array_map(fn($c) => trim(preg_replace('/\*\*(.*?)\*\*/', '$1', $c)), $r); $out[] = '| ' . implode(' | ', $r) . ' |'; if ($k === 0) $out[] = '|' . str_repeat(' --- |', $n); }      // header cells show bold anyway
+      $out[] = ''; continue;
+    }
+    $t = ag_runs($b, 'w'); if ($t === '') { $out[] = ''; continue; }
+    $style = preg_match('#<w:pStyle w:val="([^"]+)"#', $b, $sm) ? strtolower($sm[1]) : '';
+    if (str_contains($style, 'title')) $t = '# ' . trim($t, '* ');
+    elseif (preg_match('/heading\s*([1-6])/', $style, $hm)) $t = str_repeat('#', min(3, (int) $hm[1] + 1)) . ' ' . trim($t, '* ');
+    elseif (str_contains($b, '<w:numPr>') || str_contains($style, 'list')) $t = '- ' . $t;
+    $out[] = $t;
+  }
+  return implode("\n", $out);
 }
 /** The words in a PDF or a picture, from Cloudflare's document reader (or the local test stand-in). [text, reason]. */
 function ag_cf_text(string $bytes, string $name, string $mime): array {
@@ -39,7 +88,7 @@ function ag_cf_text(string $bytes, string $name, string $mime): array {
   $tmp = tempnam(sys_get_temp_dir(), 'agd'); file_put_contents($tmp, $bytes);
   $ch = curl_init($url);
   curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => $auth,
-    CURLOPT_POSTFIELDS => ['files' => new CURLFile($tmp, $mime, $name), 'conversionOptions' => json_encode(['output' => ['format' => 'text'], 'pdf' => ['metadata' => false]])]]);
+    CURLOPT_POSTFIELDS => ['files' => new CURLFile($tmp, $mime, $name), 'conversionOptions' => json_encode(['pdf' => ['metadata' => false]])]]);
   $raw = (string) curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); @unlink($tmp);
   $j = json_decode($raw, true); $r = $j['result'][0] ?? null;
   if ($code !== 200 || !is_array($r) || ($r['format'] ?? '') === 'error') return ['', 'HTTP ' . $code . ' ' . mb_substr((string) ($r['error'] ?? $raw), 0, 160)];
@@ -62,6 +111,7 @@ function ag_file_text(int $fid, bool $tryNow = true): string {
   q('REPLACE INTO doc_texts (file_id,body,status,tries,note,updated_at) VALUES (?,?,?,?,?,?)', [$fid, $text, $text === '' ? 'empty' : 'done', 1, '', now()]);
   return $text;
 }
+function ag_nice_name(string $n): string { return trim(preg_replace('/\s+/', ' ', str_replace(['_', '-'], ' ', pathinfo($n, PATHINFO_FILENAME)))); }
 function ag_files(int $mid): array {
   try { return rows("SELECT f.id, f.name, f.mime, f.size FROM doc_links l JOIN doc_files f ON f.id=l.file_id WHERE l.owner_type='smeeting' AND l.owner_id=? AND l.role='agenda' AND l.removed_at IS NULL ORDER BY l.created_at, l.file_id", [$mid]); } catch (PDOException $e) { error_log("[wdos agenda] files: " . $e->getMessage()); return []; }
 }
@@ -71,9 +121,12 @@ function ag_source(array $m, bool $tryNow = false): array {
   foreach (ag_files((int) $m['id']) as $f) {
     $t = ag_file_text((int) $f['id'], $tryNow);
     if ($t === '') { $st = (string) (val('SELECT status FROM doc_texts WHERE file_id=?', [(int) $f['id']]) ?? ''); if (!in_array($st, ['empty', 'none'], true) && (int) (val('SELECT tries FROM doc_texts WHERE file_id=?', [(int) $f['id']]) ?? 0) < 3) $pending = true; continue; }
-    $parts[] = '## ' . $f['name'] . "\n" . $t;
+    $parts[] = ['name' => $f['name'], 'text' => $t];
   }
-  $text = implode("\n\n", $parts); if (mb_strlen($text) > AG_MAX) $text = mb_substr($text, 0, AG_MAX) . "\n\n…";
+  $many = count($parts) > 1;
+  $text = implode("\n\n", array_map(fn($p) => is_array($p) ? ($many ? '## ' . ag_nice_name($p['name']) . "\n" . $p['text'] : $p['text']) : $p, $parts));
+  $ed = trim((string) ($m['agenda_md'] ?? '')); if ($ed !== '') { $text = $ed; $pending = false; }      // v109.87: the agenda as the host edited it in WDOS
+  if (mb_strlen($text) > AG_MAX) $text = mb_substr($text, 0, AG_MAX) . "\n\n…";
   return [$text, sha1($text), $pending];
 }
 /** Translate the agenda into every language WDOS offers. A translation HQ corrected by hand is kept. Returns what happened. */
@@ -91,7 +144,7 @@ function ag_translate(int $mid, int $maxLangs = 99, bool $force = false): array 
     $out = [];
     foreach (ag_chunks($src) as $piece) {      // in pieces, so a long agenda is not cut off by the length of one answer
       $r = Ai::chat('meeting_agenda', 'You translate a WODDI meeting agenda into ' . FLIER_LANG_NAMES[$l] . '. WODDI is a women\'s organisation; write simply and clearly for women with little schooling. '
-        . 'Keep the order, the numbering, the line breaks and the "## " headings (translate the words after them, but keep file names as they are). '
+        . 'The agenda is written in simple Markdown: keep every mark exactly where it is ("#" headings, "**" bold, "- " list items, and table rows "| a | b |" with the same number of "|" and the "| --- |" line), and keep the order, the numbering and the line breaks. Translate only the words. '
         . 'Keep names of people and places, links, email addresses, phone numbers, dates, times and the words WODDI, WGMN, WNNN and WDOS exactly as they are. '
         . 'Translate faithfully: add nothing, explain nothing, leave nothing out. If the text is already in ' . FLIER_LANG_NAMES[$l] . ', return it unchanged. Answer with the translated agenda only.',
         $piece, ['class' => 'aggregate', 'max_tokens' => 2400]);
@@ -138,3 +191,6 @@ function ag_automations(array &$done): void {
 }
 /** Translate soon after the agenda changes, without making the host wait. */
 function ag_soon(int $mid): void { if (function_exists('after_response')) after_response(function () use ($mid) { try { ag_translate($mid, 3); } catch (Throwable $e) { error_log('[wdos agenda] ' . $e->getMessage()); } }); }
+
+/** The agenda as WDOS read it from the typed words and the files, ignoring the host's edit: what "Edit the agenda" starts from. */
+function ag_source_original(array $m): string { $m['agenda_md'] = ''; return ag_source($m)[0]; }

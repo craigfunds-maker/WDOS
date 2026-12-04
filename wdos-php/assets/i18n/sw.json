@@ -4575,5 +4575,12 @@
 "The flier was not updated": "Tangazo halikusasishwa",
 "Making the flier again in every language…": "Inatengeneza tangazo upya kwa kila lugha…",
 "The times on the flier were moved:\n{1}": "Saa kwenye tangazo zimebadilishwa:\n{1}",
-"One of the times now falls on another day. Check the date on the flier.": "Moja ya saa sasa inaangukia siku nyingine. Angalia tarehe kwenye tangazo."
+"One of the times now falls on another day. Check the date on the flier.": "Moja ya saa sasa inaangukia siku nyingine. Angalia tarehe kwenye tangazo.",
+"Could not open the agenda": "Imeshindwa kufungua ajenda",
+"Agenda saved": "Ajenda imehifadhiwa",
+"It is being translated into every language now.": "Inatafsiriwa kwa kila lugha sasa.",
+"Edit the agenda": "Hariri ajenda",
+"Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "Andika \"# \" kabla ya kichwa, weka **nyota mbili** kuzunguka maneno mazito, anza mstari wa orodha kwa \"- \", na andika safu za jedwali hivi: | 1 | Sala ya ufunguzi | dakika 5 |. Onyesho la awali linaonyesha jinsi viongozi watakavyoiona.",
+"Save the agenda": "Hifadhi ajenda",
+"Go back to the agenda from the file": "Rudi kwenye ajenda ya faili"
 }

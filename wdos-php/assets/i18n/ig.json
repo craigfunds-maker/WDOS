@@ -4348,5 +4348,12 @@
 "The flier was not updated": "E melitebeghị mpempe akwụkwọ mgbasa ozi",
 "Making the flier again in every language…": "Na-emegharị mpempe akwụkwọ mgbasa ozi n'asụsụ ọ bụla…",
 "The times on the flier were moved:\n{1}": "E gbanwere oge dị na mpempe akwụkwọ mgbasa ozi:\n{1}",
-"One of the times now falls on another day. Check the date on the flier.": "Otu n'ime oge ndị ahụ adabala n'ụbọchị ọzọ. Lelee ụbọchị dị na mpempe akwụkwọ mgbasa ozi."
+"One of the times now falls on another day. Check the date on the flier.": "Otu n'ime oge ndị ahụ adabala n'ụbọchị ọzọ. Lelee ụbọchị dị na mpempe akwụkwọ mgbasa ozi.",
+"Could not open the agenda": "Enweghị ike imepe usoro nzukọ",
+"Agenda saved": "Echekwala usoro nzukọ",
+"It is being translated into every language now.": "A na-atụgharị ya n'asụsụ ọ bụla ugbu a.",
+"Edit the agenda": "Dezie usoro nzukọ",
+"Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "Dee \"# \" tupu isiokwu, tinye **kpakpando abụọ** gburugburu okwu siri ike, bido ahịrị ndepụta na \"- \", ma dee ahịrị tebụl dị ka nke a: | 1 | Ekpere mmeghe | nkeji 5 |. Nlele na-egosi ka ndị ndu ga-esi hụ ya.",
+"Save the agenda": "Chekwaa usoro nzukọ",
+"Go back to the agenda from the file": "Laghachi n'usoro nzukọ si na faịlụ"
 }

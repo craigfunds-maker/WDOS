@@ -4444,5 +4444,12 @@
 "The flier was not updated": "Ba a sabunta fosta ba",
 "Making the flier again in every language…": "Ana sake yin fosta a kowane harshe…",
 "The times on the flier were moved:\n{1}": "An canza lokutan da ke kan fosta:\n{1}",
-"One of the times now falls on another day. Check the date on the flier.": "Ɗaya daga cikin lokutan yanzu ya faɗa a wata rana. Duba kwanan watan da ke kan fosta."
+"One of the times now falls on another day. Check the date on the flier.": "Ɗaya daga cikin lokutan yanzu ya faɗa a wata rana. Duba kwanan watan da ke kan fosta.",
+"Could not open the agenda": "Ba a iya buɗe ajanda ba",
+"Agenda saved": "An adana ajanda",
+"It is being translated into every language now.": "Ana fassara ta zuwa kowane harshe yanzu.",
+"Edit the agenda": "Gyara ajanda",
+"Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "Rubuta \"# \" kafin kanun labari, sa **taurari biyu** a kewayen kalmomi masu kauri, fara layin jeri da \"- \", kuma rubuta layukan tebur kamar haka: | 1 | Addu'ar buɗewa | minti 5 |. Samfurin yana nuna yadda shugabanni za su gan shi.",
+"Save the agenda": "Adana ajanda",
+"Go back to the agenda from the file": "Koma zuwa ajandar fayil"
 }

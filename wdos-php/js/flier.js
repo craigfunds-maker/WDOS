@@ -308,7 +308,7 @@ export function openDoc(f, ag) {
     : f.view === 'image' ? h('div', { style: 'overflow:auto;height:100%;display:grid;place-items:center' }, h('img', { src, alt: f.name, style: 'max-width:100%;height:auto' }))
     : h('div', { style: 'overflow:auto;height:100%;padding:16px;background:#fff;color:#1b1b1f' },
       h('p', { style: 'color:#5c4a53;margin:0 0 10px', text: t('The words of this file are in the agenda, in your language.') }),
-      ag && ag.text ? h('div', { dir: i18n.lang === 'ar' && ag.translated ? 'rtl' : null, style: 'white-space:pre-wrap;line-height:1.6', text: ag.text }) : null);
+      ag && ag.text ? h('div', { class: 'mdbody', dir: i18n.lang === 'ar' && ag.translated ? 'rtl' : null, style: 'line-height:1.6' }, ...mdRender(ag.text)) : null);
   const wrap = h('div', { class: 'docview', role: 'dialog', 'aria-modal': 'true', 'aria-label': f.name, style: 'position:fixed;inset:0;z-index:10000;background:rgba(20,8,14,.94);display:grid;grid-template-rows:auto 1fr;padding:12px;gap:8px' },
     h('div', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;color:#fff' },
       h('b', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: f.name }),
@@ -318,17 +318,40 @@ export function openDoc(f, ag) {
   wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); }); document.addEventListener('keydown', esc);
   document.body.append(wrap);
 }
+/** v109.87: the agenda's simple Markdown as formatted text: headings, **bold**, lists and tables. Built from text nodes only. */
+export function mdRender(text) {
+  const inline = (s) => { const out = []; String(s).split(/(\*\*[^*]+\*\*)/g).forEach((p) => { if (!p) return; out.push(/^\*\*[^*]+\*\*$/.test(p) ? h('b', { text: p.slice(2, -2) }) : document.createTextNode(p)); }); return out; };
+  const lines = String(text || '').replace(/\r/g, '').split('\n'); const out = []; let i = 0;
+  while (i < lines.length) {
+    const l = lines[i].trimEnd(); const tl = l.trim();
+    if (!tl) { i++; continue; }
+    if (tl.startsWith('|')) {
+      const rows = []; while (i < lines.length && lines[i].trim().startsWith('|')) { const r = lines[i].trim(); if (!/^\|(\s*:?-{3,}:?\s*\|)+$/.test(r)) rows.push(r.replace(/^\||\|$/g, '').split('|').map((c) => c.trim())); i++; }
+      if (!rows.length) continue;
+      const head = rows.length > 1 ? rows.shift() : null;
+      out.push(h('div', { style: 'overflow-x:auto' }, h('table', { class: 'mdtable' }, head ? h('thead', {}, h('tr', {}, head.map((c) => h('th', {}, inline(c))))) : null,
+        h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, inline(c)))))))));
+      continue;
+    }
+    const hm = tl.match(/^(#{1,4})\s+(.*)$/);
+    if (hm) { out.push(h(hm[1].length <= 1 ? 'h3' : 'h4', { class: 'mdh' }, inline(hm[2]))); i++; continue; }
+    if (/^[-*•]\s+/.test(tl)) { const items = []; while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) { items.push(h('li', {}, inline(lines[i].trim().replace(/^[-*•]\s+/, '')))); i++; } out.push(h('ul', { class: 'mdlist' }, items)); continue; }
+    const para = []; while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\||[-*•]\s)/.test(lines[i].trim())) { para.push(lines[i].trim()); i++; }
+    out.push(h('p', { class: 'mdp' }, ...para.flatMap((x, k) => k ? [h('br'), ...inline(x)] : inline(x))));
+  }
+  return out;
+}
 /** The agenda: in her language when translated, with the original a tap away, and the files to open in WDOS. */
 export function agendaBlock(ag, { compact = false } = {}) {
   if (!ag) return null;
   let showOriginal = false; let open = !compact;
   const rtl = i18n.lang === 'ar' && ag.translated;
-  const textEl = h('div', { dir: rtl ? 'rtl' : null, style: 'white-space:pre-wrap;line-height:1.6;margin:0' });
+  const textEl = h('div', { class: 'mdbody', dir: rtl ? 'rtl' : null, style: 'line-height:1.6;margin:0' });
   const note = h('small', { class: 'faint' });
   const origBtn = ag.translated ? h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: () => { showOriginal = !showOriginal; paint(); } }) : null;
   const paint = () => {
     textEl.dir = showOriginal ? 'auto' : (rtl ? 'rtl' : '');
-    textEl.textContent = showOriginal ? ag.original : ag.text;
+    textEl.replaceChildren(...mdRender(showOriginal ? ag.original : ag.text));
     note.textContent = showOriginal ? t('The agenda as it was written.') : ag.translated ? tf('Translated into {1} by WDOS. It is a working translation.', t(ag.lang_name)) : ag.translating ? t('The translation into your language is being prepared. Here is the agenda as it was written.') : '';
     if (origBtn) origBtn.textContent = showOriginal ? t('Show it in my language') : t('Show the original');
     textEl.hidden = !open || !ag.text; panel.hidden = !open;

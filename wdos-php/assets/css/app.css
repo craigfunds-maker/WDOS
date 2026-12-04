@@ -1040,3 +1040,13 @@ a,button,label,select,input,textarea,summary,[role=button]{touch-action:manipula
 /* v109.78 speaker picker in Ask WDOS */
 .asst__speaker { max-width: 150px; height: 32px; border-radius: 16px; border: 1px solid rgba(255,255,255,.45); background: rgba(255,255,255,.15); color: #fff; font: inherit; font-size: 12px; padding: 0 8px; }
 .asst__speaker option { color: #1b1b1f; background: #fff; }
+
+/* v109.87 the agenda, formatted */
+.mdbody { display: grid; gap: 10px; }
+.mdbody .mdh { margin: 6px 0 0; font-size: 1.02rem; line-height: 1.35; }
+.mdbody h3.mdh { font-size: 1.12rem; color: var(--brand, #D4006A); }
+.mdbody .mdp { margin: 0; }
+.mdbody .mdlist { margin: 0; padding-inline-start: 1.2em; display: grid; gap: 4px; }
+.mdbody .mdtable { border-collapse: collapse; width: 100%; font-size: .95rem; }
+.mdbody .mdtable th, .mdbody .mdtable td { border: 1px solid var(--line, rgba(127,127,127,.3)); padding: 6px 8px; text-align: start; vertical-align: top; }
+.mdbody .mdtable th { background: var(--soft, rgba(212,0,106,.07)); font-weight: 700; }

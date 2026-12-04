@@ -4575,5 +4575,12 @@
 "The flier was not updated": "لم يتم تحديث الملصق",
 "Making the flier again in every language…": "جارٍ إعداد الملصق من جديد بكل اللغات…",
 "The times on the flier were moved:\n{1}": "تم تغيير المواعيد على الملصق:\n{1}",
-"One of the times now falls on another day. Check the date on the flier.": "أحد المواعيد أصبح في يوم آخر. تحققي من التاريخ على الملصق."
+"One of the times now falls on another day. Check the date on the flier.": "أحد المواعيد أصبح في يوم آخر. تحققي من التاريخ على الملصق.",
+"Could not open the agenda": "تعذّر فتح جدول الأعمال",
+"Agenda saved": "تم حفظ جدول الأعمال",
+"It is being translated into every language now.": "تتم ترجمته الآن إلى كل اللغات.",
+"Edit the agenda": "تعديل جدول الأعمال",
+"Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "اكتبي \"# \" قبل العنوان، وضعي **نجمتين** حول الكلمات العريضة، وابدئي سطر القائمة بـ \"- \"، واكتبي صفوف الجدول هكذا: | 1 | صلاة الافتتاح | 5 دقائق |. تعرض المعاينة كيف ستراه القائدات.",
+"Save the agenda": "حفظ جدول الأعمال",
+"Go back to the agenda from the file": "العودة إلى جدول الأعمال من الملف"
 }

@@ -3,7 +3,7 @@ import { h, t, icon, avatar, card, sk, empty, fmt, toast, input, field, tabs, ne
 import { api } from '../api.js';
 import { taskRow, peoplePicker } from './tasks.js';
 import { whenMine, zonedToUtc, utcToZoned, timeIn, myTz, TZ_CHOICES, TZ_PREVIEW, offsetText } from '../tz.js';
-import { flierView, shrinkImage, bigCountdown, flierTemplate, renderEmailFliers, paintFlierWords, agendaBlock } from '../flier.js';
+import { flierView, shrinkImage, bigCountdown, flierTemplate, renderEmailFliers, paintFlierWords, agendaBlock, mdRender } from '../flier.js';
 import { uploadButton, docList } from '../files.js';
 import { i18n } from '../ui.js';
 import { tag } from '../opsui.js';
@@ -139,6 +139,7 @@ async function detail(root, id) {
       m.link && m.status === 'scheduled' && /meet\.google\.com/.test(m.link) ? h('small', { class: 'muted', text: 'This is a Google Meet call. Inside the call, turn on captions and choose your language to follow in your own language.' }) : null,
       m.status === 'scheduled' ? rsvpBox : null,
       m.agenda || agendaFs.length || (d.host && m.status !== 'cancelled') ? h('div', { style: 'display:grid;gap:8px' }, d.agenda_view ? agendaBlock(d.agenda_view) : h('b', { text: 'Agenda' }),      // v109.85: in her language, files open in WDOS
+        d.host && m.status === 'scheduled' ? agendaEditor(id, load) : null,      // v109.87: the host edits the agenda in WDOS
         d.host ? docList(agendaFs, { emptyText: t('No agenda file yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }) : null,
         d.host && m.status !== 'cancelled' ? h('div', {}, uploadButton(t('Attach an agenda file'), '', async (file) => { await api(`/meetings/${id}/files`, { file_id: file.id, role: 'agenda' }); toast(t('Agenda file added'), '', 'ok'); load(); }, { multiple: true, cls: 'btn btn--ghost btn--s' })) : null) : null,
       m.minutes ? h('div', {}, h('b', { text: 'Minutes' }), h('p', { style: 'white-space:pre-wrap;margin:6px 0 0' }, linkify(m.minutes))) : null,
@@ -332,4 +333,26 @@ function deliveryCard(id, m) {
   }
   load(false);
   return card('Who has been reached', t('Check that everyone invited got the meeting in WDOS, on her phone and by email.'), body);
+}
+
+/* v109.87: the host or HQ edits the agenda in WDOS. It is simple text: "# " for a heading, "**words**" for bold, "- " for a list,
+ * and table rows like "| 1 | Opening prayer | 5 mins |". Every language is translated again from the edited agenda. */
+function agendaEditor(id, reload) {
+  const slot = h('div');
+  const open = async () => {
+    let d; try { d = await api(`/meetings/${id}/agenda/edit`); } catch (e) { toast(t('Could not open the agenda'), e.message, 'bad'); return; }
+    const ta = h('textarea', { class: 'input', rows: 18, style: 'font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92rem;line-height:1.5', value: d.md });
+    const prev = h('div', { class: 'mdbody panel', style: 'padding:12px;max-height:420px;overflow:auto' });
+    const paint = () => prev.replaceChildren(...mdRender(ta.value)); ta.addEventListener('input', paint); paint();
+    const save = async (md) => { try { await api(`/meetings/${id}/agenda/edit`, { md }); toast(t('Agenda saved'), t('It is being translated into every language now.'), 'ok'); slot.replaceChildren(); reload(); } catch (e) { toast(t('Not saved'), e.message, 'bad'); } };
+    slot.replaceChildren(h('div', { class: 'panel', style: 'display:grid;gap:10px;padding:12px' },
+      h('b', { text: t('Edit the agenda') }),
+      h('small', { class: 'muted', text: t('Write "# " before a heading, put **two stars** around bold words, start a list line with "- ", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.') }),
+      h('div', { style: 'display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))' }, ta, prev),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        h('button', { class: 'btn', type: 'button', onclick: () => save(ta.value) }, t('Save the agenda')),
+        d.edited ? h('button', { class: 'btn btn--ghost', type: 'button', onclick: () => save('') }, t('Go back to the agenda from the file')) : null,
+        h('button', { class: 'btn btn--quiet', type: 'button', onclick: () => slot.replaceChildren() }, t('Cancel')))));
+  };
+  return h('div', { style: 'display:grid;gap:8px' }, h('div', {}, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: open }, icon('edit', 16), ' ', t('Edit the agenda'))), slot);
 }
