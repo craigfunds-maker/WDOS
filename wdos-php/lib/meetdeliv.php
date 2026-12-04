@@ -10,6 +10,9 @@ declare(strict_types=1);
 const MD_TYPO = ['gamil.com' => 'gmail.com', 'gmial.com' => 'gmail.com', 'gmai.com' => 'gmail.com', 'gmail.co' => 'gmail.com', 'gmail.con' => 'gmail.com', 'gnail.com' => 'gmail.com',
   'gmaill.com' => 'gmail.com', 'yaho.com' => 'yahoo.com', 'yahooo.com' => 'yahoo.com', 'yahoo.con' => 'yahoo.com', 'hotmial.com' => 'hotmail.com', 'hotmail.con' => 'hotmail.com', 'outlok.com' => 'outlook.com'];
 
+const MD_DEAD = '/5\.1\.1|NoSuchUser|does not exist|mailbox not found|no such user|user unknown|unknown user|recipient not found|address rejected|mailbox unavailable|invalid recipient/i';
+/** v109.98: true when her provider said the address has no account; WDOS stops emailing it until it is corrected. */
+function md_dead(string $e): bool { $e = strtolower(trim($e)); if ($e === '') return false; try { return (bool) val('SELECT 1 FROM app_settings WHERE k=?', ['mail_dead_' . sha1($e)]); } catch (PDOException $x) { return false; } }
 /** What is wrong with an address before anything is sent to it, or ''. */
 function md_email_problem(string $e): string {
   $e = strtolower(trim($e)); if ($e === '' || str_ends_with($e, '@phone.wdos.invalid')) return 'No email address (signs in with her phone)';
@@ -39,16 +42,22 @@ function md_brevo_problems(bool $fresh = false): array {
     if (count((array) ($j['contacts'] ?? [])) < 100) break;
   }
   foreach (['hardBounces' => 'The address does not exist (hard bounce)', 'softBounces' => 'Her mailbox refused it (often full)'] as $ev => $label) {
-    [$code, $j] = md_brevo('GET', '/smtp/statistics/events?event=' . $ev . '&days=14&limit=2500');
-    if ($code === 200 && is_array($j)) foreach ((array) ($j['events'] ?? []) as $e) { $a = strtolower((string) ($e['email'] ?? '')); if ($a !== '' && !isset($out[$a])) $out[$a] = ['blocked' => false, 'code' => $ev, 'reason' => $label]; }
+    [$code, $j] = md_brevo('GET', '/smtp/statistics/events?event=' . $ev . '&days=30&limit=2500');
+    if ($code === 200 && is_array($j)) foreach ((array) ($j['events'] ?? []) as $e) { $a = strtolower((string) ($e['email'] ?? '')); if ($a === '') continue;
+      // v109.98: her mail provider answered that the account does not exist (Gmail 550 5.1.1 NoSuchUser, "mailbox not found").
+      // Unblocking cannot help such an address, and every new try counts against WODDI's sending name: it needs correcting.
+      if ($ev === 'hardBounces' && preg_match(MD_DEAD, (string) ($e['reason'] ?? ''))) { $out[$a] = ['blocked' => !empty($out[$a]['blocked']), 'code' => 'dead', 'dead' => true,
+        'reason' => 'This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.']; continue; }
+      if (!isset($out[$a])) $out[$a] = ['blocked' => false, 'code' => $ev, 'reason' => $label]; }
   }
+  foreach ($out as $a => $v) if (!empty($v['dead'])) try { q('REPLACE INTO app_settings (k,v) VALUES (?,?)', ['mail_dead_' . sha1($a), now()]); } catch (PDOException $e) { /* the check still stands */ }
   try { q('REPLACE INTO ai_cache (cache_key,feature,lane,model,result,created_at,expires_at) VALUES (?,?,?,?,?,?,?)', [hash('sha256', $ck), 'mail_check', 'brevo', '', json_encode($out), now(), gmdate('Y-m-d H:i:s', time() + 900)]); } catch (PDOException $e) { /* the answer still stands */ }
   return $out;
 }
 /** Everyone the meeting is for (and the host), with how far each has been reached. */
 function md_people(array $m, bool $fresh = false): array {
   [$w, $p] = meeting_invited_sql($m); $join = meeting_join_sql($m, $w); $mid = (int) $m['id']; $url = '#/meetings/' . $mid;
-  $ppl = rows("SELECT u.id, u.first_name, u.last_name, u.email, u.last_seen_at, u.country_code FROM users u LEFT JOIN org_units ou ON ou.id=u.org_unit_id WHERE u.status='active' AND (u.id=? OR ($join)) ORDER BY u.first_name, u.last_name LIMIT 3000", array_merge([(int) $m['host_id']], $p));
+  $ppl = rows("SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.last_seen_at, u.country_code FROM users u LEFT JOIN org_units ou ON ou.id=u.org_unit_id WHERE u.status='active' AND (u.id=? OR ($join)) ORDER BY u.first_name, u.last_name LIMIT 3000", array_merge([(int) $m['host_id']], $p));
   if (!$ppl) return [];
   $ids = implode(',', array_map(fn($r) => (int) $r['id'], $ppl));
   $note = []; foreach (rows("SELECT user_id, COUNT(*) n, MAX(read_at) rd FROM notifications WHERE kind='meeting' AND url=? AND user_id IN ($ids) GROUP BY user_id", [$url]) as $r) $note[(int) $r['user_id']] = $r;
@@ -60,8 +69,10 @@ function md_people(array $m, bool $fresh = false): array {
   $out = [];
   foreach ($ppl as $r) {
     $uid = (int) $r['id']; $addr = strtolower(trim((string) $r['email'])); $prob = md_email_problem($addr); $mx = $mail[$addr] ?? null; $br = $bad[$addr] ?? null;
+    if (!$br && $prob === '' && md_dead($addr)) $br = ['blocked' => false, 'code' => 'dead', 'dead' => true, 'reason' => 'This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.'];
     if ($br && !$br['blocked'] && $br['code'] === 'hardBounces' && val('SELECT 1 FROM app_settings WHERE k=?', ['mail_unblocked_' . sha1($addr)])) $br = null;      // v109.84: HQ unblocked her after that bounce
     if ($prob !== '') $email = ['state' => 'no_email', 'why' => $prob];
+    elseif ($br && !empty($br['dead'])) $email = ['state' => 'dead', 'why' => $br['reason']];
     elseif ($br) $email = ['state' => $br['blocked'] ? 'blocked' : 'bounced', 'why' => $br['reason'], 'can_unblock' => $br['blocked'] && !str_starts_with($br['code'], 'unsubscribed')];
     elseif (!$mx) $email = ['state' => 'none', 'why' => mail_configured() ? 'No email for this meeting yet' : 'Email is not switched on'];
     elseif ($mx['status'] === 'sent' && ($ub = val('SELECT v FROM app_settings WHERE k=?', ['mail_unblocked_' . sha1($addr)])) && $ub > $mx['created_at']) $email = ['state' => 'none', 'why' => 'Unblocked; the meeting email goes again with Send again'];      // v109.83
@@ -72,6 +83,7 @@ function md_people(array $m, bool $fresh = false): array {
     $out[] = ['user_id' => $uid, 'name' => trim($r['first_name'] . ' ' . $r['last_name']), 'designation' => $seat[$uid] ?? ($uid === (int) $m['host_id'] ? 'Host' : ''), 'email' => $addr,
       'host' => $uid === (int) $m['host_id'], 'signed_in' => $r['last_seen_at'] !== null, 'in_app' => (bool) $n, 'read' => $n && $n['rd'] !== null, 'push_devices' => $push[$uid] ?? 0,
       'email_state' => $email['state'], 'email_why' => $email['why'], 'can_unblock' => !empty($email['can_unblock']),
+      'first_name' => (string) $r['first_name'], 'phone' => (string) ($r['phone'] ?? ''),
       'reached' => ($n && $r['last_seen_at'] !== null) || $email['state'] === 'sent' || ($push[$uid] ?? 0) > 0];
   }
   return $out;
@@ -81,7 +93,7 @@ route('GET', '/meetings/(\d+)/delivery', function ($id) {
   $rows = md_people($m, !empty($_GET['fresh']));
   $c = fn($f) => count(array_filter($rows, $f));
   return ['people' => $rows, 'mail_on' => mail_configured(), 'counts' => ['invited' => count($rows), 'in_app' => $c(fn($r) => $r['in_app']), 'read' => $c(fn($r) => $r['read']), 'never_signed_in' => $c(fn($r) => !$r['signed_in']),
-    'push' => $c(fn($r) => $r['push_devices'] > 0), 'email_sent' => $c(fn($r) => $r['email_state'] === 'sent'), 'email_blocked' => $c(fn($r) => in_array($r['email_state'], ['blocked', 'bounced', 'failed'], true)),
+    'push' => $c(fn($r) => $r['push_devices'] > 0), 'email_sent' => $c(fn($r) => $r['email_state'] === 'sent'), 'email_blocked' => $c(fn($r) => in_array($r['email_state'], ['blocked', 'bounced', 'failed'], true)), 'email_dead' => $c(fn($r) => $r['email_state'] === 'dead'),
     'email_missing' => $c(fn($r) => $r['email_state'] === 'no_email'), 'not_reached' => $c(fn($r) => !$r['reached'])]];
 });
 /** Send the meeting again to those it has not reached: in the app and by push to those without it, and by email to those whose email
@@ -107,13 +119,14 @@ route('POST', '/meetings/(\d+)/delivery/resend', function ($id) {
     after_response(fn() => mail_drain(40)); after_response(fn() => push_drain(200));
   }
   log_activity((int) $u['id'], null, 'meeting_resend', $m['title'], 'meeting', (int) $id);
-  return ['ok' => true, 'in_app' => $n, 'emailed' => $mailed, 'skipped_email' => count(array_filter($rows, fn($r) => in_array($r['email_state'], ['blocked', 'bounced', 'no_email'], true)))];
+  return ['ok' => true, 'in_app' => $n, 'emailed' => $mailed, 'skipped_email' => count(array_filter($rows, fn($r) => in_array($r['email_state'], ['blocked', 'bounced', 'no_email', 'dead'], true)))];
 });
 /** HQ takes an address off Brevo's block list (not one that unsubscribed). Her next WODDI email is then delivered. */
 route('POST', '/hq/mail/unblock', function () {
   $u = require_hq(); $e = strtolower(trim((string) (body()['email'] ?? ''))); if (!filter_var($e, FILTER_VALIDATE_EMAIL)) fail(422, 'That email address is not valid.', 'email');
   if (!val('SELECT 1 FROM users WHERE LOWER(email)=?', [$e])) fail(404, 'No one in WDOS has that email address.', 'not_found');
   $bad = md_brevo_problems(true); $b = $bad[$e] ?? null;
+  if (!empty($b['dead']) || md_dead($e)) fail(409, 'This address does not exist, so unblocking it would only bounce again. Correct her email address instead.', 'dead');
   if (!$b || !$b['blocked']) return ['ok' => true, 'already' => true];
   if (str_starts_with($b['code'], 'unsubscribed')) fail(409, 'She unsubscribed from WODDI emails, so WDOS will not override her choice. She can still get the meeting in the app and by push.', 'unsubscribed');
   [$code] = md_brevo('DELETE', '/smtp/blockedContacts/' . rawurlencode($e));
@@ -134,4 +147,21 @@ route('POST', '/meetings/(\d+)/delivery/unblock-all', function ($id) {
   }
   md_brevo_problems(true); log_activity((int) $u['id'], null, 'mail_unblock_all', $m['title'] . ': ' . $done, 'meeting', (int) $id);
   return ['ok' => true, 'unblocked' => $done, 'failed' => $failed];
+});
+
+/** v109.98: HQ corrects the email of someone invited whose address does not exist. The new address starts clean, so
+ *  Send again emails her there; she signs in with the new address and her password does not change. */
+route('POST', '/meetings/(\d+)/delivery/email', function ($id) {
+  $me = require_hq(); $m = meeting_get((int) $id); $uid = (int) (body()['user_id'] ?? 0);
+  $u = row("SELECT id, email, role FROM users WHERE id=? AND status<>'deleted'", [$uid]); if (!$u) fail(404, 'That person was not found.', 'not_found');
+  if ($u['role'] === 'super_admin' && $me['role'] !== 'super_admin') fail(403, 'Only a super administrator can change this account.', 'forbidden');
+  $e = strtolower(trim((string) (body()['email'] ?? '')));
+  if (!filter_var($e, FILTER_VALIDATE_EMAIL) || preg_match('/\.(invalid|test|example|local)$/i', $e)) fail(422, 'Enter a valid email address.', 'email');
+  if (($p = md_email_problem($e)) !== '') fail(422, $p, 'email');
+  if ($e === strtolower((string) $u['email'])) fail(422, 'That is the address that does not exist. Enter the correct one.', 'email');
+  if (md_dead($e)) fail(422, 'That address does not exist either.', 'email');
+  if (val('SELECT 1 FROM users WHERE LOWER(email)=? AND id<>?', [$e, $uid])) fail(409, 'Another account already uses this email.', 'email_taken');
+  q('UPDATE users SET email=? WHERE id=?', [$e, $uid]);
+  log_activity((int) $me['id'], $uid, 'contact_corrected', 'email changed (the old address does not exist) · ' . mb_substr($m['title'], 0, 80));
+  return ['ok' => true];
 });

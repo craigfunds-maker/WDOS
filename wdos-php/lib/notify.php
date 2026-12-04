@@ -161,6 +161,7 @@ function mail_wrap(string $heading, string $bodyHtml, string $buttonText = '', s
 }
 function mail_queue(string $to, string $name, string $subject, string $html): bool {
   if (!mail_configured() || !filter_var($to, FILTER_VALIDATE_EMAIL) || preg_match('/\.(invalid|test|example|local)$/i', $to)) return false;
+  try { if (val('SELECT 1 FROM app_settings WHERE k=?', ['mail_dead_' . sha1(strtolower(trim($to)))])) return false; } catch (PDOException $e) { /* send as before */ }      // v109.98: her provider said this address does not exist (set by the meeting delivery check)
   q('INSERT INTO mail_outbox (to_email,to_name,subject,html,created_at) VALUES (?,?,?,?,?)', [$to, mb_substr($name, 0, 160), mb_substr($subject, 0, 190), $html, now()]);
   $GLOBALS['wdos_mailed'][strtolower($to)] = true;      // v109.44: an email twin is not sent to someone already emailed in this request
   return true;

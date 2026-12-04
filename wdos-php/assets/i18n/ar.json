@@ -4582,5 +4582,17 @@
 "Edit the agenda": "تعديل جدول الأعمال",
 "Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "اكتبي \"# \" قبل العنوان، وضعي **نجمتين** حول الكلمات العريضة، وابدئي سطر القائمة بـ \"- \"، واكتبي صفوف الجدول هكذا: | 1 | صلاة الافتتاح | 5 دقائق |. تعرض المعاينة كيف ستراه القائدات.",
 "Save the agenda": "حفظ جدول الأعمال",
-"Go back to the agenda from the file": "العودة إلى جدول الأعمال من الملف"
+"Go back to the agenda from the file": "العودة إلى جدول الأعمال من الملف",
+"Email does not exist": "البريد الإلكتروني غير موجود",
+"Her correct email address": "عنوان بريدها الإلكتروني الصحيح",
+"Email corrected": "تم تصحيح البريد الإلكتروني",
+"Press Send again to email her at the new address. She signs in with it from now on.": "اضغطي «أرسل مرة أخرى» لمراسلتها على العنوان الجديد. ستسجّل الدخول به من الآن.",
+"Correct her email": "صحّحي بريدها الإلكتروني",
+"Hello {1}, this is WODDI HQ. Our emails to {2} come back because that address does not exist. Please reply with your correct email address so you receive the meeting invitations and your WDOS updates.": "مرحبًا {1}، معك المقر الرئيسي لـ WODDI. رسائلنا إلى {2} تعود إلينا لأن هذا العنوان غير موجود. يُرجى الرد بعنوان بريدك الإلكتروني الصحيح لتصلك دعوات الاجتماعات وتحديثات WDOS.",
+"Ask her on WhatsApp": "اسأليها على واتساب",
+"{1} email addresses do not exist": "{1} من عناوين البريد الإلكتروني غير موجودة",
+"Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "أجاب مزوّدو البريد بأنه لا يوجد حساب بهذا العنوان، لذلك لن يفيد رفع الحظر. توقف WDOS عن مراسلة هذه العناوين. صحّحي كل عنوان أدناه، أو اسأليها على واتساب، ثم اضغطي «أرسل مرة أخرى».",
+"This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "عنوان البريد هذا غير موجود: يقول مزوّد بريدها إنه لا يوجد حساب بهذا الاسم. اطلبي منها العنوان الصحيح وصحّحيه هنا.",
+"Flier ready in every language": "الملصق جاهز بكل اللغات",
+"Leaders now see the flier in the language they chose.": "ترى القائدات الآن الملصق باللغة التي اخترنها."
 }

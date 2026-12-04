@@ -4380,5 +4380,17 @@
 "Edit the agenda": "Ṣàtúnṣe ètò ìpàdé",
 "Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "Kọ \"# \" ṣáájú àkọlé, fi **ìràwọ̀ méjì** yí àwọn ọ̀rọ̀ tó nípọn ká, bẹ̀rẹ̀ ìlà àkójọ pẹ̀lú \"- \", kí o sì kọ ìlà tábìlì báyìí: | 1 | Àdúrà ìbẹ̀rẹ̀ | ìṣẹ́jú 5 |. Àwòkọ́ṣe fi bí àwọn aṣáájú yóò ṣe rí i hàn.",
 "Save the agenda": "Fi ètò ìpàdé pamọ́",
-"Go back to the agenda from the file": "Padà sí ètò ìpàdé láti inú fáìlì"
+"Go back to the agenda from the file": "Padà sí ètò ìpàdé láti inú fáìlì",
+"Email does not exist": "Ímeèlì náà kò sí",
+"Her correct email address": "Àdírẹ́sì ímeèlì rẹ̀ tó tọ́",
+"Email corrected": "A ti ṣàtúnṣe ímeèlì",
+"Press Send again to email her at the new address. She signs in with it from now on.": "Tẹ Fi ránṣẹ́ lẹ́ẹ̀kan sí i láti kọ sí i ní àdírẹ́sì tuntun. Láti ìsinsìnyí ó máa fi wọlé.",
+"Correct her email": "Ṣàtúnṣe ímeèlì rẹ̀",
+"Hello {1}, this is WODDI HQ. Our emails to {2} come back because that address does not exist. Please reply with your correct email address so you receive the meeting invitations and your WDOS updates.": "Ẹ n lẹ {1}, èyí ni Olú-ilé WODDI. Àwọn ímeèlì wa sí {2} ń padà nítorí àdírẹ́sì náà kò sí. Ẹ jọ̀ọ́ ẹ fèsì pẹ̀lú àdírẹ́sì ímeèlì yín tó tọ́ kí ẹ lè máa gba ìpè sí ìpàdé àti ìròyìn WDOS yín.",
+"Ask her on WhatsApp": "Bi í léèrè lórí WhatsApp",
+"{1} email addresses do not exist": "Àdírẹ́sì ímeèlì {1} kò sí",
+"Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Àwọn olùpèsè ímeèlì wọn dáhùn pé kò sí àkáǹtì bẹ́ẹ̀, nítorí náà ṣíṣí ìdènà kò ní ràn án lọ́wọ́. WDOS ti dẹ́kun fífi ímeèlì ránṣẹ́ sí àwọn àdírẹ́sì wọ̀nyí. Ṣàtúnṣe ọ̀kọ̀ọ̀kan nísàlẹ̀, tàbí bi í léèrè lórí WhatsApp, kí o sì tẹ Fi ránṣẹ́ lẹ́ẹ̀kan sí i.",
+"This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Àdírẹ́sì ímeèlì yìí kò sí: olùpèsè ímeèlì rẹ̀ sọ pé kò sí àkáǹtì bẹ́ẹ̀. Bi í léèrè àdírẹ́sì tó tọ́ kí o sì ṣàtúnṣe rẹ̀ níbí.",
+"Flier ready in every language": "Ìwé ìpolówó ti ṣetán ní gbogbo èdè",
+"Leaders now see the flier in the language they chose.": "Àwọn adarí ti ń rí ìwé ìpolówó ní èdè tí wọ́n yàn báyìí."
 }

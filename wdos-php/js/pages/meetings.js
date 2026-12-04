@@ -148,6 +148,7 @@ async function detail(root, id) {
     if (d.host && m.status !== 'cancelled') parts.push(whoWillAttend(id, m, d.replies));
     if (d.host && m.status === 'scheduled') parts.push(flierAdmin(id, m, load));
     if (d.host && m.status !== 'cancelled') parts.push(deliveryCard(id, m));
+    if (d.host && m.status === 'scheduled') autoFliers(id, m);      // v109.98: the language pictures are made again if any is missing
     /* v109.58: slides and documents. Everyone invited can open them; they go out with the minutes when the meeting is closed. */
     if (otherFs.length || d.host) parts.push(card('Slides and documents', d.host ? t('Add the slides before or after the meeting. They go to everyone invited with the minutes.') : null,
       h('div', { style: 'display:grid;gap:12px' }, docList(otherFs, { emptyText: t('No slides yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }),
@@ -298,10 +299,26 @@ function pictureLangs(id, m, d) {
 /* v109.81: who the meeting has reached (Azeez, 3 Dec 2026). For each person invited: the meeting in her WDOS notifications, her phones
  * with push, whether she has ever signed in, and what happened to her email (with Brevo's block list and bounces). Send again to those
  * not reached; HQ can take an address off Brevo's block list unless she unsubscribed. */
+/* v109.98 (Azeez, 4 Dec 2026: "when i changed the language, it doesnt translate the flier on the volunteer leaders dashboard").
+ * The flier in each language is drawn in the host's browser. If that never finished, or a change of time or picture cleared them,
+ * leaders saw the English picture whatever their language. Now, whenever the host or HQ opens the meeting, any missing language
+ * picture is made again quietly in the background. */
+const flierRuns = new Set();
+async function autoFliers(id, m) {
+  if (flierRuns.has(id)) return; flierRuns.add(id);
+  try {
+    const d = await api(`/meetings/${id}/flier/langs`);
+    if (!d.image && !d.headline && !d.text) return;
+    const have = Object.keys(d.renders || {}).length; if (have >= 8) return;
+    await renderEmailFliers(id, m, () => {}, {});
+    toast(t('Flier ready in every language'), t('Leaders now see the flier in the language they chose.'), 'ok');
+  } catch (e) { flierRuns.delete(id); }
+}
+
 function deliveryCard(id, m) {
   const body = h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'faint', text: t('Checking who has been reached…') }));
   let only = true;
-  const EMAIL = { sent: ['Email sent', 'approved'], queued: ['Email waiting', 'pending'], none: ['No email yet', 'pending'], failed: ['Email failed', 'overdue'], blocked: ['Email blocked', 'overdue'], bounced: ['Email bounced', 'overdue'], no_email: ['No usable email', 'overdue'] };
+  const EMAIL = { sent: ['Email sent', 'approved'], queued: ['Email waiting', 'pending'], none: ['No email yet', 'pending'], failed: ['Email failed', 'overdue'], blocked: ['Email blocked', 'overdue'], bounced: ['Email bounced', 'overdue'], no_email: ['No usable email', 'overdue'], dead: ['Email does not exist', 'overdue'] };
   async function load(fresh) {
     let d; try { d = await api(`/meetings/${id}/delivery` + (fresh ? '?fresh=1' : '')); } catch (e) { body.replaceChildren(h('p', { class: 'err', text: e.message })); return; }
     const c = d.counts; const rows = only ? d.people.filter((p) => !p.reached || p.email_state !== 'sent' || !p.in_app) : d.people;
@@ -318,7 +335,24 @@ function deliveryCard(id, m) {
     const unblock = (p) => h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async (e) => { const b = e.currentTarget;
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('Press again to unblock'); return; }
       b.disabled = true; try { await api('/hq/mail/unblock', { email: p.email }); toast(t('Unblocked'), t('Her next WODDI email will be delivered.'), 'ok'); load(true); } catch (x) { toast(t('Not unblocked'), x.message, 'bad'); b.disabled = false; } } }, t('Unblock her email'));
+    /* v109.98: an address her provider says does not exist is corrected here (HQ), and her phone opens WhatsApp with a ready
+     * message asking for the right address. WDOS stops emailing the dead address, so it no longer counts against WODDI's mail. */
+    const fixEmail = (p) => { const slot = h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px' });
+      const open = () => { const inp = h('input', { class: 'input', type: 'email', placeholder: t('Her correct email address'), style: 'max-width:260px' });
+        const save = h('button', { class: 'btn btn--s', type: 'button', onclick: async () => { save.disabled = true;
+          try { await api(`/meetings/${id}/delivery/email`, { user_id: p.user_id, email: inp.value.trim() }); toast(t('Email corrected'), t('Press Send again to email her at the new address. She signs in with it from now on.'), 'ok'); load(true); }
+          catch (e) { toast(t('Not saved'), e.message, 'bad'); save.disabled = false; } } }, t('Save'));
+        slot.replaceChildren(inp, save, h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: () => slot.replaceChildren(btn) }, t('Cancel'))); inp.focus(); };
+      const btn = h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: open }, icon('edit', 16), ' ', t('Correct her email'));
+      slot.append(btn); return slot; };
+    const waLink = (p) => { const n = String(p.phone || '').replace(/\D/g, ''); if (n.length < 8) return null;
+      const msg = tf('Hello {1}, this is WODDI HQ. Our emails to {2} come back because that address does not exist. Please reply with your correct email address so you receive the meeting invitations and your WDOS updates.', p.first_name || p.name, p.email);
+      return h('a', { class: 'btn btn--ghost btn--s', href: `https://wa.me/${n}?text=${encodeURIComponent(msg)}`, target: '_blank', rel: 'noopener' }, t('Ask her on WhatsApp')); };
+    const nDead = d.people.filter((p) => p.email_state === 'dead').length;
     body.replaceChildren(
+      nDead ? h('div', { class: 'panel', style: 'padding:10px 12px;border-left:4px solid var(--bad, #b3261e)' },
+        h('b', { text: tf('{1} email addresses do not exist', fmt(nDead)) }),
+        h('small', { style: 'display:block', class: 'muted', text: t('Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.') })) : null,
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, stat(c.invited, 'Invited'), stat(c.in_app, 'Have it in WDOS'), stat(c.read, 'Opened it'), stat(c.never_signed_in, 'Never signed in'), stat(c.push, 'Get push on a phone'), stat(c.email_sent, 'Email sent'), stat(c.email_blocked, 'Email blocked or bounced'), stat(c.email_missing, 'No usable email')),
       h('small', { class: 'muted', text: t('Someone who has never signed in cannot see WDOS notifications, and push reaches only phones where she allowed it. Blocked and bounced emails come from Brevo: an address it blocks gets nothing until it is unblocked or corrected.') }),
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, resend, unbAll, tog, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => load(true) }, t('Check again'))),
@@ -328,7 +362,9 @@ function deliveryCard(id, m) {
             p.email_why ? h('small', { style: 'display:block;color:var(--bad, #b3261e)', text: t(p.email_why) }) : null),
           h('div', { class: 'tagrow', style: 'justify-content:flex-end' }, tag(p.in_app ? (p.read ? 'Opened in WDOS' : 'In WDOS, not opened') : 'Not in WDOS', p.in_app ? 'approved' : 'overdue'),
             p.signed_in ? null : tag('Never signed in', 'overdue'), tag(p.push_devices ? tf('Push on {1} device(s)', p.push_devices) : 'No push', p.push_devices ? 'approved' : 'pending'), el ? tag(el, tone) : null,
-            p.can_unblock ? unblock(p) : null)); }))
+            p.can_unblock ? unblock(p) : null,
+            p.email_state === 'dead' ? waLink(p) : null),
+          p.email_state === 'dead' && app.user && app.user.is_hq ? h('div', { style: 'flex-basis:100%' }, fixEmail(p)) : null); }))
         : h('p', { class: 'faint', text: t('Everyone invited has been reached.') }));
   }
   load(false);

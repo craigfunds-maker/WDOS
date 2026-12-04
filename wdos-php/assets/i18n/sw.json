@@ -4582,5 +4582,17 @@
 "Edit the agenda": "Hariri ajenda",
 "Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "Andika \"# \" kabla ya kichwa, weka **nyota mbili** kuzunguka maneno mazito, anza mstari wa orodha kwa \"- \", na andika safu za jedwali hivi: | 1 | Sala ya ufunguzi | dakika 5 |. Onyesho la awali linaonyesha jinsi viongozi watakavyoiona.",
 "Save the agenda": "Hifadhi ajenda",
-"Go back to the agenda from the file": "Rudi kwenye ajenda ya faili"
+"Go back to the agenda from the file": "Rudi kwenye ajenda ya faili",
+"Email does not exist": "Barua pepe haipo",
+"Her correct email address": "Anwani yake sahihi ya barua pepe",
+"Email corrected": "Barua pepe imesahihishwa",
+"Press Send again to email her at the new address. She signs in with it from now on.": "Bonyeza Tuma tena ili kumtumia kwenye anwani mpya. Kuanzia sasa ataingia kwa anwani hiyo.",
+"Correct her email": "Sahihisha barua pepe yake",
+"Hello {1}, this is WODDI HQ. Our emails to {2} come back because that address does not exist. Please reply with your correct email address so you receive the meeting invitations and your WDOS updates.": "Habari {1}, huku ni Makao Makuu ya WODDI. Barua pepe zetu kwa {2} zinarudi kwa sababu anwani hiyo haipo. Tafadhali jibu ukitupa anwani yako sahihi ya barua pepe ili upokee mialiko ya mikutano na taarifa zako za WDOS.",
+"Ask her on WhatsApp": "Muulize kwenye WhatsApp",
+"{1} email addresses do not exist": "Anwani {1} za barua pepe hazipo",
+"Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Watoa huduma wao wa barua pepe wamejibu kwamba akaunti hiyo haipo, kwa hiyo kuondoa kizuizi hakutasaidia. WDOS imeacha kutuma barua pepe kwa anwani hizi. Sahihisha kila moja hapa chini, au muulize kwenye WhatsApp, kisha bonyeza Tuma tena.",
+"This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Anwani hii ya barua pepe haipo: mtoa huduma wake wa barua pepe anasema hakuna akaunti kama hiyo. Muulize anwani sahihi na uisahihishe hapa.",
+"Flier ready in every language": "Bango liko tayari kwa kila lugha",
+"Leaders now see the flier in the language they chose.": "Viongozi sasa wanaona bango kwa lugha waliyochagua."
 }

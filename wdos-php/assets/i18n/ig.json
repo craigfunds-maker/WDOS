@@ -4355,5 +4355,17 @@
 "Edit the agenda": "Dezie usoro nzukọ",
 "Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "Dee \"# \" tupu isiokwu, tinye **kpakpando abụọ** gburugburu okwu siri ike, bido ahịrị ndepụta na \"- \", ma dee ahịrị tebụl dị ka nke a: | 1 | Ekpere mmeghe | nkeji 5 |. Nlele na-egosi ka ndị ndu ga-esi hụ ya.",
 "Save the agenda": "Chekwaa usoro nzukọ",
-"Go back to the agenda from the file": "Laghachi n'usoro nzukọ si na faịlụ"
+"Go back to the agenda from the file": "Laghachi n'usoro nzukọ si na faịlụ",
+"Email does not exist": "Email ahụ adịghị",
+"Her correct email address": "Adreesị email ya ziri ezi",
+"Email corrected": "Edoziela email",
+"Press Send again to email her at the new address. She signs in with it from now on.": "Pịa Zigharịa ọzọ ka e zigara ya na adreesị ọhụrụ ahụ. Site ugbu a ọ ga-eji ya abanye.",
+"Correct her email": "Dozie email ya",
+"Hello {1}, this is WODDI HQ. Our emails to {2} come back because that address does not exist. Please reply with your correct email address so you receive the meeting invitations and your WDOS updates.": "Ndewo {1}, nke a bụ isi ụlọ ọrụ WODDI. Email anyị na-eziga {2} na-alọghachi n'ihi na adreesị ahụ adịghị. Biko zaghachi na adreesị email gị ziri ezi ka ị na-enweta oku nzukọ na ozi WDOS gị.",
+"Ask her on WhatsApp": "Jụọ ya na WhatsApp",
+"{1} email addresses do not exist": "Adreesị email {1} adịghị",
+"Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Ndị na-enye ha ọrụ email zara na akaụntụ dị otu ahụ adịghị, ya mere iwepu mgbochi agaghị enyere aka. WDOS akwụsịla iziga email na adreesị ndị a. Dozie nke ọ bụla n'okpuru, ma ọ bụ jụọ ya na WhatsApp, wee pịa Zigharịa ọzọ.",
+"This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Adreesị email a adịghị: onye na-enye ya ọrụ email kwuru na akaụntụ dị otu ahụ adịghị. Jụọ ya adreesị ziri ezi ma dozie ya ebe a.",
+"Flier ready in every language": "Mpempe akwụkwọ mgbasa ozi dị njikere n'asụsụ ọ bụla",
+"Leaders now see the flier in the language they chose.": "Ndị ndu na-ahụ mpempe akwụkwọ ahụ ugbu a n'asụsụ ha họọrọ."
 }

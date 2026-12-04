@@ -4451,5 +4451,17 @@
 "Edit the agenda": "Gyara ajanda",
 "Write \"# \" before a heading, put **two stars** around bold words, start a list line with \"- \", and write table rows like | 1 | Opening prayer | 5 mins |. The preview shows how leaders will see it.": "Rubuta \"# \" kafin kanun labari, sa **taurari biyu** a kewayen kalmomi masu kauri, fara layin jeri da \"- \", kuma rubuta layukan tebur kamar haka: | 1 | Addu'ar buɗewa | minti 5 |. Samfurin yana nuna yadda shugabanni za su gan shi.",
 "Save the agenda": "Adana ajanda",
-"Go back to the agenda from the file": "Koma zuwa ajandar fayil"
+"Go back to the agenda from the file": "Koma zuwa ajandar fayil",
+"Email does not exist": "Imel ɗin babu shi",
+"Her correct email address": "Daidaitaccen adireshin imel ɗinta",
+"Email corrected": "An gyara imel",
+"Press Send again to email her at the new address. She signs in with it from now on.": "Danna Sake aikawa don a tura mata a sabon adireshin. Daga yanzu da shi za ta shiga.",
+"Correct her email": "Gyara imel ɗinta",
+"Hello {1}, this is WODDI HQ. Our emails to {2} come back because that address does not exist. Please reply with your correct email address so you receive the meeting invitations and your WDOS updates.": "Sannu {1}, nan ne Hedikwatar WODDI. Imel ɗinmu zuwa {2} suna dawowa saboda adireshin babu shi. Don Allah ki amsa da daidaitaccen adireshin imel ɗinki domin ki riƙa samun gayyatar taro da sabbin bayanan WDOS.",
+"Ask her on WhatsApp": "Tambaye ta a WhatsApp",
+"{1} email addresses do not exist": "Adireshin imel {1} babu su",
+"Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Masu ba su sabis na imel sun amsa cewa babu irin wannan asusu, don haka cire toshewa ba zai taimaka ba. WDOS ta daina aika imel zuwa waɗannan adireshi. Gyara kowanne a ƙasa, ko ki tambaye ta a WhatsApp, sannan ki danna Sake aikawa.",
+"This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Wannan adireshin imel babu shi: mai ba ta sabis na imel ya ce babu irin wannan asusu. Tambaye ta daidaitaccen adireshi ki gyara shi a nan.",
+"Flier ready in every language": "Fosta ta shirya a kowane harshe",
+"Leaders now see the flier in the language they chose.": "Shugabanni yanzu suna ganin fosta a harshen da suka zaɓa."
 }
