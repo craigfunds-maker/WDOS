@@ -259,6 +259,7 @@ route('POST', '/meetings', function () {
 route('GET', '/meetings/(\d+)', function ($id) {
   $u = require_user(); $m = meeting_get((int) $id);
   if (!is_hq($u) && !meeting_is_invited($u, $m)) fail(403, 'This meeting is for another unit.', 'forbidden');
+  q("UPDATE notifications SET read_at=? WHERE user_id=? AND kind='meeting' AND url=? AND read_at IS NULL", [now(), (int) $u['id'], '#/meetings/' . (int) $id]);      // v109.82: opening the meeting counts as having read its notices
   $host = (int) $m['host_id'] === (int) $u['id'] || is_hq($u); $people = []; $total = 0;
   if ($host) {
     [$w, $p] = meeting_invited_sql($m);

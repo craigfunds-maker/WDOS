@@ -31,5 +31,6 @@ chk('a leader cannot unblock', ld.post(B+'/hq/mail/unblock',json={'email':'unsub
 # reminders: one email each, no copy
 sql(f"update meetings set starts_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 50 MINUTE), ends_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 150 MINUTE) where id={mid}"); wa()
 chk('the hour-before reminder is one email, not two', int(sql("select count(*) from mail_outbox where to_email='amara.lead@example.org' and subject like '%In one hour: Reach check forum%'"))==1 and int(sql("select count(*) from mail_outbox where to_email='amara.lead@example.org' and subject like 'WDOS: In one hour%'"))==0, sql("select subject from mail_outbox where to_email='amara.lead@example.org'"))
+ld.get(B+f'/meetings/{mid}'); chk('opening the meeting counts as having read its notices', hq.get(B+f'/meetings/{mid}/delivery').json()['counts']['read']>=1)
 import os; os.remove('/tmp/brevo_blocked.json')
 print('FAILURES', bad)
