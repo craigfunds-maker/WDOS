@@ -4463,5 +4463,14 @@
 "Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Masu ba su sabis na imel sun amsa cewa babu irin wannan asusu, don haka cire toshewa ba zai taimaka ba. WDOS ta daina aika imel zuwa waɗannan adireshi. Gyara kowanne a ƙasa, ko ki tambaye ta a WhatsApp, sannan ki danna Sake aikawa.",
 "This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Wannan adireshin imel babu shi: mai ba ta sabis na imel ya ce babu irin wannan asusu. Tambaye ta daidaitaccen adireshi ki gyara shi a nan.",
 "Flier ready in every language": "Fosta ta shirya a kowane harshe",
-"Leaders now see the flier in the language they chose.": "Shugabanni yanzu suna ganin fosta a harshen da suka zaɓa."
+"Leaders now see the flier in the language they chose.": "Shugabanni yanzu suna ganin fosta a harshen da suka zaɓa.",
+"Getting the microphone ready…": "Ana shirya makirufo…",
+"No sound reached WDOS from your microphone": "Babu sauti da ya iso daga makirufonki",
+"Another app may be using the microphone, such as a screen recorder or a live-translation app. Stop its recording or close it, then try again.": "Wataƙila wata manhaja tana amfani da makirufo, kamar mai ɗaukar allo ko manhajar fassara kai tsaye. Ki dakatar da ɗaukarta ko ki rufe ta, sannan ki sake gwadawa.",
+"The listening service could not be reached": "Ba a iya isa ga sabis na sauraro ba",
+"Your browser turns speech into text online, and the connection dropped. Try again, or type your question.": "Burauzarki tana mayar da magana rubutu ta intanet, kuma haɗin ya yanke. Ki sake gwadawa, ko ki rubuta tambayarki.",
+"WDOS did not hear anything": "WDOS bai ji komai ba",
+"Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Danna makirufo, ki jira \"Ina saurare… yi magana yanzu\", sannan ki yi magana. Ki tabbata makirufo ba a kashe shi ba.",
+"Listening could not start": "Sauraro bai fara ba",
+"Try again, or type your question.": "Ki sake gwadawa, ko ki rubuta tambayarki."
 }

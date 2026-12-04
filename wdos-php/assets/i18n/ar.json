@@ -4594,5 +4594,14 @@
 "Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "أجاب مزوّدو البريد بأنه لا يوجد حساب بهذا العنوان، لذلك لن يفيد رفع الحظر. توقف WDOS عن مراسلة هذه العناوين. صحّحي كل عنوان أدناه، أو اسأليها على واتساب، ثم اضغطي «أرسل مرة أخرى».",
 "This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "عنوان البريد هذا غير موجود: يقول مزوّد بريدها إنه لا يوجد حساب بهذا الاسم. اطلبي منها العنوان الصحيح وصحّحيه هنا.",
 "Flier ready in every language": "الملصق جاهز بكل اللغات",
-"Leaders now see the flier in the language they chose.": "ترى القائدات الآن الملصق باللغة التي اخترنها."
+"Leaders now see the flier in the language they chose.": "ترى القائدات الآن الملصق باللغة التي اخترنها.",
+"Getting the microphone ready…": "جارٍ تجهيز الميكروفون…",
+"No sound reached WDOS from your microphone": "لم يصل أي صوت من الميكروفون",
+"Another app may be using the microphone, such as a screen recorder or a live-translation app. Stop its recording or close it, then try again.": "قد يكون تطبيق آخر يستخدم الميكروفون، مثل مسجّل الشاشة أو تطبيق ترجمة فورية. أوقفي تسجيله أو أغلقيه، ثم حاولي مرة أخرى.",
+"The listening service could not be reached": "تعذّر الوصول إلى خدمة الاستماع",
+"Your browser turns speech into text online, and the connection dropped. Try again, or type your question.": "يحوّل متصفحك الكلام إلى نص عبر الإنترنت، وقد انقطع الاتصال. حاولي مرة أخرى أو اكتبي سؤالك.",
+"WDOS did not hear anything": "لم يسمع WDOS أي شيء",
+"Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "اضغطي على الميكروفون وانتظري «أستمع… تحدثي الآن» ثم تحدثي. تأكدي أن الميكروفون غير مكتوم.",
+"Listening could not start": "تعذّر بدء الاستماع",
+"Try again, or type your question.": "حاولي مرة أخرى أو اكتبي سؤالك."
 }

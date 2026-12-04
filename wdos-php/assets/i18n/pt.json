@@ -4594,5 +4594,14 @@
 "Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Os fornecedores de e-mail responderam que essa conta não existe, por isso desbloquear não ajuda. O WDOS deixou de enviar e-mails para estes endereços. Corrija cada um abaixo, ou pergunte-lhe no WhatsApp, e depois prima Enviar novamente.",
 "This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Este endereço de e-mail não existe: o fornecedor de e-mail dela diz que não há essa conta. Peça-lhe o endereço certo e corrija-o aqui.",
 "Flier ready in every language": "Cartaz pronto em todas as línguas",
-"Leaders now see the flier in the language they chose.": "As líderes veem agora o cartaz na língua que escolheram."
+"Leaders now see the flier in the language they chose.": "As líderes veem agora o cartaz na língua que escolheram.",
+"Getting the microphone ready…": "A preparar o microfone…",
+"No sound reached WDOS from your microphone": "Não chegou som do seu microfone",
+"Another app may be using the microphone, such as a screen recorder or a live-translation app. Stop its recording or close it, then try again.": "Outra aplicação pode estar a usar o microfone, como um gravador de ecrã ou uma aplicação de tradução em direto. Pare a gravação ou feche-a e tente de novo.",
+"The listening service could not be reached": "Não foi possível contactar o serviço de escuta",
+"Your browser turns speech into text online, and the connection dropped. Try again, or type your question.": "O seu navegador transforma a fala em texto online e a ligação caiu. Tente de novo ou escreva a sua pergunta.",
+"WDOS did not hear anything": "O WDOS não ouviu nada",
+"Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Prima o microfone, espere por «A ouvir… fale agora» e depois fale. Verifique se o microfone não está silenciado.",
+"Listening could not start": "Não foi possível começar a ouvir",
+"Try again, or type your question.": "Tente de novo ou escreva a sua pergunta."
 }

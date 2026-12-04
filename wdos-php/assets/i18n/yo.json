@@ -4392,5 +4392,14 @@
 "Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Àwọn olùpèsè ímeèlì wọn dáhùn pé kò sí àkáǹtì bẹ́ẹ̀, nítorí náà ṣíṣí ìdènà kò ní ràn án lọ́wọ́. WDOS ti dẹ́kun fífi ímeèlì ránṣẹ́ sí àwọn àdírẹ́sì wọ̀nyí. Ṣàtúnṣe ọ̀kọ̀ọ̀kan nísàlẹ̀, tàbí bi í léèrè lórí WhatsApp, kí o sì tẹ Fi ránṣẹ́ lẹ́ẹ̀kan sí i.",
 "This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Àdírẹ́sì ímeèlì yìí kò sí: olùpèsè ímeèlì rẹ̀ sọ pé kò sí àkáǹtì bẹ́ẹ̀. Bi í léèrè àdírẹ́sì tó tọ́ kí o sì ṣàtúnṣe rẹ̀ níbí.",
 "Flier ready in every language": "Ìwé ìpolówó ti ṣetán ní gbogbo èdè",
-"Leaders now see the flier in the language they chose.": "Àwọn adarí ti ń rí ìwé ìpolówó ní èdè tí wọ́n yàn báyìí."
+"Leaders now see the flier in the language they chose.": "Àwọn adarí ti ń rí ìwé ìpolówó ní èdè tí wọ́n yàn báyìí.",
+"Getting the microphone ready…": "À ń múra máíkírófóònù sílẹ̀…",
+"No sound reached WDOS from your microphone": "Kò sí ohùn tó dé láti máíkírófóònù rẹ",
+"Another app may be using the microphone, such as a screen recorder or a live-translation app. Stop its recording or close it, then try again.": "Ó ṣeé ṣe kí ìṣàfilọ́lẹ̀ mìíràn máa lo máíkírófóònù, bí agbohùnsílẹ̀ ojú-ìbòjú tàbí ìṣàfilọ́lẹ̀ ìtumọ̀ ní kíákíá. Dá gbígbàsílẹ̀ rẹ̀ dúró tàbí pa á, lẹ́yìn náà gbìyànjú lẹ́ẹ̀kan sí i.",
+"The listening service could not be reached": "A kò lè dé iṣẹ́ ìgbọ́rọ̀",
+"Your browser turns speech into text online, and the connection dropped. Try again, or type your question.": "Aṣàwákiri rẹ ń yí ọ̀rọ̀ padà sí ìkọ̀wé lórí ayélujára, ìsopọ̀ sì já. Gbìyànjú lẹ́ẹ̀kan sí i, tàbí kọ ìbéèrè rẹ.",
+"WDOS did not hear anything": "WDOS kò gbọ́ nǹkan kan",
+"Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Tẹ máíkírófóònù, dúró de \"Mo ń gbọ́… sọ̀rọ̀ báyìí\", lẹ́yìn náà sọ̀rọ̀. Rí i dájú pé máíkírófóònù kò dákẹ́.",
+"Listening could not start": "Ìgbọ́rọ̀ kò lè bẹ̀rẹ̀",
+"Try again, or type your question.": "Gbìyànjú lẹ́ẹ̀kan sí i, tàbí kọ ìbéèrè rẹ."
 }

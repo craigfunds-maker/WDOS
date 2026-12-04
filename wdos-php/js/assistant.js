@@ -38,7 +38,7 @@ export function mountAssistant() {
     const cur = speakerChoice(); speakerSel.replaceChildren(h('option', { value: '', text: t('Speaker: automatic') }), ...outs.map((o) => h('option', { value: o.deviceId, text: o.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '') }))); speakerSel.value = outs.some((o) => o.deviceId === cur) ? cur : ''; speakerSel.hidden = false; };
   speakerSel.addEventListener('change', () => { speakerChoice(speakerSel.value); sayAloud(t('This is the speaker I will use.'), i18n.lang); });
   try { navigator.mediaDevices.addEventListener('devicechange', fillSpeakers); } catch { /* none */ } fillSpeakers();
-  const status = h('div', { class: 'asst__status', hidden: true }, h('span', { class: 'asst__wave' }, h('i'), h('i'), h('i'), h('i'), h('i')), h('span', { text: t('Listening… speak now') }));
+  const status = h('div', { class: 'asst__status', hidden: true }, h('span', { class: 'asst__wave' }, h('i'), h('i'), h('i'), h('i'), h('i')), h('span', { class: 'asst__statustext', text: t('Listening… speak now') }));
   const chips = h('div', { class: 'asst__chips' }, (app.user && app.user.is_hq ? CHIPS_HQ : CHIPS_LEAD).map((c) => h('button', { class: 'asst__chip', type: 'button', onclick: () => ask(t(c)) }, t(c))));
   const panel = h('section', { class: 'asst__panel', role: 'dialog', 'aria-label': t('WDOS assistant'), hidden: true },
     h('header', { class: 'asst__head' }, h('div', { class: 'asst__orb' }, icon('spark', 20)),
@@ -81,16 +81,37 @@ export function mountAssistant() {
     if (r.action) setTimeout(() => act(r.action), talk && r.action.type !== 'navigate' ? 1200 : 400);
   }
   send.addEventListener('click', () => ask(input.value)); input.addEventListener('keydown', (e) => { if (e.key === 'Enter') ask(input.value); });
+  /* v109.100 (Azeez, 4 Dec 2026, "the mic doesnt work for the ask wdos"): the microphone used to switch itself off with no word of why
+   * (only "not allowed" was ever reported). Now WDOS says "Getting the microphone ready" until the browser is really listening, says
+   * exactly why listening stopped (nothing heard, another app holding the microphone, the speech service unreachable), tries once more
+   * by itself when the connection drops, and asks the words it already heard if listening ends before the last word is confirmed. */
   let rec = null;
+  const say = (txt) => { const el = status.querySelector('.asst__statustext'); if (el) el.textContent = txt; };
+  const listen = (retry) => {
+    stopSpeaking();
+    let heard = '', asked = false, err = '', userStop = false;
+    const r = new Rec(); rec = r; r.lang = SPEECH[i18n.lang] || 'en-GB'; r.interimResults = true; r.maxAlternatives = 1;
+    r.wdosStop = () => { userStop = true; try { r.stop(); } catch { /* already stopped */ } };
+    micBtn.classList.add('is-on'); status.hidden = false; say(t('Getting the microphone ready…'));
+    r.onaudiostart = () => say(t('Listening… speak now'));
+    r.onresult = (e) => { const x = e.results[e.results.length - 1]; heard = x[0].transcript; input.value = heard; if (x.isFinal && !asked) { asked = true; ask(heard); } };
+    r.onerror = (e) => { err = e.error; };
+    r.onend = () => {
+      rec = null; micBtn.classList.remove('is-on'); status.hidden = true;
+      if (!asked && heard.trim()) { asked = true; ask(heard.trim()); return; }      // the last word was not confirmed, but she spoke
+      if (asked || userStop || err === 'aborted') return;
+      if (err === 'network' && !retry) { listen(true); return; }
+      if (err === 'not-allowed' || err === 'service-not-allowed') toast(t('WDOS cannot use your microphone'), t('Allow the microphone for woddicrm.org in your browser settings, then try again.'), 'bad');
+      else if (err === 'language-not-supported') toast(t('This phone cannot listen in your language yet'), t('Type your question instead.'), 'bad');
+      else if (err === 'audio-capture') toast(t('No sound reached WDOS from your microphone'), t('Another app may be using the microphone, such as a screen recorder or a live-translation app. Stop its recording or close it, then try again.'), 'bad');
+      else if (err === 'network') toast(t('The listening service could not be reached'), t('Your browser turns speech into text online, and the connection dropped. Try again, or type your question.'), 'bad');
+      else toast(t('WDOS did not hear anything'), t('Press the microphone, wait for "Listening… speak now", then speak. Check that the microphone is not muted.'), 'bad');
+    };
+    try { r.start(); } catch { rec = null; micBtn.classList.remove('is-on'); status.hidden = true; toast(t('Listening could not start'), t('Try again, or type your question.'), 'bad'); }
+  };
   micBtn.addEventListener('click', () => {
     if (!Rec) return;
-    if (rec) { rec.stop(); return; }
-    stopSpeaking();
-    rec = new Rec(); rec.lang = SPEECH[i18n.lang] || 'en-GB'; rec.interimResults = true; rec.maxAlternatives = 1;
-    micBtn.classList.add('is-on'); status.hidden = false;
-    rec.onresult = (e) => { const r = e.results[e.results.length - 1]; input.value = r[0].transcript; if (r.isFinal) ask(r[0].transcript); };
-    rec.onerror = (e) => { if (e.error === 'not-allowed') toast(t('WDOS cannot use your microphone'), t('Allow the microphone for woddicrm.org in your browser settings, then try again.'), 'bad'); else if (e.error === 'language-not-supported') toast(t('This phone cannot listen in your language yet'), t('Type your question instead.'), 'bad'); };
-    rec.onend = () => { rec = null; micBtn.classList.remove('is-on'); status.hidden = true; };
-    try { rec.start(); } catch { rec = null; micBtn.classList.remove('is-on'); status.hidden = true; }
+    if (rec) { rec.wdosStop(); return; }
+    listen(false);
   });
 }

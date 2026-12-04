@@ -4594,5 +4594,14 @@
 "Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Leurs fournisseurs de messagerie ont répondu que ce compte n'existe pas : le déblocage ne peut donc pas aider. WDOS a cessé d'écrire à ces adresses. Corrigez chacune ci-dessous, ou demandez-lui sur WhatsApp, puis appuyez sur Renvoyer.",
 "This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Cette adresse e-mail n'existe pas : son fournisseur de messagerie indique qu'aucun compte ne porte ce nom. Demandez-lui la bonne adresse et corrigez-la ici.",
 "Flier ready in every language": "Affiche prête dans toutes les langues",
-"Leaders now see the flier in the language they chose.": "Les responsables voient maintenant l'affiche dans la langue qu'elles ont choisie."
+"Leaders now see the flier in the language they chose.": "Les responsables voient maintenant l'affiche dans la langue qu'elles ont choisie.",
+"Getting the microphone ready…": "Préparation du microphone…",
+"No sound reached WDOS from your microphone": "Aucun son n'est arrivé de votre microphone",
+"Another app may be using the microphone, such as a screen recorder or a live-translation app. Stop its recording or close it, then try again.": "Une autre application utilise peut-être le microphone, comme un enregistreur d'écran ou une application de traduction en direct. Arrêtez son enregistrement ou fermez-la, puis réessayez.",
+"The listening service could not be reached": "Le service d'écoute est injoignable",
+"Your browser turns speech into text online, and the connection dropped. Try again, or type your question.": "Votre navigateur transforme la parole en texte en ligne, et la connexion a été coupée. Réessayez, ou écrivez votre question.",
+"WDOS did not hear anything": "WDOS n'a rien entendu",
+"Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Appuyez sur le microphone, attendez « J'écoute… parlez maintenant », puis parlez. Vérifiez que le microphone n'est pas coupé.",
+"Listening could not start": "L'écoute n'a pas pu démarrer",
+"Try again, or type your question.": "Réessayez, ou écrivez votre question."
 }

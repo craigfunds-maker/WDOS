@@ -4594,5 +4594,14 @@
 "Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Watoa huduma wao wa barua pepe wamejibu kwamba akaunti hiyo haipo, kwa hiyo kuondoa kizuizi hakutasaidia. WDOS imeacha kutuma barua pepe kwa anwani hizi. Sahihisha kila moja hapa chini, au muulize kwenye WhatsApp, kisha bonyeza Tuma tena.",
 "This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Anwani hii ya barua pepe haipo: mtoa huduma wake wa barua pepe anasema hakuna akaunti kama hiyo. Muulize anwani sahihi na uisahihishe hapa.",
 "Flier ready in every language": "Bango liko tayari kwa kila lugha",
-"Leaders now see the flier in the language they chose.": "Viongozi sasa wanaona bango kwa lugha waliyochagua."
+"Leaders now see the flier in the language they chose.": "Viongozi sasa wanaona bango kwa lugha waliyochagua.",
+"Getting the microphone ready…": "Inaandaa kipaza sauti…",
+"No sound reached WDOS from your microphone": "Hakuna sauti iliyofika kutoka kwenye kipaza sauti chako",
+"Another app may be using the microphone, such as a screen recorder or a live-translation app. Stop its recording or close it, then try again.": "Huenda programu nyingine inatumia kipaza sauti, kama kirekodi skrini au programu ya kutafsiri moja kwa moja. Simamisha kurekodi au ifunge, kisha jaribu tena.",
+"The listening service could not be reached": "Huduma ya kusikiliza haipatikani",
+"Your browser turns speech into text online, and the connection dropped. Try again, or type your question.": "Kivinjari chako hubadilisha sauti kuwa maandishi mtandaoni, na muunganisho umekatika. Jaribu tena, au andika swali lako.",
+"WDOS did not hear anything": "WDOS haikusikia chochote",
+"Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Bonyeza kipaza sauti, subiri \"Ninasikiliza… ongea sasa\", kisha ongea. Hakikisha kipaza sauti hakijazimwa.",
+"Listening could not start": "Kusikiliza hakukuweza kuanza",
+"Try again, or type your question.": "Jaribu tena, au andika swali lako."
 }

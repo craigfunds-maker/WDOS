@@ -4367,5 +4367,14 @@
 "Their mail providers answered that there is no such account, so unblocking cannot help. WDOS has stopped emailing these addresses. Correct each one below, or ask her on WhatsApp, then press Send again.": "Ndị na-enye ha ọrụ email zara na akaụntụ dị otu ahụ adịghị, ya mere iwepu mgbochi agaghị enyere aka. WDOS akwụsịla iziga email na adreesị ndị a. Dozie nke ọ bụla n'okpuru, ma ọ bụ jụọ ya na WhatsApp, wee pịa Zigharịa ọzọ.",
 "This email address does not exist: her mail provider says there is no such account. Ask her for the right address and correct it here.": "Adreesị email a adịghị: onye na-enye ya ọrụ email kwuru na akaụntụ dị otu ahụ adịghị. Jụọ ya adreesị ziri ezi ma dozie ya ebe a.",
 "Flier ready in every language": "Mpempe akwụkwọ mgbasa ozi dị njikere n'asụsụ ọ bụla",
-"Leaders now see the flier in the language they chose.": "Ndị ndu na-ahụ mpempe akwụkwọ ahụ ugbu a n'asụsụ ha họọrọ."
+"Leaders now see the flier in the language they chose.": "Ndị ndu na-ahụ mpempe akwụkwọ ahụ ugbu a n'asụsụ ha họọrọ.",
+"Getting the microphone ready…": "A na-akwado igwe okwu…",
+"No sound reached WDOS from your microphone": "Ụda ọ bụla esighi n'igwe okwu gị bịa",
+"Another app may be using the microphone, such as a screen recorder or a live-translation app. Stop its recording or close it, then try again.": "Ngwa ọzọ nwere ike na-eji igwe okwu, dịka ihe na-edekọ ihuenyo ma ọ bụ ngwa ntụgharị okwu ozugbo. Kwụsị ndekọ ya ma ọ bụ mechie ya, wee nwaa ọzọ.",
+"The listening service could not be reached": "Enweghị ike iru ọrụ ige ntị",
+"Your browser turns speech into text online, and the connection dropped. Try again, or type your question.": "Ihe nchọgharị gị na-atụgharị okwu ka ọ bụrụ ederede n'ịntanetị, njikọ ahụ wee bepụ. Nwaa ọzọ, ma ọ bụ dee ajụjụ gị.",
+"WDOS did not hear anything": "WDOS anụghị ihe ọ bụla",
+"Press the microphone, wait for \"Listening… speak now\", then speak. Check that the microphone is not muted.": "Pịa igwe okwu, chere \"Ana m ege ntị… kwuo ugbu a\", wee kwuo okwu. Hụ na igwe okwu agbanyụghị.",
+"Listening could not start": "Ige ntị enweghị ike ịmalite",
+"Try again, or type your question.": "Nwaa ọzọ, ma ọ bụ dee ajụjụ gị."
 }
