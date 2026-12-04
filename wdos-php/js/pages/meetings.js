@@ -7,6 +7,7 @@ import { flierView, shrinkImage, bigCountdown, flierTemplate, renderEmailFliers,
 import { uploadButton, docList } from '../files.js';
 import { i18n } from '../ui.js';
 import { tag } from '../opsui.js';
+import { app } from '../app.js';
 
 const when = (s) => new Date(s.replace(' ', 'T') + 'Z');
 // v109.53: in the phone's own time zone, with the zone named, so a leader in Kenya reads Kenya time
@@ -300,6 +301,10 @@ function deliveryCard(id, m) {
       if (resend.dataset.sure !== '1') { resend.dataset.sure = '1'; resend.textContent = t('Press again to send'); setTimeout(() => { resend.dataset.sure = ''; resend.textContent = t('Send again to those not reached'); }, 5000); return; }
       resend.disabled = true; try { const x = await api(`/meetings/${id}/delivery/resend`, {}); toast(t('Sent again'), tf('{1} in the app and by push, {2} by email. {3} addresses were skipped because Brevo blocks them or they are not usable.', fmt(x.in_app), fmt(x.emailed), fmt(x.skipped_email)), 'ok'); load(true); }
       catch (e) { toast(t('Not sent'), e.message, 'bad'); resend.disabled = false; } } }, icon('send', 16), ' ', t('Send again to those not reached'));
+    const nUnb = d.people.filter((p) => p.can_unblock).length;
+    const unbAll = nUnb && app.user && app.user.is_hq ? h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: async () => {
+      if (unbAll.dataset.sure !== '1') { unbAll.dataset.sure = '1'; unbAll.textContent = t('Press again to unblock'); return; }
+      unbAll.disabled = true; try { const x = await api(`/meetings/${id}/delivery/unblock-all`, {}); toast(t('Unblocked'), tf('{1} addresses unblocked. Press Send again to email them.', fmt(x.unblocked)), 'ok'); load(true); } catch (e) { toast(t('Not unblocked'), e.message, 'bad'); unbAll.disabled = false; } } }, tf('Unblock {1} blocked emails', fmt(nUnb))) : null;
     const tog = h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => { only = !only; load(false); } }, only ? t('Show everyone') : t('Show only those with a problem'));
     const unblock = (p) => h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async (e) => { const b = e.currentTarget;
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('Press again to unblock'); return; }
@@ -307,7 +312,7 @@ function deliveryCard(id, m) {
     body.replaceChildren(
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, stat(c.invited, 'Invited'), stat(c.in_app, 'Have it in WDOS'), stat(c.read, 'Opened it'), stat(c.never_signed_in, 'Never signed in'), stat(c.push, 'Get push on a phone'), stat(c.email_sent, 'Email sent'), stat(c.email_blocked, 'Email blocked or bounced'), stat(c.email_missing, 'No usable email')),
       h('small', { class: 'muted', text: t('Someone who has never signed in cannot see WDOS notifications, and push reaches only phones where she allowed it. Blocked and bounced emails come from Brevo: an address it blocks gets nothing until it is unblocked or corrected.') }),
-      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, resend, tog, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => load(true) }, t('Check again'))),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, resend, unbAll, tog, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => load(true) }, t('Check again'))),
       rows.length ? h('div', { class: 'list' }, rows.map((p) => { const [el, tone] = EMAIL[p.email_state] || ['', ''];
         return h('div', { style: 'flex-wrap:wrap;align-items:flex-start' },
           h('div', { class: 'grow', style: 'min-width:200px' }, h('b', { text: p.name }), h('small', { class: 'faint', style: 'display:block', text: [p.designation, p.email].filter(Boolean).join(' · ') }),

@@ -63,6 +63,7 @@ function md_people(array $m, bool $fresh = false): array {
     if ($prob !== '') $email = ['state' => 'no_email', 'why' => $prob];
     elseif ($br) $email = ['state' => $br['blocked'] ? 'blocked' : 'bounced', 'why' => $br['reason'], 'can_unblock' => $br['blocked'] && !str_starts_with($br['code'], 'unsubscribed')];
     elseif (!$mx) $email = ['state' => 'none', 'why' => mail_configured() ? 'No email for this meeting yet' : 'Email is not switched on'];
+    elseif ($mx['status'] === 'sent' && ($ub = val('SELECT v FROM app_settings WHERE k=?', ['mail_unblocked_' . sha1($addr)])) && $ub > $mx['created_at']) $email = ['state' => 'none', 'why' => 'Unblocked; the meeting email goes again with Send again'];      // v109.83
     elseif ($mx['status'] === 'sent') $email = ['state' => 'sent', 'why' => ''];
     elseif ($mx['status'] === 'failed') $email = ['state' => 'failed', 'why' => (string) ($mx['last_error'] ?: 'Brevo refused it')];
     else $email = ['state' => 'queued', 'why' => 'Waiting to be sent'];
@@ -116,6 +117,20 @@ route('POST', '/hq/mail/unblock', function () {
   if (str_starts_with($b['code'], 'unsubscribed')) fail(409, 'She unsubscribed from WODDI emails, so WDOS will not override her choice. She can still get the meeting in the app and by push.', 'unsubscribed');
   [$code] = md_brevo('DELETE', '/smtp/blockedContacts/' . rawurlencode($e));
   if ($code < 200 || $code >= 300) fail(502, 'Brevo did not take the address off its block list (HTTP ' . $code . '). Try again in a few minutes.', 'brevo');
+  q('REPLACE INTO app_settings (k,v) VALUES (?,?)', ['mail_unblocked_' . sha1($e), now()]);      // v109.83: so Send again emails her
   md_brevo_problems(true); log_activity((int) $u['id'], null, 'mail_unblock', $e, 'user', 0);
   return ['ok' => true];
+});
+
+/** v109.83: HQ unblocks, in one step, every address on this meeting that Brevo blocked after a bounce or by an administrator.
+ *  Never one that unsubscribed or reported spam. Brevo blocks an address again by itself if it bounces again. */
+route('POST', '/meetings/(\d+)/delivery/unblock-all', function ($id) {
+  $u = require_hq(); $m = meeting_get((int) $id); $done = 0; $failed = 0;
+  foreach (md_people($m, true) as $r) {
+    if (!$r['can_unblock']) continue; $e = $r['email'];
+    [$code] = md_brevo('DELETE', '/smtp/blockedContacts/' . rawurlencode($e));
+    if ($code >= 200 && $code < 300) { q('REPLACE INTO app_settings (k,v) VALUES (?,?)', ['mail_unblocked_' . sha1($e), now()]); $done++; } else $failed++;
+  }
+  md_brevo_problems(true); log_activity((int) $u['id'], null, 'mail_unblock_all', $m['title'] . ': ' . $done, 'meeting', (int) $id);
+  return ['ok' => true, 'unblocked' => $done, 'failed' => $failed];
 });

@@ -32,5 +32,14 @@ chk('a leader cannot unblock', ld.post(B+'/hq/mail/unblock',json={'email':'unsub
 sql(f"update meetings set starts_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 50 MINUTE), ends_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 150 MINUTE) where id={mid}"); wa()
 chk('the hour-before reminder is one email, not two', int(sql("select count(*) from mail_outbox where to_email='amara.lead@example.org' and subject like '%In one hour: Reach check forum%'"))==1 and int(sql("select count(*) from mail_outbox where to_email='amara.lead@example.org' and subject like 'WDOS: In one hour%'"))==0, sql("select subject from mail_outbox where to_email='amara.lead@example.org'"))
 ld.get(B+f'/meetings/{mid}'); chk('opening the meeting counts as having read its notices', hq.get(B+f'/meetings/{mid}/delivery').json()['counts']['read']>=1)
+# v109.83: unblock all, then Send again emails the unblocked
+sql(f"update meetings set starts_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 DAY), ends_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 73 HOUR) where id={mid}")
+json.dump({'blocked':{'blocked.one@example.org':'hardBounce','unsub.two@example.org':'unsubscribedViaEmail'}},open('/tmp/brevo_blocked.json','w'))
+r=hq.post(B+f'/meetings/{mid}/delivery/unblock-all',json={}); chk('HQ unblocks every bounce-blocked address in one step, not the unsubscribed', r.ok and r.json()['unblocked']==1 and 'unsub.two@example.org' in json.load(open('/tmp/brevo_blocked.json'))['blocked'], r.text)
+sql("update mail_outbox set status='sent', created_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)")      # on the live server the queue is sent within minutes
+sql("update app_settings set v=UTC_TIMESTAMP() where k like 'mail_unblocked_%'")
+before=int(sql("select count(*) from mail_outbox where to_email='blocked.one@example.org'"))
+r=hq.post(B+f'/meetings/{mid}/delivery/resend',json={}); chk('Send again then emails the unblocked address', r.ok and int(sql("select count(*) from mail_outbox where to_email='blocked.one@example.org'"))==before+1, (r.text, before))
+chk('a leader cannot unblock all', ld.post(B+f'/meetings/{mid}/delivery/unblock-all',json={}).status_code==403)
 import os; os.remove('/tmp/brevo_blocked.json')
 print('FAILURES', bad)
