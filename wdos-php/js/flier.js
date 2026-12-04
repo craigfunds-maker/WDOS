@@ -155,14 +155,28 @@ export async function readFlierWords(src, onStep = () => {}) {
     const take = (data) => { for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
       const txt = (l.text || '').trim().replace(/\s+/g, ' '); const bb = l.bbox;
       if ((l.confidence || 0) < 38 || !/\p{L}{2}/u.test(txt) || (bb.y1 - bb.y0) < 8) continue;
+      // v109.89: lines misread from a logo or a drawing ("The Po py —— @ Nurturing") are left as the picture has them
+      if (/[—@®©=\\~_]/.test(txt) || !/\p{L}{3}/u.test(txt)) continue;
       const same = found.find((f) => { const ox = Math.min(f.b[2], bb.x1) - Math.max(f.b[0], bb.x0), oy = Math.min(f.b[3], bb.y1) - Math.max(f.b[1], bb.y0); return ox > 0 && oy > 0 && ox * oy > 0.4 * (bb.x1 - bb.x0) * (bb.y1 - bb.y0); });
       if (same) { if ((l.confidence || 0) > same.c) { same.t = txt; same.c = l.confidence; same.b = [bb.x0, bb.y0, bb.x1, bb.y1]; } continue; }
       found.push({ t: txt, c: l.confidence || 0, b: [bb.x0, bb.y0, bb.x1, bb.y1] }); } };
     onStep(t('Reading the words on the flier…')); take((await worker.recognize(bw, {}, { blocks: true })).data);
     take((await worker.recognize(src, {}, { blocks: true })).data);
     found.sort((a, b) => a.b[1] - b.b[1] || a.b[0] - b.b[0]);
-    // each line is translated as it stands, so the translation fits back in the same place
-    const groups = found.map((f) => ({ text: f.t, lines: [[...f.b, f.t.length]] }));
+    // v109.89: the lines of one title or paragraph (same size, one under the other, lined up) are translated together and the
+    // translation spread back over them; a line with a number, a link or an address stays on its own (dates, times, links)
+    const plain = (f) => !/\d|https?:|www\.|@/i.test(f.t);
+    const groups = [];
+    for (const f of found) {
+      const g = groups[groups.length - 1]; const last = g && g.lines[g.lines.length - 1]; const h = f.b[3] - f.b[1];
+      const join = g && g.plain && plain(f) && (() => { const lh = last[3] - last[1]; const gap = f.b[1] - last[3];
+        const sizeOk = Math.max(h, lh) / Math.max(1, Math.min(h, lh)) < 1.45; const gapOk = gap > -0.3 * lh && gap < 0.75 * Math.max(h, lh);
+        const lined = Math.abs(f.b[0] - last[0]) < 1.2 * lh || Math.abs((f.b[0] + f.b[2]) / 2 - (last[0] + last[2]) / 2) < 1.2 * lh;
+        return sizeOk && gapOk && lined; })();
+      if (join) { g.text += ' ' + f.t; g.lines.push([...f.b, f.t.length]); }
+      else groups.push({ text: f.t, lines: [[...f.b, f.t.length]], plain: plain(f) });
+    }
+    groups.forEach((g) => { delete g.plain; });
     return { w: pic.naturalWidth, h: pic.naturalHeight, groups };
   } finally { worker.terminate(); }
 }
@@ -186,16 +200,25 @@ export async function paintFlierWords(src, words, texts, lang) {
     const tr = String((texts && texts[gi]) || '').trim(); if (!tr || tr === g.text) return;
     const parts = spread(tr, g.lines); const lefts = g.lines.map((l) => l[0]), mids = g.lines.map((l) => (l[0] + l[2]) / 2);
     const spreadOf = (a) => Math.max(...a) - Math.min(...a); const leftAligned = g.lines.length > 1 && spreadOf(lefts) + 4 < spreadOf(mids);
+    // v109.89: one cover colour and one text size for the whole group, so a title does not come out in patches and mixed sizes
+    const rings = []; g.lines.forEach(([x0, y0, x1, y1]) => { const pad = Math.max(2, (y1 - y0) * 0.12); rings.push(...sample(px, W, H, x0 - pad * 2, y0 - pad * 2, x1 + pad * 2, y0 - pad), ...sample(px, W, H, x0 - pad * 2, y1 + pad, x1 + pad * 2, y1 + pad * 2)); });
+    const gbg = median(rings);
+    const insideAll = []; g.lines.forEach(([x0, y0, x1, y1]) => insideAll.push(...sample(px, W, H, x0, y0, x1, y1)));
+    insideAll.sort((p, q) => Math.abs(lum(q) - lum(gbg)) - Math.abs(lum(p) - lum(gbg)));
+    const gfg = insideAll.length ? median(insideAll.slice(0, Math.max(3, Math.floor(insideAll.length * 0.12)))) : (lum(gbg) > 140 ? [20, 10, 20] : [255, 255, 255]);
+    const gink = insideAll.filter((p) => Math.abs(lum(p) - lum(gbg)) > 60).length / Math.max(1, insideAll.length);
+    const wt = gink > 0.22 ? 800 : 600; const fam = 'Inter, Arial, sans-serif';
+    const hs = g.lines.map((l) => l[3] - l[1]).sort((a, b) => a - b); const hMed = hs[Math.floor(hs.length / 2)];
+    let gfs = Infinity;
+    g.lines.forEach((l, li) => { const txt = parts[li] || ''; if (!txt) return; const w = l[2] - l[0]; let fs = Math.min(hMed, l[3] - l[1]) * 1.02;
+      x.font = `${wt} ${fs}px ${fam}`; while (fs > hMed * 0.45 && x.measureText(txt).width > w * 1.12) { fs -= 1; x.font = `${wt} ${fs}px ${fam}`; } gfs = Math.min(gfs, fs); });
+    if (!isFinite(gfs)) gfs = hMed;
     g.lines.forEach((l, li) => {
       const [x0, y0, x1, y1] = l; const w = x1 - x0, hh = y1 - y0, pad = Math.max(2, hh * 0.12);
-      const ring = sample(px, W, H, x0 - pad * 2, y0 - pad * 2, x1 + pad * 2, y0 - pad).concat(sample(px, W, H, x0 - pad * 2, y1 + pad, x1 + pad * 2, y1 + pad * 2));
-      const bg = median(ring); const inside = sample(px, W, H, x0, y0, x1, y1).sort((p, q) => Math.abs(lum(q) - lum(bg)) - Math.abs(lum(p) - lum(bg)));
-      const fg = inside.length ? median(inside.slice(0, Math.max(3, Math.floor(inside.length * 0.12)))) : (lum(bg) > 140 ? [20, 10, 20] : [255, 255, 255]);
-      const ink = inside.filter((p) => Math.abs(lum(p) - lum(bg)) > 60).length / Math.max(1, inside.length);
+      const bg = gbg, fg = gfg;
       x.fillStyle = css(bg); x.fillRect(x0 - pad, y0 - pad, w + pad * 2, hh + pad * 2);
       const txt = parts[li] || ''; if (!txt) return;
-      let fs = hh * 1.02; const wt = ink > 0.22 ? 800 : 600; const fam = 'Inter, Arial, sans-serif';
-      x.font = `${wt} ${fs}px ${fam}`; while (fs > hh * 0.5 && x.measureText(txt).width > w * 1.12) { fs -= 1; x.font = `${wt} ${fs}px ${fam}`; }
+      const fs = gfs; x.font = `${wt} ${fs}px ${fam}`;
       const tw = x.measureText(txt).width; let cx;
       if (leftAligned) { x.textAlign = lang === 'ar' ? 'right' : 'left'; cx = lang === 'ar' ? x1 : x0; } else { x.textAlign = 'center'; cx = (x0 + x1) / 2; }
       const room = Math.max(w, tw); if (tw > w) { x.fillStyle = css(bg); x.fillRect((x0 + x1) / 2 - room / 2 - pad, y0 - pad, room + pad * 2, hh + pad * 2); }
