@@ -4419,5 +4419,7 @@
 "Every country, region, network and level: leaders, sign-in, monthly reports, tasks, compliance, leaderboard and vacancies, with charts and an AI analysis checked against the figures. It can take up to a minute.": "Gbogbo orílẹ̀-èdè, agbègbè, nẹ́tíwọ̀ọ̀kì àti ìpele: àwọn aṣáájú, wíwọlé, ìròyìn oṣooṣù, iṣẹ́, ìbámu, àtẹ àwọn tó ń ṣiwájú àti ààyè tó ṣófo, pẹ̀lú àwòrán àtẹ àti ìtúpalẹ̀ AI tí a ṣàyẹ̀wò pẹ̀lú àwọn nọ́ńbà. Ó lè gba tó ìṣẹ́jú kan.",
 "Download PDF report": "Ṣe ìgbàsílẹ̀ ìròyìn PDF",
 "Download Excel workbook": "Ṣe ìgbàsílẹ̀ ìwé Excel",
-"Country code (blank for every country)": "Kóòdù orílẹ̀-èdè (fi sílẹ̀ ní òfo fún gbogbo orílẹ̀-èdè)"
+"Country code (blank for every country)": "Kóòdù orílẹ̀-èdè (fi sílẹ̀ ní òfo fún gbogbo orílẹ̀-èdè)",
+"Attached document": "Ìwé tí a so mọ́",
+"{1} attached files": "Fáìlì {1} tí a so mọ́"
 }

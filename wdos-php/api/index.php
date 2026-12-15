@@ -25,6 +25,7 @@ require __DIR__ . '/../lib/assistant_fns.php'; require __DIR__ . '/../lib/kb_fns
 require __DIR__ . '/../lib/photos.php';
 require __DIR__ . '/../lib/journey_fns.php';
 require __DIR__ . '/../lib/amend_fns.php';
+require __DIR__ . '/../lib/annmedia_fns.php';     // v109.111: files on messages to the networks, read tracking
 require __DIR__ . '/../lib/handoff_fns.php';
 require __DIR__ . '/../lib/ops_fns.php';
 require __DIR__ . '/../lib/ai_fns.php';
@@ -471,6 +472,7 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
 
 /* ------------------------------------------------------------ dashboards -- */
 require __DIR__ . '/../lib/inspire.php';
+require __DIR__ . '/../lib/annmedia.php';
 require __DIR__ . '/../lib/dashboards.php';
 require __DIR__ . '/../lib/reporting.php';
 require __DIR__ . '/../lib/work.php';

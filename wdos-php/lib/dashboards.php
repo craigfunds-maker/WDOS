@@ -196,8 +196,14 @@ route('POST', '/hq/members/(\\d+)/details', function ($id) {
 
 route('GET', '/hq/announcements', function () {
   require_hq();
-  return ['items' => rows("SELECT a.*, CONCAT(u.first_name,' ',u.last_name) author, (SELECT COUNT(*) FROM announcement_acks k WHERE k.announcement_id=a.id) acks,
-                                  (SELECT GROUP_CONCAT(t.lang ORDER BY t.lang) FROM announcement_texts t WHERE t.announcement_id=a.id) langs FROM announcements a JOIN users u ON u.id=a.author_id ORDER BY a.id DESC LIMIT 30")];
+  $items = rows("SELECT a.*, CONCAT(u.first_name,' ',u.last_name) author, (SELECT COUNT(*) FROM announcement_acks k WHERE k.announcement_id=a.id) acks,
+                                  (SELECT GROUP_CONCAT(t.lang ORDER BY t.lang) FROM announcement_texts t WHERE t.announcement_id=a.id) langs FROM announcements a JOIN users u ON u.id=a.author_id ORDER BY a.id DESC LIMIT 30");
+  if (function_exists('ann_files')) foreach ($items as &$it) {        // v109.111: files and how many have seen and opened it
+    $it['files'] = ann_files((int) $it['id']);
+    try { $it['seen'] = (int) val('SELECT COUNT(DISTINCT user_id) FROM announcement_reads WHERE announcement_id=?', [(int) $it['id']]);
+          $it['opened'] = (int) val('SELECT COUNT(DISTINCT user_id) FROM announcement_reads WHERE announcement_id=? AND file_id>0', [(int) $it['id']]); } catch (PDOException $e) { $it['seen'] = $it['opened'] = 0; }
+  } unset($it);
+  return ['items' => $items];
 });
 route('POST', '/hq/announcements', function () { return announcement_send(require_hq()); });
 /* v109.54: change or delete an announcement. A change rewrites what everyone reads in WDOS; the other-language versions written for
@@ -218,6 +224,8 @@ route('POST', '/hq/announcements/(\d+)/delete', function ($id) {
   $me = require_hq(); $a = row('SELECT id, title FROM announcements WHERE id=?', [(int) $id]); if (!$a) fail(404, 'That announcement was not found.', 'not_found');
   if (empty(body()['confirm'])) fail(422, 'Confirm that you want to delete this announcement.', 'confirm');
   foreach (['announcement_texts', 'announcement_acks'] as $t) q("DELETE FROM $t WHERE announcement_id=?", [(int) $id]);
+  foreach (['announcement_recipients', 'announcement_reads'] as $t) { try { q("DELETE FROM $t WHERE announcement_id=?", [(int) $id]); } catch (PDOException $e) { } }
+  q("UPDATE doc_links SET removed_at=? WHERE owner_type='announcement' AND owner_id=? AND removed_at IS NULL", [now(), (int) $id]);
   q('DELETE FROM announcements WHERE id=?', [(int) $id]);
   log_activity((int) $me['id'], null, 'announcement_deleted', $a['title']);
   return ['ok' => true];
@@ -228,10 +236,23 @@ route('GET', '/announcements', function () {
   $w = is_hq($u) ? '1=1' : "(a.audience_network='ALL' OR a.audience_network=?) AND (a.audience_role='all' OR ?=1) AND (a.audience_country IS NULL OR a.audience_country=?)
         AND (a.audience_state='' OR a.audience_state=?) AND (a.audience_lga='' OR a.audience_lga=?) AND (a.audience_community='' OR a.audience_community=?) AND (a.audience_chapter IS NULL OR a.audience_chapter=?) AND (a.audience_lang='' OR a.audience_lang=?) AND (a.audience_user IS NULL OR a.audience_user=" . (int) $u['id'] . ")";
   $lang = (string) ($u['lang'] ?? 'en');                     // her own language where that version was written
-  return ['items' => rows("SELECT a.id, COALESCE(t.title, a.title) title, COALESCE(t.body, a.body) body, a.audience_network, a.audience_role, a.audience_chapter, a.tone, a.kind, COALESCE(a.sent_at, a.created_at) created_at,
+  $items = rows("SELECT a.id, COALESCE(t.title, a.title) title, COALESCE(t.body, a.body) body, a.audience_network, a.audience_role, a.audience_chapter, a.tone, a.kind, COALESCE(a.sent_at, a.created_at) created_at,
                                   EXISTS (SELECT 1 FROM announcement_acks k WHERE k.announcement_id=a.id AND k.user_id=?) acked
                            FROM announcements a LEFT JOIN announcement_texts t ON t.announcement_id=a.id AND t.lang=? WHERE a.sent_at IS NOT NULL AND $w ORDER BY a.id DESC LIMIT 20",
-    is_hq($u) ? [(int) $u['id'], $lang] : [(int) $u['id'], $lang, (string) $u['network'], $leader, (string) $u['country_code'], $u['state_region'], $u['lga'], $u['community'], (int) ($u['chapter_id'] ?? 0), (string) ($u['lang'] ?? 'en')])];
+    is_hq($u) ? [(int) $u['id'], $lang] : [(int) $u['id'], $lang, (string) $u['network'], $leader, (string) $u['country_code'], $u['state_region'], $u['lga'], $u['community'], (int) ($u['chapter_id'] ?? 0), (string) ($u['lang'] ?? 'en')]);
+  /* v109.111: a message kept a list of who it went to; she sees it when she is on that list (so a later change of network,
+     place or language does not hide it, nor show her someone else's). Each item carries the files she receives. */
+  try {
+    $mine = array_map('intval', array_column(rows('SELECT announcement_id FROM announcement_recipients WHERE user_id=? ORDER BY announcement_id DESC LIMIT 20', [(int) $u['id']]), 'announcement_id'));
+    $have = array_map('intval', array_column($items, 'id')); $miss = array_values(array_diff($mine, $have));
+    if ($miss && !is_hq($u)) $items = array_merge($items, rows("SELECT a.id, COALESCE(t.title, a.title) title, COALESCE(t.body, a.body) body, a.audience_network, a.audience_role, a.audience_chapter, a.tone, a.kind, COALESCE(a.sent_at, a.created_at) created_at,
+        EXISTS (SELECT 1 FROM announcement_acks k WHERE k.announcement_id=a.id AND k.user_id=?) acked FROM announcements a LEFT JOIN announcement_texts t ON t.announcement_id=a.id AND t.lang=? WHERE a.sent_at IS NOT NULL AND a.id IN (" . implode(',', $miss) . ')', [(int) $u['id'], $lang]));
+    if (!is_hq($u)) { $kept = array_map('intval', array_column(rows('SELECT DISTINCT announcement_id FROM announcement_recipients WHERE announcement_id IN (' . (implode(',', array_map('intval', array_column($items, 'id'))) ?: '0') . ')'), 'announcement_id'));
+      $items = array_values(array_filter($items, fn($it) => !in_array((int) $it['id'], $kept, true) || in_array((int) $it['id'], $mine, true) || (bool) val('SELECT 1 FROM announcement_recipients WHERE announcement_id=? AND user_id=?', [(int) $it['id'], (int) $u['id']]))); }
+    usort($items, fn($x, $y) => (int) $y['id'] <=> (int) $x['id']);
+    foreach ($items as &$it) $it['files'] = ann_files_for($u, (int) $it['id']); unset($it);
+  } catch (PDOException $e) { /* before migration 068 */ }
+  return ['items' => $items];
 });
 
 /* ------------------------------------------------ volunteer leadership -- */

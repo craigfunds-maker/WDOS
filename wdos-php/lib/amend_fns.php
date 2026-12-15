@@ -444,6 +444,7 @@ function announcement_deliver(int $id): int {
   $a = row('SELECT * FROM announcements WHERE id=? AND sent_at IS NULL', [$id]); if (!$a) return 0;
   if (q('UPDATE announcements SET sent_at=? WHERE id=? AND sent_at IS NULL', [now(), $id])->rowCount() === 0) return 0;      // another request sent it
   [$w, $p] = audience_where($a); $texts = [];
+  if (function_exists('ann_snapshot')) { try { ann_snapshot($id, $w, $p); } catch (PDOException $e) { error_log('[wdos] recipients list: ' . $e->getMessage()); } }
   foreach (rows('SELECT lang, title, body FROM announcement_texts WHERE announcement_id=?', [$id]) as $t) $texts[$t['lang']] = [$t['title'], mb_substr($t['body'], 0, 240)];
   $n = notify_many($w, $p, 'announcement', $a['title'], mb_substr($a['body'], 0, 240), '#/announcements/' . $id, $texts);
   q('UPDATE announcements SET recipients=? WHERE id=?', [$n, $id]);
@@ -463,6 +464,7 @@ function announcement_send(array $me): array {
     if (!in_array($l, NOTE_LANGS, true) || !is_array($t)) continue; $lt = mb_substr(trim((string) ($t['title'] ?? '')), 0, 160); $lb = mb_substr(trim((string) ($t['body'] ?? '')), 0, 4000);
     if ($lt !== '' && $lb !== '') q('INSERT INTO announcement_texts (announcement_id,lang,title,body) VALUES (?,?,?,?)', [$id, $l, $lt, $lb]);
   }
+  if (function_exists('ann_attach')) ann_attach($id, $me);      // v109.111: documents, pictures, audio and video
   if (!empty(body()['by_email'])) { try { q('UPDATE announcements SET by_email=1 WHERE id=?', [$id]); } catch (PDOException $e) { /* before migration 028 */ } }
   if ((body()['kind'] ?? '') === 'newsletter' && is_hq($me)) { try { q("UPDATE announcements SET kind='newsletter' WHERE id=?", [$id]); } catch (PDOException $e) { /* before migration 021 */ } }
   log_activity((int) $me['id'], null, $when ? 'announcement_scheduled' : 'announcement', $title);
