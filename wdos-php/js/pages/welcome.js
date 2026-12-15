@@ -187,7 +187,12 @@ export async function render(root, params) {
     const c = countries.find((x) => String(x.id) === F.country.value);
     stateMode = 'text'; F.stateText.value = '';
     if (c && Number(c.children) > 0) {
-      try { const r = await api('/geo/children/' + c.id); F.state.replaceChildren(h('option', { value: '', text: 'Choose your state' }), ...r.units.map((u2) => opt(u2.id, u2.name))); stateMode = 'select'; } catch { /* fall back to the published list or typing */ }
+      try { const r = await api('/geo/children/' + c.id);
+        /* A country may have only some of its regions saved in WDOS (Ghana had 4 of 16). Offer the saved ones by id, then add every region of the published list that is not saved yet, by name, so none is missing. */
+        let extra = []; try { const w = await getJson(`/assets/geo/world/${c.code}.json`); extra = (w.s || []).map((x) => x[0]); } catch { /* published list not available */ }
+        if (!extra.length) { try { geoStates = geoStates || await getJson('/assets/geo/states.json'); extra = geoStates[c.code] || []; } catch { /* none */ } }
+        const have = new Set(r.units.map((u2) => u2.name.trim().toLowerCase()));
+        F.state.replaceChildren(h('option', { value: '', text: 'Choose your state' }), ...r.units.map((u2) => opt(u2.id, u2.name)), ...extra.filter((n) => !have.has(String(n).trim().toLowerCase())).map((n) => opt('n:' + n, n))); stateMode = 'select'; } catch { /* fall back to the published list or typing */ }
     }
     worldStates = {}; stateCodes = {};
     if (c) { const w0 = await getJson(`/assets/geo/world/${c.code}.json`); (w0.s || []).forEach(([n, code, cities]) => { stateCodes[n] = code; stateCodes[normName(n)] = code; if (cities) worldStates[n] = code; }); }
@@ -278,7 +283,7 @@ export async function render(root, params) {
       e.preventDefault(); err.textContent = '';
       if (!checkAge()) { err.textContent = 'Your date of birth does not match this network. Use the switch link under the date.'; F.dob.focus(); return; }
       const body = { network: chosen, first_name: F.first_name.value, last_name: F.last_name.value, dob: F.dob.value, phone: F.contact.value, country_id: Number(F.country.value) || 0,
-        state_id: stateMode === 'select' ? Number(F.state.value) || 0 : 0, state_region: stateMode === 'select' ? '' : stateName(), lga: lgaMode === 'select' ? F.lgaSel.value : F.lga.value, community: F.community.value, ward: diaspora() ? '' : F.ward.value, consent: consent.checked };
+        state_id: stateMode === 'select' && /^\d+$/.test(F.state.value) ? Number(F.state.value) : 0, state_region: stateMode === 'select' && /^\d+$/.test(F.state.value) ? '' : stateName(), lga: lgaMode === 'select' ? F.lgaSel.value : F.lga.value, community: F.community.value, ward: diaspora() ? '' : F.ward.value, consent: consent.checked };
       if (stateMode === 'list' && !body.state_region) { err.textContent = t('Choose your') + ' ' + t(lvl('state_region', 'state or region')).toLowerCase() + '.'; F.state.focus(); return; }
       if (lgaMode === 'select' && !body.lga) { err.textContent = 'Choose your LGA.'; F.lgaSel.focus(); return; }
       if (F.vol) body.volunteer_interest = F.vol.value === 'lead' ? F.volRole.value : F.vol.value;
