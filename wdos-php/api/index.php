@@ -16,6 +16,7 @@ require __DIR__ . '/../lib/documents_fns.php';
 require __DIR__ . '/../lib/seattrack_fns.php';
 require __DIR__ . '/../lib/staffadmin_fns.php';
 require __DIR__ . '/../lib/opsfw_fns.php';
+require __DIR__ . '/../lib/cohortdrive_fns.php';   // v109.109: Institute cohort referral drive
 require __DIR__ . '/../lib/world_fns.php';        // v109.71: the 197 countries, five levels, coverage
 require __DIR__ . '/../lib/export_fns.php';       // v109.71: Excel and PDF exports
 require __DIR__ . '/../lib/v171_fns.php';
@@ -463,6 +464,7 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   if (!cfg('ADMIN_KEY') || !hash_equals((string) cfg('ADMIN_KEY'), $key)) { http_response_code(403); echo 'forbidden'; exit; }
   q("DELETE FROM app_settings WHERE k='auto_tick'"); q("INSERT INTO app_settings (k,v) VALUES ('auto_tick',?)", [(string) time()]);
   $auto = run_automations(); run_inspiration_automations($auto); rp_reminders_daily($auto); work_automations($auto);
+  if (function_exists('cd_automations')) cd_automations($auto);            // v109.109: cohort reminders, Monday and Thursday
   if (function_exists('amend_automations')) amend_automations($auto);      // v109.104: journeys, chapter placement, scheduled announcements and the AI jobs also run when no one is signed in
   out(['ok' => true, 'automations' => $auto, 'push' => push_drain(150), 'time' => now()]);
 }
@@ -487,6 +489,7 @@ require __DIR__ . '/../lib/handoff.php';
 require __DIR__ . '/../lib/staff.php';
 require __DIR__ . '/../lib/staffadmin.php';
 require __DIR__ . '/../lib/opsfw.php';
+require __DIR__ . '/../lib/cohortdrive.php';       // v109.109: cohort drive routes and WODDI TV
 require __DIR__ . '/../lib/v171.php';
 require __DIR__ . '/../lib/access.php';           // v109.80: who has signed in to their dashboard             // v109.71            // v109.68      // v109.65
 require __DIR__ . '/../lib/logins.php';

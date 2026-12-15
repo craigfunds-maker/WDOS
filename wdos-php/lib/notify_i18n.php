@@ -126,6 +126,17 @@ const NOTE_TEMPLATES = [
     'fr' => ['{1} n\'a pas été nommée cette fois', 'Le siège de WODDI a noté ce résultat : {1}. Vous pouvez lui envoyer un court message.'],
     'pt' => ['{1} não foi nomeada desta vez', 'A sede da WODDI registou este resultado: {1}. Pode enviar-lhe uma mensagem curta.'],
     'sw' => ['{1} hakuteuliwa safari hii', 'Makao Makuu ya WODDI yamerekodi matokeo haya: {1}. Unaweza kumtumia ujumbe mfupi.']]],
+  // v109.109: Institute cohort referral drive
+  ['/^(.+) starts on (\d\d\/\d\d\/\d{4})$/u', '/^Share your referral link so more women can join\. (\d+) days to go\./u', [
+    'ar' => ['{1} يبدأ في {2}', 'شاركي رابط الإحالة الخاص بك لتنضم نساء أكثر. بقي {1} يوماً. افتحي لوحتك لنسخ رابطك.'],
+    'fr' => ['{1} commence le {2}', 'Partagez votre lien de parrainage pour que davantage de femmes s\'inscrivent. Il reste {1} jours. Ouvrez votre tableau de bord pour copier votre lien.'],
+    'pt' => ['{1} começa a {2}', 'Partilhe o seu link de indicação para que mais mulheres se inscrevam. Faltam {1} dias. Abra o seu painel para copiar o seu link.'],
+    'sw' => ['{1} inaanza tarehe {2}', 'Shiriki kiungo chako cha rufaa ili wanawake wengi zaidi wajiunge. Zimebaki siku {1}. Fungua dashibodi yako kunakili kiungo chako.']]],
+  ['/^(.+) joined through your link$/u', '/^(.+)\.$/u', [
+    'ar' => ['{1} انضمت عبر رابطك', '{1}.'],
+    'fr' => ['{1} s\'est inscrite grâce à votre lien', '{1}.'],
+    'pt' => ['{1} inscreveu-se através do seu link', '{1}.'],
+    'sw' => ['{1} amejiunga kupitia kiungo chako', '{1}.']]],
 ];
 /* One entry per template above, in the same order: its key, its name on the Communications page, the English wording,
  * and what {1} and {2} stand for. WODDI HQ can replace any wording in any language; the change is logged. */
@@ -166,6 +177,8 @@ const NOTE_META = [
   ['ref_stalled', 'Referrer: activation not finished', '{1} did not finish her activation', 'Her activation days ended before she finished. Send her a short follow-up message to encourage her.', '{1} is the candidate.'],
   ['ref_passed', 'Referrer: candidate passed activation', '{1} passed her activation', 'She scored {1} of 100. WODDI HQ will now decide on her seat.', 'Title: {1} is the candidate. Message: {1} is her score.'],
   ['ref_outcome', 'Referrer: candidate not appointed', '{1} was not appointed this time', 'WODDI HQ recorded this outcome: {1}. You can send her a short message.', 'Title: {1} is the candidate. Message: {1} is the outcome.'],
+  ['cohort_reminder', 'Institute cohort: referral reminder to leaders', '{1} starts on {2}', 'Share your referral link so more women can join. {1} days to go. Open your dashboard to copy your link.', 'Title: {1} is the cohort, {2} the start date. Message: {1} is the number of days left.'],
+  ['cohort_joined', 'Institute cohort: someone joined through a leader\'s link', '{1} joined through your link', '{1}.', 'Title: {1} is the person. Message: {1} is the cohort.'],
 ];
 /** Wordings WODDI HQ has approved in place of the built-in ones: [key][lang] = [title, body]. */
 function note_overrides(): array {
