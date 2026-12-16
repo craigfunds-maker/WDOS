@@ -85,10 +85,10 @@ export async function render(root) {
     const N = g.networks, E = g.envoy;
     const P = g.presence || { total: 0, africa: 0, diaspora: 0, list: [] };
     kpis.replaceChildren(
-      (() => { const k = kpi('globe', t('Countries we are in'), P.total, [h('span', { text: tf('Africa {1} · diaspora {2}', fmt(P.africa), fmt(P.diaspora)) })]); k.classList.add('kpi--link'); k.tabIndex = 0; k.setAttribute('role', 'button');
+      (() => { const k = kpi('globe', t('Countries we are in'), P.total, [h('span', { text: P.WGMN != null ? tf('WGMN {1} · WNNN {2} · both {3}', fmt(P.WGMN), fmt(P.WNNN), fmt(P.both)) : tf('Africa {1} · diaspora {2}', fmt(P.africa), fmt(P.diaspora)) })]); k.classList.add('kpi--link'); k.tabIndex = 0; k.setAttribute('role', 'button');
         const go = () => presBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); k.addEventListener('click', go); k.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); return k; })(),
       kpi('award', t('Volunteer leaders'), g.total, [h('span', { text: tf('WGMN {1} · WNNN {2}', fmt(N.WGMN.total), fmt(N.WNNN.total)) + ' · ' + (g.countries === 1 ? t('1 country') : tf('{1} countries', fmt(g.countries))) })], '#/members?kind=leaders' + C),
-      ...['WGMN', 'WNNN'].map((net) => kpi('users', tf('{1} leaders', net), N[net].total, [h('span', { text: tf('Country level {1} · below {2} · {3} signed in this week', fmt(N[net].country), fmt(N[net].below), fmt(N[net].active_7d)) })], '#/members?kind=leaders&seat_network=' + net + C)),
+      ...['WGMN', 'WNNN'].map((net) => kpi('users', tf('{1} leaders', net), N[net].total, [h('span', { text: (N[net].countries === 1 ? t('1 country') : tf('{1} countries', fmt(N[net].countries))) + ' · ' + tf('Country level {1} · below {2} · {3} signed in this week', fmt(N[net].country), fmt(N[net].below), fmt(N[net].active_7d)) })], '#/members?kind=leaders&seat_network=' + net + C)),
       kpi('globe', t('WODDI Envoys'), E.total, [h('span', { text: tf('{1} signed in this week', fmt(E.active_7d)) + ' · ' + (E.countries === 1 ? t('1 country') : tf('{1} countries', fmt(E.countries))) })], '#/envoys'));
     const lv = h('div'); bars(lv, { rows: g.by_level.map((l) => ({ label: t(l.label), href: '#/members?kind=leaders&level=' + l.level + C, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: l.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: l.WNNN }] })) });
     const ct = h('div'); bars(ct, { rows: g.by_country.map((c) => ({ label: c.name || c.code, lead: flag(c.code), href: '#/members?kind=leaders&seat_country=' + c.code + C, segments: [{ name: 'WGMN', color: seriesColor.WGMN, value: c.WGMN }, { name: 'WNNN', color: seriesColor.WNNN, value: c.WNNN }] })) });
@@ -115,9 +115,18 @@ export async function render(root) {
         h('small', { class: 'muted', text: [c.WGMN ? 'WGMN ' + fmt(c.WGMN) : '', c.WNNN ? 'WNNN ' + fmt(c.WNNN) : '', c.envoys ? tf('Envoys {1}', fmt(c.envoys)) : ''].filter(Boolean).join(' · ') || t('No leaders yet') })));
     const grp = (label, list) => list.length ? h('div', { style: 'display:grid;gap:10px' }, h('small', { class: 'eyebrow', text: tf('{1} ({2})', t(label), fmt(list.length)) }),
       h('div', { style: 'display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))' }, list.map(chip))) : null;
+    /* v109.112: the Founder wants each network's countries apart: WGMN, WNNN, and the countries with both counted once in the total */
+    const G = P.groups || null; const inG = (k) => (c) => (G[k] || []).includes(c.code);
+    const netTile = (label, n, sub, tone) => h('div', { class: 'panel', style: 'padding:12px 14px;display:grid;gap:2px;border-left:4px solid ' + tone }, h('small', { class: 'muted', text: t(label) }), h('b', { style: 'font-size:26px', text: fmt(n) }), h('small', { class: 'faint', text: sub }));
     presBox.replaceChildren(P.total ? h('div', { style: 'display:grid;gap:18px' },
-      h('p', { class: 'muted', style: 'margin:0', text: tf('{1} countries in all: {2} in Africa and {3} in the diaspora. A country counts when an official WGMN or WNNN leader or a WODDI Envoy is there.', fmt(P.total), fmt(P.africa), fmt(P.diaspora)) }),
-      grp('Africa', P.list.filter((c) => c.africa)), grp('Diaspora', P.list.filter((c) => !c.africa))) : empty('globe', t('No country yet'), ''));
+      G ? h('div', { style: 'display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))' },
+        netTile('WGMN countries', P.WGMN, tf('{1} WGMN only · {2} with both', fmt(P.WGMN_only), fmt(P.both)), seriesColor.WGMN),
+        netTile('WNNN countries', P.WNNN, tf('{1} WNNN only · {2} with both', fmt(P.WNNN_only), fmt(P.both)), seriesColor.WNNN),
+        netTile('Both networks', P.both, t('Counted once in the total'), '#682e8c'),
+        netTile('Countries we are in', P.total, P.envoys_only_n ? tf('{1} + {2} + {3} + {4} with only a WODDI Envoy', fmt(P.both), fmt(P.WGMN_only), fmt(P.WNNN_only), fmt(P.envoys_only_n)) : tf('{1} + {2} + {3}', fmt(P.both), fmt(P.WGMN_only), fmt(P.WNNN_only)), '#999')) : null,
+      h('p', { class: 'muted', style: 'margin:0', text: tf('{1} countries in all: {2} in Africa and {3} in the diaspora. A country counts for WGMN or WNNN when an official leader of that network serves there; a country with both networks is counted once in the total, which also includes a country where only a WODDI Envoy lives.', fmt(P.total), fmt(P.africa), fmt(P.diaspora)) }),
+      ...(G ? [grp('Both WGMN and WNNN', P.list.filter(inG('both'))), grp('WGMN only', P.list.filter(inG('WGMN_only'))), grp('WNNN only', P.list.filter(inG('WNNN_only'))), grp('Only a WODDI Envoy', P.list.filter(inG('envoys_only')))]
+        : [grp('Africa', P.list.filter((c) => c.africa)), grp('Diaspora', P.list.filter((c) => !c.africa))])) : empty('globe', t('No country yet'), ''));
     const ec = h('div'); bars(ec, { rows: E.by_country.map((c) => ({ label: c.name || c.code || t('No country'), lead: c.code ? flag(c.code) : null, segments: [{ name: 'Envoys', color: seriesColor.WGMN, value: Number(c.n) }] })) });
     envoyBox.replaceChildren(h('div', { style: 'display:grid;gap:18px' }, h('div', { class: 'row row--2' },
       h('div', { class: 'list list--stack' }, L('#/envoys', 'WODDI Envoys', E.total, ''), L('#/envoys', 'Signed in this week', E.active_7d, ''), L('#/envoys', 'Never signed in', E.never, E.never ? 'bad' : ''),

@@ -126,7 +126,9 @@ route('GET', '/hq/leaders-glance', function () {
     $af = function_exists('st_africa') ? st_africa($cc) : true;
     $list[] = ['code' => $cc, 'name' => $name, 'africa' => $af, 'WGMN' => $v['WGMN'] ?? 0, 'WNNN' => $v['WNNN'] ?? 0, 'envoys' => $v['envoys'] ?? 0]; }
   usort($list, fn($a, $b) => [$b['africa'], $a['name']] <=> [$a['africa'], $b['name']]);
-  $extra['presence'] = ['total' => count($list), 'africa' => count(array_filter($list, fn($c) => $c['africa'])), 'diaspora' => count(array_filter($list, fn($c) => !$c['africa'])),
+  $np = network_presence();      // v109.112: each network's countries, kept apart
+  foreach (['WGMN', 'WNNN'] as $nw) $extra['networks'][$nw]['countries'] = $np[$nw];
+  $extra['presence'] = ['WGMN' => $np['WGMN'], 'WNNN' => $np['WNNN'], 'both' => $np['both'], 'WGMN_only' => $np['WGMN_only'], 'WNNN_only' => $np['WNNN_only'], 'envoys_only_n' => $np['envoys_only'], 'groups' => $np['codes'], 'total' => count($list), 'africa' => count(array_filter($list, fn($c) => $c['africa'])), 'diaspora' => count(array_filter($list, fn($c) => !$c['africa'])),
     'leaders_only' => count(array_filter($list, fn($c) => ($c['WGMN'] + $c['WNNN']) > 0 && !$c['envoys'])), 'envoys_only' => count(array_filter($list, fn($c) => !($c['WGMN'] + $c['WNNN']) && $c['envoys'])), 'list' => $list];
   $extra['not_counted'] = rows("SELECT s.id seat_id, s.user_id, CONCAT(u.first_name,' ',u.last_name) name, s.network, CASE WHEN s.network='WNNN' THEN p.title_wnnn ELSE p.title_wgmn END title, CASE WHEN s.area_label<>'' THEN s.area_label ELSE o.name END area, s.dashboard_note note
       FROM seats s JOIN users u ON u.id=s.user_id JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND s.dashboard_hidden=1 ORDER BY s.network, o.name");

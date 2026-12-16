@@ -87,11 +87,16 @@ function hr_data(string $net = '', string $cc = ''): array {
   $mis = []; foreach ($vac as $n => $lv) foreach ($lv as $k => $v) { $sv = $byNet[$n]['by_level'][$k] ?? 0; if ($sv !== $v['filled'] + $v['beyond']) $mis[] = "$n " . HR_LEVELS[$k] . ": $sv serving, seat tracker " . ($v['filled'] + $v['beyond']); }
   $checks[] = ['Serving leaders at each level equal the Seat tracker (filled seats plus holders beyond the seats)' . ($mis ? ' [' . implode('; ', $mis) . ']' : ''), !$mis];
   $checks[] = ['Every leader in Dashboard access is in Leader compliance', count(array_diff_key($acc, $ovs)) === 0 && count($acc) === count($ovs)];
+  $np = network_presence();      // v109.112: each network's countries, kept apart; checked against the total and against the leaders in this report
+  foreach ($nets as $n) $byNet[$n]['countries'] = count(array_filter($countries, fn($c) => ($c['by_network'][$n] ?? 0) > 0));
+  $checks[] = ['Countries: both networks + WGMN only + WNNN only + Envoys only equal the countries we are in', $np['both'] + $np['WGMN_only'] + $np['WNNN_only'] + $np['envoys_only'] === $ws['totals']['present']];
+  if (!$cc) foreach ($nets as $n) $checks[] = ["$n countries equal the countries where a $n leader in this report serves", $byNet[$n]['countries'] === $np[$n]];
   [$from, , $due] = rp_period('monthly');
   $GLOBALS['hr_month'] = (new DateTimeImmutable($from))->format('F Y');
   return ['as_of' => now(), 'scope' => ['network' => $net ?: 'Both networks', 'country' => $cc ? country_name($cc) : 'Every country'], 'nets' => $nets,
     'month' => (new DateTimeImmutable($from))->format('F Y'), 'due' => (new DateTimeImmutable($due))->format('j F Y'),
-    'world' => ['countries_we_are_in' => $ws['totals']['present'], 'countries_in_world' => $ws['totals']['countries'], 'country_seats' => $ws['totals']['seats'], 'country_seats_filled' => $ws['totals']['filled'], 'rule' => $ws['totals']['present_rule'],
+    'world' => ['countries_we_are_in' => $ws['totals']['present'], 'countries_wgmn' => $np['WGMN'], 'countries_wnnn' => $np['WNNN'], 'countries_with_both_networks' => $np['both'],
+      'countries_wgmn_only' => $np['WGMN_only'], 'countries_wnnn_only' => $np['WNNN_only'], 'countries_envoys_only' => $np['envoys_only'], 'country_groups' => $np['names'], 'network_rule' => $np['rule'], 'countries_in_world' => $ws['totals']['countries'], 'country_seats' => $ws['totals']['seats'], 'country_seats_filled' => $ws['totals']['filled'], 'rule' => $ws['totals']['present_rule'],
       'members' => array_sum(array_map(fn($c) => $c['members'], $countries)), 'chapters' => array_sum(array_map(fn($c) => $c['chapters'], $countries))],
     'total' => $total, 'by_network' => $byNet, 'countries' => $countries, 'vacancies' => $vac, 'leaders' => $leaders, 'checks' => $checks];
 }
@@ -124,8 +129,8 @@ function hr_parts(array $d): array {
   $cf = array_map('hr_cfacts', $d['countries']);
   $brief = array_map(fn($c) => ['country' => $c['country'], 'leaders' => $c['leaders'], 'signed_pct' => $c['signed_pct'], 'never_signed_in' => $c['never_signed_in'], 'avg_score' => $c['avg_score']], $cf);
   $parts = ['exec' => [['month' => $d['month'], 'report_due' => $d['due'], 'world' => $d['world'], 'total' => $d['total'], 'by_network' => $d['by_network'], 'countries' => $brief],
-    'Write {"executive": "two short paragraphs for the Founder", "actions": ["five to seven concrete actions for HQ, one sentence each"]}.', 1400]];
-  foreach ($d['by_network'] as $n => $s) $parts['net_' . $n] = [['network' => $n, 'month' => $d['month'], 'figures' => $s, 'seats_by_level' => array_combine(array_map(fn($k) => HR_LEVELS[$k], array_keys($d['vacancies'][$n] ?? [])), array_values($d['vacancies'][$n] ?? [])),
+    'Write {"executive": "two short paragraphs for the Founder", "actions": ["five to seven concrete actions for HQ, one sentence each"]}. When you give the number of countries, give each network apart (WGMN countries, WNNN countries) and say that countries with both networks are counted once in the WODDI total.', 1400]];
+  foreach ($d['by_network'] as $n => $s) $parts['net_' . $n] = [['network' => $n, 'month' => $d['month'], 'countries_this_network_is_in' => $s['countries'] ?? null, 'figures' => $s, 'seats_by_level' => array_combine(array_map(fn($k) => HR_LEVELS[$k], array_keys($d['vacancies'][$n] ?? [])), array_values($d['vacancies'][$n] ?? [])),
     'countries' => array_values(array_filter(array_map(fn($c) => ['country' => $c['country'], 'leaders_in_this_network' => $c['by_network'][$n] ?? 0], $cf), fn($c) => $c['leaders_in_this_network'] > 0))],
     'Write {"text": "one paragraph on this network: where it is strong, where it is weak, and what to do"}.', 500];
   foreach (array_chunk($cf, 7) as $i => $chunk) $parts['countries_' . $i] = [['countries' => $chunk], 'Write {"countries": {"<country name exactly as given>": "two or three sentences on that country"}} with every country given.', 900];
@@ -197,9 +202,16 @@ function hr_pdf(array $d, array $ai): WPdf {
   $p = new WPdf('Leadership Intelligence Report', $scope . ' · ' . gmdate('j M Y', strtotime($d['as_of'] . ' UTC')));
   $p->h1('WODDI Leadership Intelligence Report');
   $p->para($scope . '. Figures as at ' . gmdate('j F Y, H:i', strtotime($d['as_of'] . ' UTC')) . ' UTC. Monthly report period: ' . $d['month'] . ', due ' . $d['due'] . '.', 9.5, false, WPdf::MUTED);
-  $p->tiles([['Countries we are in', $d['world']['countries_we_are_in'], 'of ' . $d['world']['countries_in_world']], ['Volunteer leaders', $T['leaders'], implode(' · ', array_map(fn($n, $v) => "$n $v", array_keys($T['by_network']), $T['by_network']))],
+  $W = $d['world'];
+  $p->tiles([['Countries we are in', $W['countries_we_are_in'], 'of ' . $W['countries_in_world']], ['WGMN countries', $W['countries_wgmn'], $W['countries_wgmn_only'] . ' WGMN only'], ['WNNN countries', $W['countries_wnnn'], $W['countries_wnnn_only'] . ' WNNN only'],
+    ['Both networks', $W['countries_with_both_networks'], 'counted once in the total'], ['Volunteer leaders', $T['leaders'], implode(' · ', array_map(fn($n, $v) => "$n $v", array_keys($T['by_network']), $T['by_network']))],
     ['Signed in to dashboard', $T['signed'], $T['signed_pct'] . ' of leaders'], ['Never signed in', $T['never']], ['Monthly reports in', $T['report_in'], $T['report_in_pct'] . ' · ' . $T['report_overdue'] . ' overdue'],
     ['Overdue tasks', $T['tasks_overdue'], $T['leaders_with_overdue_tasks'] . ' leaders'], ['Average compliance', $T['avg_score'] . '/100', $T['below_50'] . ' below 50'], ['Members · chapters', $d['world']['members'] . ' · ' . $d['world']['chapters']]]);
+  $p->h2('Countries by network');
+  $p->para('WGMN is in ' . $W['countries_wgmn'] . ' countries and WNNN in ' . $W['countries_wnnn'] . '. ' . $W['countries_with_both_networks'] . ' countries have both networks, so they are counted once in the WODDI total of ' . $W['countries_we_are_in'] . ': '
+    . $W['countries_with_both_networks'] . ' with both, ' . $W['countries_wgmn_only'] . ' with WGMN only and ' . $W['countries_wnnn_only'] . ' with WNNN only' . ($W['countries_envoys_only'] ? ', and ' . $W['countries_envoys_only'] . ' where only a WODDI Envoy lives' : '') . '.');
+  $grp = ['both' => 'Both networks', 'WGMN_only' => 'WGMN only', 'WNNN_only' => 'WNNN only', 'envoys_only' => 'WODDI Envoy only'];
+  $p->table([['Group', 0.2], ['Countries', 0.1, 'R'], ['Which countries', 0.7]], array_values(array_filter(array_map(fn($k, $l) => count($W['country_groups'][$k]) ? [$l, count($W['country_groups'][$k]), implode(', ', $W['country_groups'][$k])] : null, array_keys($grp), $grp))), true, 8);
   $p->h2('Executive summary');
   $p->para($ai['executive']);
   if ($ai['actions']) { $p->h3('What HQ should do next'); $p->bullets($ai['actions']); }
@@ -209,7 +221,7 @@ function hr_pdf(array $d, array $ai): WPdf {
   // networks
   foreach ($d['by_network'] as $n => $s) {
     $p->page(); $p->h1($n === 'WGMN' ? 'WGMN, WODDI Good Mother Network' : 'WNNN, WODDI Nurture Next-Gen Network');
-    $p->tiles([['Volunteer leaders', $s['leaders']], ['Signed in', $s['signed'], $s['signed_pct']], ['Reports in', $s['report_in'], $s['report_overdue'] . ' overdue'], ['Average compliance', $s['avg_score'] . '/100', $s['below_50'] . ' below 50']]);
+    $p->tiles([['Countries', $s['countries']], ['Volunteer leaders', $s['leaders']], ['Signed in', $s['signed'], $s['signed_pct']], ['Reports in', $s['report_in'], $s['report_overdue'] . ' overdue'], ['Average compliance', $s['avg_score'] . '/100', $s['below_50'] . ' below 50']], 5);
     $p->para($ai['networks'][$n] ?? '');
     $p->bullets(hr_plain($s, $n));
     $p->table([['Level', 0.24], ['Serving leaders', 0.14, 'R'], ['Places', 0.12, 'R'], ['Seats', 0.12, 'R'], ['Filled', 0.12, 'R'], ['Vacant', 0.12, 'R'], ['Other holders', 0.14, 'R']],
@@ -258,6 +270,7 @@ function hr_pdf(array $d, array $ai): WPdf {
   $p->h2('How these figures were checked');
   $p->bullets(array_map(fn($c) => ($c[1] ? 'Passed: ' : 'DID NOT MATCH: ') . $c[0], $d['checks']));
   $p->para('Countries we are in: ' . $d['world']['rule']);
+  $p->para('Countries by network: ' . $d['world']['network_rule']);
   return $p;
 }
 
@@ -265,7 +278,8 @@ function hr_pdf(array $d, array $ai): WPdf {
 function hr_xlsx(array $d, array $ai): WXlsx {
   $x = new WXlsx(); $T = $d['total'];
   $sum = [['h' => 'Scope'], ['Networks', $d['scope']['network']], ['Countries', $d['scope']['country']], ['Figures as at (UTC)', $d['as_of']], ['Monthly report period', $d['month'] . ', due ' . $d['due']],
-    ['h' => 'Key figures'], ['Countries we are in', $d['world']['countries_we_are_in']], ['Countries in the world', $d['world']['countries_in_world']], ['Volunteer leaders', $T['leaders']]];
+    ['h' => 'Key figures'], ['Countries we are in', $d['world']['countries_we_are_in']], ['  WGMN countries', $d['world']['countries_wgmn']], ['  WNNN countries', $d['world']['countries_wnnn']], ['  Countries with both networks (counted once)', $d['world']['countries_with_both_networks']],
+    ['  WGMN only', $d['world']['countries_wgmn_only']], ['  WNNN only', $d['world']['countries_wnnn_only']], ['  WODDI Envoy only', $d['world']['countries_envoys_only']], ['Countries in the world', $d['world']['countries_in_world']], ['Volunteer leaders', $T['leaders']]];
   foreach ($T['by_network'] as $n => $v) $sum[] = ["  $n leaders", $v];
   foreach ([['Signed in to dashboard', $T['signed']], ['Signed in (%)', $T['signed_pct']], ['Never signed in', $T['never']], ['Monthly reports in', $T['report_in']], ['Monthly reports overdue', $T['report_overdue']], ['Reports returned for clarification', $T['report_returned']],
     ['Reports not yet due or not started', $T['report_pending']], ['Tasks given (90 days)', $T['tasks_total']], ['Tasks handed in', $T['tasks_done']], ['Tasks overdue', $T['tasks_overdue']], ['Leaders with overdue tasks', $T['leaders_with_overdue_tasks']],

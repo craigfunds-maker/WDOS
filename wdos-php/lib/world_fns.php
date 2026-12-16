@@ -297,6 +297,22 @@ function presence_countries(): array {
   unset($c['']); return $c;
 }
 
+/** v109.112: the countries of each network, kept apart (the Founder, 16 Dec 2026). A country counts for a network when one of that network's
+ *  official leaders serves there; the WODDI total also counts a country where only a WODDI Envoy lives. Worked out from the same seats as
+ *  presence_countries(), so the network figures and the total always agree: total = both + WGMN only + WNNN only + Envoys only. */
+function network_presence(): array {
+  $g = ['both' => [], 'WGMN_only' => [], 'WNNN_only' => [], 'envoys_only' => []];
+  foreach (presence_countries() as $cc => $v) {
+    $w = ($v['WGMN'] ?? 0) > 0; $n = ($v['WNNN'] ?? 0) > 0; $cc = (string) $cc;
+    $g[$w && $n ? 'both' : ($w ? 'WGMN_only' : ($n ? 'WNNN_only' : 'envoys_only'))][] = $cc;
+  }
+  $names = function (array $codes): array { $o = array_map(fn($c) => country_name($c), $codes); sort($o); return $o; };
+  return ['total' => array_sum(array_map('count', $g)), 'WGMN' => count($g['both']) + count($g['WGMN_only']), 'WNNN' => count($g['both']) + count($g['WNNN_only']),
+    'both' => count($g['both']), 'WGMN_only' => count($g['WGMN_only']), 'WNNN_only' => count($g['WNNN_only']), 'envoys_only' => count($g['envoys_only']),
+    'codes' => $g, 'names' => array_map($names, $g),
+    'rule' => 'A country counts for WGMN or WNNN when an official leader of that network serves there. Countries with both networks count once in the WODDI total, which also includes a country where only a WODDI Envoy lives.'];
+}
+
 /* ---- coverage of the country-level seats ------------------------------------------------------------------------ */
 /** The status of every country-level seat in the world: 197 countries x 2 networks x 2 seats. Worked out from the seats, activations and referrals. */
 function world_country_seats(): array {

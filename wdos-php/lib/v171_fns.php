@@ -257,11 +257,11 @@ function oversight_rows(array $f = []): array {
 /** The figures of the executive summary: structure, reports, tasks, compliance, chapters. Arithmetic only. */
 function exec_figures(): array {
   $rows = oversight_rows(); $n = count($rows); $c = fn(callable $p) => count(array_filter($rows, $p));
-  $ws = world_structure()['totals']; [$from, , $due] = rp_period('monthly'); $ts = tc_stats();
+  $ws = world_structure()['totals']; [$from, , $due] = rp_period('monthly'); $ts = tc_stats(); $np = network_presence();
   $chap = row("SELECT COUNT(*) total, COALESCE(SUM(status IN ('eligible','active','full')),0) open_ok, COALESCE(SUM(members>=?),0) at_min FROM chapters WHERE status NOT IN ('merged','closed')", [policy_int('chapter_min_active')]);
   $pend = 0; try { $pend = (int) val("SELECT COUNT(*) FROM chapter_proposals WHERE status IN ('submitted','screening')"); } catch (PDOException $e) { $pend = 0; }
   return ['as_of' => gmdate('Y-m-d H:i'), 'reporting_month' => substr($from, 0, 7), 'report_due' => $due,
-    'structure' => ['countries_in_world' => $ws['countries'], 'countries_we_are_in' => $ws['present'], 'countries_we_are_in_rule' => 'an official WGMN or WNNN leader serves there or a WODDI Envoy lives there', 'countries_with_members_but_no_leader_or_envoy' => $ws['members_only'], 'country_seats' => $ws['seats'], 'country_seats_filled' => $ws['filled'], 'au_states' => $ws['au_states'], 'au_states_present' => $ws['au_present'], 'seats_by_status' => $ws['by_status']],
+    'structure' => ['countries_in_world' => $ws['countries'], 'countries_we_are_in' => $ws['present'], 'countries_wgmn' => $np['WGMN'], 'countries_wnnn' => $np['WNNN'], 'countries_with_both_networks_counted_once' => $np['both'], 'countries_wgmn_only' => $np['WGMN_only'], 'countries_wnnn_only' => $np['WNNN_only'], 'countries_envoy_only' => $np['envoys_only'], 'countries_we_are_in_rule' => 'an official WGMN or WNNN leader serves there or a WODDI Envoy lives there', 'countries_with_members_but_no_leader_or_envoy' => $ws['members_only'], 'country_seats' => $ws['seats'], 'country_seats_filled' => $ws['filled'], 'au_states' => $ws['au_states'], 'au_states_present' => $ws['au_present'], 'seats_by_status' => $ws['by_status']],
     'leaders' => ['serving' => (int) val("SELECT COUNT(DISTINCT s.user_id) FROM seats s JOIN users u ON u.id=s.user_id WHERE s.ends_at IS NULL AND u.status='active' AND s.dashboard_hidden=0"), 'tracked_for_compliance' => $n, 'signed_in_14_days' => $c(fn($r) => $r['last_seen_at'] && $r['last_seen_at'] >= gmdate('Y-m-d H:i:s', time() - 14 * 86400)), 'average_compliance_score' => $n ? (int) round(array_sum(array_column($rows, 'score')) / $n) : null,
       'below_50' => $c(fn($r) => $r['score'] < 50), 'onboarding_complete' => $c(fn($r) => $r['onboarding'] >= 100)],
     'reports' => ['expected' => $n, 'submitted' => $c(fn($r) => in_array($r['report'], ['submitted', 'under_review', 'reviewed'], true)), 'reviewed' => $c(fn($r) => $r['report'] === 'reviewed'), 'nil' => $c(fn($r) => $r['report_nil']),
@@ -276,6 +276,7 @@ function exec_rules_text(array $f): string {
   $s = $f['structure']; $r = $f['reports']; $t = $f['tasks']; $l = $f['leaders']; $ch = $f['chapters'];
   $pct = fn($a, $b) => $b ? round(100 * $a / $b) . '%' : 'not measured';
   $lines = ['OVERVIEW', "- WODDI is in {$s['countries_we_are_in']} of the world's {$s['countries_in_world']} countries, and in {$s['au_states_present']} of the {$s['au_states']} African Union states.",
+    "- WGMN is in {$s['countries_wgmn']} countries and WNNN in {$s['countries_wnnn']}; {$s['countries_with_both_networks_counted_once']} countries have both networks and are counted once in the total.",
     "- {$s['country_seats_filled']} of the {$s['country_seats']} country-level seats are filled ({$pct($s['country_seats_filled'], $s['country_seats'])}). {$l['serving']} volunteer leaders are serving.",
     'REPORTS', "- {$r['submitted']} of {$r['expected']} monthly reports for {$f['reporting_month']} are in ({$pct($r['submitted'], $r['expected'])}); {$r['reviewed']} reviewed, {$r['overdue']} overdue, {$r['returned']} awaiting clarification, {$r['nil']} nil.",
     'TASKS', "- HQ tasks: {$t['hq_assigned']} assigned, {$t['percent_submitted']}% submitted, {$t['approved']} approved, {$t['overdue']} overdue. {$t['leaders_with_overdue_tasks']} leaders have overdue work.",
@@ -292,7 +293,7 @@ function exec_rules_text(array $f): string {
 function exec_summary_build(?int $by): array {
   $f = exec_figures(); $text = ''; $src = 'rules';
   if (class_exists('Ai')) {
-    $sys = AI_RULES . ' Write in English for the Founder and WODDI HQ. Write an executive summary with these headed parts, each heading on its own line: OVERVIEW, REPORTS, TASKS, COMPLIANCE, CHAPTERS, LEADERS NEEDING ATTENTION, ACTIONS. Two to four short lines under each, each starting with a hyphen. Use only the figures given; a null value means not recorded. Under ACTIONS give three to five concrete next steps for HQ, each tied to a figure. Plain words, no em dashes.';
+    $sys = AI_RULES . ' Write in English for the Founder and WODDI HQ. Write an executive summary with these headed parts, each heading on its own line: OVERVIEW, REPORTS, TASKS, COMPLIANCE, CHAPTERS, LEADERS NEEDING ATTENTION, ACTIONS. Two to four short lines under each, each starting with a hyphen. Use only the figures given; a null value means not recorded. Under ACTIONS give three to five concrete next steps for HQ, each tied to a figure. Under OVERVIEW give the countries of WGMN and of WNNN apart, and say that countries with both networks are counted once in the WODDI total. Plain words, no em dashes.';
     try { $r = Ai::chat('exec_summary', $sys, "=== MATERIAL ===\n" . json_encode($f, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n=== END ===", ['class' => 'aggregate', 'max_tokens' => 900, 'ttl' => 1800, 'user_id' => $by]); }
     catch (Throwable $e) { $r = ['ok' => false]; }
     // the AI's text is used only when it is a whole summary (its headed parts); otherwise WDOS writes it from the figures

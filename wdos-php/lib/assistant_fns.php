@@ -346,7 +346,8 @@ function as_facts(array $u, array $n, string $net): array {
   $f['volunteer_leaders'] = ['total' => array_sum($seats), 'by_network' => $seats, 'by_level' => $lv];
   if ($n['cc'] === '') {
     $w = world_structure(); $T = $w['totals'];
-    $f['world'] = ['countries_in_world' => $T['countries'], 'countries_we_are_in' => $T['present'], 'countries_we_are_in_rule' => 'an official WGMN or WNNN leader or a WODDI Envoy there', 'countries_with_members_only' => $T['members_only'], 'country_seats' => $T['seats'], 'country_seats_filled' => $T['filled'], 'country_seats_by_status' => $T['by_status'], 'african_union_states' => $T['au_states'], 'au_states_present' => $T['au_present']];
+    $np = network_presence();      // v109.112: each network's countries, kept apart
+    $f['world'] = ['countries_in_world' => $T['countries'], 'countries_we_are_in' => $T['present'], 'countries_wgmn' => $np['WGMN'], 'countries_wnnn' => $np['WNNN'], 'countries_with_both_networks_counted_once' => $np['both'], 'countries_wgmn_only' => $np['names']['WGMN_only'], 'countries_wnnn_only' => $np['names']['WNNN_only'], 'countries_with_both_networks' => $np['names']['both'], 'countries_envoy_only' => $np['names']['envoys_only'], 'countries_we_are_in_rule' => 'an official WGMN or WNNN leader or a WODDI Envoy there', 'countries_with_members_only' => $T['members_only'], 'country_seats' => $T['seats'], 'country_seats_filled' => $T['filled'], 'country_seats_by_status' => $T['by_status'], 'african_union_states' => $T['au_states'], 'au_states_present' => $T['au_present']];
     $top = $w['countries']; usort($top, fn($a, $b) => $b['members'] <=> $a['members']);
     $f['countries'] = array_map(fn($c) => ['country' => $c['name'], 'members' => $c['members'], 'country_seats_filled' => $c['filled'] . ' of 4', 'leaders_below_country' => $c['leaders_below'], 'chapters' => $c['chapters']], array_slice(array_filter($top, fn($c) => $c['present']), 0, 30));
   } else {

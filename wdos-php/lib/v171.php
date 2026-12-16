@@ -279,8 +279,9 @@ route('GET', '/hq/oversight/export', function () {
 });
 route('GET', '/hq/ai/executive', function () {
   $me = require_hq(); $s = exec_summary_latest();
+  // v109.112: also one written before each network's countries were kept apart
   // a summary written before the one definition of "countries we are in" (v109.74) is written again, so it never disagrees with the dashboard
-  if (!$s || strtotime($s['created_at']) < time() - 86400 || !isset($s['figures']['structure']['countries_we_are_in'])) $s = exec_summary_build((int) $me['id']);
+  if (!$s || strtotime($s['created_at']) < time() - 86400 || !isset($s['figures']['structure']['countries_we_are_in']) || !isset($s['figures']['structure']['countries_wgmn'])) $s = exec_summary_build((int) $me['id']);
   return $s;
 });
 route('POST', '/hq/ai/executive', function () { $me = require_hq(); return exec_summary_build((int) $me['id']); });

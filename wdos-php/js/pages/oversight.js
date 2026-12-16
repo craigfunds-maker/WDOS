@@ -14,7 +14,7 @@ function sumTiles(f) {
   const pc = (a, b) => (b ? Math.round(100 * a / b) : 0);
   const tile = (ic, label, big, sub, p, tone) => h('div', { class: 'aisum__tile aisum__tile--' + tone }, h('div', { class: 'aisum__tl' }, icon(ic, 16), h('span', { text: t(label) })), h('div', { class: 'aisum__big', text: big }), h('small', { text: sub }), p === null ? null : meter(p, p >= 70 ? 'ok' : 'no'));
   return h('div', { class: 'aisum__tiles' },
-    tile('globe', 'Countries we are in', `${S.countries_we_are_in ?? 0}/${S.countries_in_world ?? 197}`, tf('{1}% of the world · leader or Envoy there', pc(S.countries_we_are_in, S.countries_in_world)), pc(S.countries_we_are_in, S.countries_in_world), 'wgmn'),
+    tile('globe', 'Countries we are in', `${S.countries_we_are_in ?? 0}/${S.countries_in_world ?? 197}`, (S.countries_wgmn != null ? tf('WGMN {1} · WNNN {2} · both {3}', S.countries_wgmn, S.countries_wnnn, S.countries_with_both_networks_counted_once) : tf('{1}% of the world · leader or Envoy there', pc(S.countries_we_are_in, S.countries_in_world))), pc(S.countries_we_are_in, S.countries_in_world), 'wgmn'),
     tile('users', 'Country seats filled', `${S.country_seats_filled ?? 0}/${S.country_seats ?? 788}`, tf('{1} volunteer leaders serving', L.serving ?? 0), pc(S.country_seats_filled, S.country_seats), 'wnnn'),
     tile('book', 'Monthly reports in', `${R.submitted ?? 0}/${R.expected ?? 0}`, tf('{1} overdue · {2} reviewed', R.overdue ?? 0, R.reviewed ?? 0), pc(R.submitted, R.expected), 'wgmn'),
     tile('tasks', 'HQ tasks submitted', (T.percent_submitted ?? 0) + '%', tf('{1} assigned · {2} overdue', T.hq_assigned ?? 0, T.overdue ?? 0), T.hq_assigned ? T.percent_submitted : null, 'wnnn'),
