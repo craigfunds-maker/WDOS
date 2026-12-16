@@ -4688,7 +4688,6 @@
 "Three days of short, simple steps.": "Siku tatu za hatua fupi na rahisi.",
 "Your LGA or district": "Wilaya yako",
 "Your community or ward": "Jamii au kata yako",
-"There is no pass mark and no test. Do each day's short steps and you are done; WODDI HQ then confirms your volunteer leadership seat.": "Hakuna alama ya kufaulu wala mtihani. Fanya hatua fupi za kila siku na umemaliza; kisha Makao Makuu ya WODDI yanathibitisha nafasi yako ya uongozi wa kujitolea.",
 "Practice questions (optional, not marked)": "Maswali ya mazoezi (hiari, hayana alama)",
 "Yes, that is right.": "Ndiyo, ni sahihi.",
 "The answer is: {1}": "Jibu ni: {1}",
@@ -4710,5 +4709,8 @@
 "Orientation read": "Maelekezo yamesomwa",
 "Choose the leader you report to. WDOS tells her you are joining; reach out to her when you can.": "Chagua kiongozi unayeripoti kwake. WDOS inamjulisha kwamba unajiunga; wasiliana naye unapoweza.",
 "Write one thing you want to do first as a leader.": "Andika jambo moja unalotaka kufanya kwanza kama kiongozi.",
-"One first step": "Hatua moja ya kwanza"
+"One first step": "Hatua moja ya kwanza",
+"There is no pass mark and no test. Do each day's short steps; when the last one is done, WDOS gives you your volunteer leadership seat straight away.": "Hakuna alama ya kufaulu wala mtihani. Fanya hatua fupi za kila siku; ukimaliza ya mwisho, WDOS inakupa nafasi yako ya uongozi wa kujitolea mara moja.",
+"You are now {1}. Read and accept your Volunteer Leadership Agreement.": "Sasa wewe ni {1}. Soma na ukubali Mkataba wako wa Uongozi wa Kujitolea.",
+"Well done. On to the next step.": "Hongera. Endelea na hatua inayofuata."
 }

@@ -4688,7 +4688,6 @@
 "Three days of short, simple steps.": "ثلاثة أيام من الخطوات القصيرة والبسيطة.",
 "Your LGA or district": "منطقتك المحلية أو مقاطعتك",
 "Your community or ward": "مجتمعك أو حيّك",
-"There is no pass mark and no test. Do each day's short steps and you are done; WODDI HQ then confirms your volunteer leadership seat.": "لا توجد درجة نجاح ولا اختبار. أكملي خطوات كل يوم القصيرة وتنتهين؛ ثم يؤكد مقر WODDI منصبك القيادي التطوعي.",
 "Practice questions (optional, not marked)": "أسئلة تدريبية (اختيارية، بلا درجات)",
 "Yes, that is right.": "نعم، هذا صحيح.",
 "The answer is: {1}": "الإجابة هي: {1}",
@@ -4710,5 +4709,8 @@
 "Orientation read": "تمت قراءة التوجيه",
 "Choose the leader you report to. WDOS tells her you are joining; reach out to her when you can.": "اختاري القائدة التي ترفعين إليها التقارير. يُبلغها WDOS بانضمامك؛ تواصلي معها متى استطعتِ.",
 "Write one thing you want to do first as a leader.": "اكتبي أمرًا واحدًا تريدين القيام به أولاً كقائدة.",
-"One first step": "خطوة أولى"
+"One first step": "خطوة أولى",
+"There is no pass mark and no test. Do each day's short steps; when the last one is done, WDOS gives you your volunteer leadership seat straight away.": "لا توجد درجة نجاح ولا اختبار. أكملي خطوات كل يوم القصيرة؛ وعند إنهاء آخر خطوة يمنحك WDOS منصبك القيادي التطوعي فورًا.",
+"You are now {1}. Read and accept your Volunteer Leadership Agreement.": "أنتِ الآن {1}. اقرئي اتفاقية القيادة التطوعية واقبليها.",
+"Well done. On to the next step.": "أحسنتِ. انتقلي إلى الخطوة التالية."
 }

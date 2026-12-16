@@ -21,7 +21,7 @@ function summary(a) {
     h('p', { style: 'margin:0', text: tf('Screening for {1}, {2} ({3}).', a.role_title, a.unit, a.network) }),
     h('div', { class: 'lm-mks' }, stage(t('Days 1 to 3'), f.stage_a, f.pass_a), f.stage_b !== null ? stage(t('Days 4 to 7'), f.stage_b, f.pass_b) : null, h('div', { class: 'lm-mk' }, h('b', { text: `${f.score}/100` }), h('small', { text: f.stage_b !== null ? t('Overall (average of both stages)') : t('Overall') }))),
     h('div', {}, h('b', { text: 'Mandatory steps' }), h('ul', { class: 'fw-gates' }, gate(f.gates.consent, 'Signed consent'), gate(f.gates.access, 'Verified WDOS sign-in'), f.gates.reporting !== undefined ? gate(f.gates.reporting, 'Reporting officer confirmed the contact') : null, f.gates.report !== undefined ? gate(f.gates.report, 'Day 7 report sent') : null)),
-    h('p', { class: 'faint', style: 'margin:0', text: f.easy ? t('There is no pass mark and no test. Do each day\'s short steps and you are done; WODDI HQ then confirms your volunteer leadership seat.') : f.stage_b !== null ? t('To pass: at least 80 in each stage, all mandatory steps done, verified evidence and no compliance breach. WODDI HQ makes the final decision.') : t('To pass: at least 80 out of 100 and all three mandatory steps done. A missing step means Pending Corrections even at 80 or more. WODDI HQ makes the final decision.') }),
+    h('p', { class: 'faint', style: 'margin:0', text: f.easy ? t('There is no pass mark and no test. Do each day\'s short steps; when the last one is done, WDOS gives you your volunteer leadership seat straight away.') : f.stage_b !== null ? t('To pass: at least 80 in each stage, all mandatory steps done, verified evidence and no compliance breach. WODDI HQ makes the final decision.') : t('To pass: at least 80 out of 100 and all three mandatory steps done. A missing step means Pending Corrections even at 80 or more. WODDI HQ makes the final decision.') }),
     a.support_note ? h('p', { class: 'notice', style: 'margin:0', text: tf('WODDI HQ is arranging support: {1}', a.support_note) }) : null,
     a.compliance_breach ? h('p', { class: 'notice notice--bad', style: 'margin:0', text: tf('Compliance breach recorded: {1}', a.compliance_breach) }) : null));
 }
@@ -155,7 +155,9 @@ export function candidateView(a, reload) {
   const f = a.fw; const parts = [summary(a)];
   if (a.status === 'incomplete') return parts;          // the extension request is drawn by the page
   if (['completed'].includes(a.status)) { parts.push(card('Your outcome', null, h('p', { text: a.disclosed || (f.decision === 'activated' ? t('WODDI HQ has activated you. Open your dashboard and accept your Volunteer Leadership Agreement.') : t('Your activation has been reviewed. Headquarters will contact you about the next step.')) }))); return parts; }
-  const send = (key) => async (body) => { try { const r = await api('/activation/task/' + key, body); toast(t('Sent'), tf('WDOS suggests {1} points for this task until HQ checks it.', r.auto_score), 'ok'); reload(); } catch (e) { toast(t('Not sent yet'), e.message, 'bad'); } };
+  const send = (key) => async (body) => { try { const r = await api('/activation/task/' + key, body);
+    if (r.seated) { toast(t('Congratulations'), tf('You are now {1}. Read and accept your Volunteer Leadership Agreement.', r.seated), 'ok'); try { const { refreshUser } = await import('./app.js'); await refreshUser(); } catch { /* next load */ } location.hash = '#/appointment'; return; }
+    toast(t('Sent'), a.fw && a.fw.easy ? t('Well done. On to the next step.') : tf('WDOS suggests {1} points for this task until HQ checks it.', r.auto_score), 'ok'); reload(); } catch (e) { toast(t('Not sent yet'), e.message, 'bad'); } };
   let open = true; const days = [...new Set(f.tasks.map((x) => x.day))];
   days.forEach((d) => {
     const list = f.tasks.filter((x) => x.day === d); const locked = !open;

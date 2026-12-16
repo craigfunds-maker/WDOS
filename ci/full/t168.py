@@ -1,7 +1,7 @@
 # v109.115 (Azeez, 15 Dec 2026): a woman who joins through a serving volunteer leader's own link joins as a volunteer leader candidate
 # (she chooses a seat below the leader's), never as a plain member; a member's link still brings members. Women filed as members before
 # this build get the leadership invitation on their own dashboard. The referral activation (Day 1 to Day 3) is easy: no pass mark,
-# no marked quiz, no officer confirmation gate, one priority; HQ confirms once every step is in. The open activation stays as it was.
+# no marked quiz, no officer confirmation gate, one priority; v109.116: WDOS seats her itself once every step is in (HQ only when the seat is held). The open activation stays as it was.
 # Synthetic data only.
 import requests, subprocess
 B='http://localhost:8080/api'; bad=0
@@ -84,9 +84,40 @@ r=T('priorities',{'priorities':['Visit the women in my state','']}); chk('priori
 st=r.json()['state']
 chk('every step done: passed with 100, no confirmation waited for', st['passed'] is True and st['score']==100, st)
 aid=int(sql(f"select id from activations where user_id={me}"))
-chk('she is submitted for HQ to confirm', sql(f"select status from activations where id={aid}")=='submitted')
-r=hq.post(B+f'/hq/activations/{aid}',json={'action':'approve'}); chk('HQ confirms without verifying each task', r.status_code==200, r.text)
+chk('v109.116: WDOS seats her itself when the last step is in', r.json().get('seated') and sql(f"select status from activations where id={aid}")=='completed', r.text)
 chk('she now holds the seat', sql(f"select position_code from seats where user_id={me} and ends_at is null")=='state_coordinator')
+chk('she is told by email', sql(f"select count(*) from mail_outbox where to_email='{b['email']}' and subject='You are now a WODDI volunteer leader'")=='1', sql(f"select subject from mail_outbox where to_email='{b['email']}'"))
+
+# ---- a seat already held: WDOS never puts two women in one seat; HQ places her
+s6,r6,b6=reg(referral={'code':code,'position':'state_coordinator'}); m6=uid(b6['email']); sql(f"update users set has_photo=1 where id={m6}")
+T6=lambda k,body: s6.post(B+'/activation/task/'+k,json=body)
+s6.get(B+'/activation'); T6('setup',{'no_push':True}); T6('consent',{'consent':True,'compliance':True,'signature':'X'}); T6('orientation',{'read':True})
+off6=s6.get(B+'/activation').json()['activation']['officers'][0]['id']; T6('contact',{'officer':off6}); r=T6('priorities',{'priorities':['Meet the LGA leaders']})
+aid6=int(sql(f"select id from activations where user_id={m6}"))
+chk('the seat is held: she is not seated, she waits for HQ', not r.json().get('seated') and sql(f"select status from activations where id={aid6}")=='submitted' and sql(f"select count(*) from seats where user_id={m6} and ends_at is null")=='0', r.text)
+chk('HQ is told once to place her', sql("select count(*) from notifications n join users u on u.id=n.user_id where u.role in ('hq_admin','super_admin') and n.title like 'Place a candidate:%'")!='0')
+hq.get(B+'/hq/activations?route=ref3'); chk('the register sweep does not seat her or tell HQ twice', sql(f"select count(*) from seats where user_id={m6} and ends_at is null")=='0' and sql(f"select count(*) from activity_log where action='activation_seat_held' and ref_id={aid6}")=='1')
+chk('the other woman\'s name is not shown to her', 'Seat already held' not in str(s6.get(B+'/activation').json()))
+
+# ---- finished but without a photo: seated later by the sweep once it is added
+s7,r7,b7=reg(referral={'code':code,'position':'district_coordinator'}); m7=uid(b7['email'])
+T7=lambda k,body: s7.post(B+'/activation/task/'+k,json=body)
+s7.get(B+'/activation'); T7('setup',{'no_push':True}); T7('consent',{'consent':True,'compliance':True,'signature':'X'}); T7('orientation',{'read':True})
+off7=s7.get(B+'/activation').json()['activation']['officers'][0]['id']; T7('contact',{'officer':off7}); r=T7('priorities',{'priorities':['Map the wards']})
+chk('no photo yet: every step in but not seated', not r.json().get('seated') and sql(f"select count(*) from seats where user_id={m7} and ends_at is null")=='0', r.text)
+sql(f"update users set has_photo=1 where id={m7}"); hq.get(B+'/hq/activations?route=ref3')
+chk('photo added: WDOS seats her on its next pass', sql(f"select position_code from seats where user_id={m7} and ends_at is null")=='district_coordinator')
+
+# ---- the women filed as members before v109.115 are told once, in their language
+s8,r8,b8=reg(lang='fr'); m8=uid(b8['email'])
+sql(f"insert into referrals (user_id,link_id,referrer_id,category,referrer_name,position_code,created_at) values ({m8},{lid},4,'volunteer_leader','Test Leader','',now())")
+w=hq.get(B+'/hq/activations/lead-invites').json(); ids=[x['id'] for x in w['people']]
+chk('HQ sees who is waiting: the uninvited leader-referred member, not the member-referred one', m8 in ids and uid(b3['email']) not in ids, w)
+chk('a leader cannot send the invitations', leader.post(B+'/hq/activations/lead-invites',json={}).status_code==403)
+r=hq.post(B+'/hq/activations/lead-invites',json={}); chk('HQ sends', r.ok and r.json()['sent']==w['waiting'], r.text)
+chk('she gets the notice in French', sql(f"select title from notifications where user_id={m8} and url='#/?invite=lead'")=='Vous êtes invitée à servir comme responsable bénévole')
+chk('and an email in French', sql(f"select count(*) from mail_outbox where to_email='{b8['email']}' and subject='Vous êtes invitée à servir comme responsable bénévole'")=='1')
+r=hq.post(B+'/hq/activations/lead-invites',json={}); chk('sending again tells nobody twice', r.json()['sent']==0 and sql(f"select count(*) from notifications where user_id={m8} and url='#/?invite=lead'")=='1', r.text)
 
 # ---- the open activation (Day 1 to Day 7) is unchanged
 s5,r5,b5=reg(); m5=uid(b5['email'])

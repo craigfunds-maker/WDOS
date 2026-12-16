@@ -4688,7 +4688,6 @@
 "Three days of short, simple steps.": "Trois jours d'étapes courtes et simples.",
 "Your LGA or district": "Votre commune ou district",
 "Your community or ward": "Votre communauté ou quartier",
-"There is no pass mark and no test. Do each day's short steps and you are done; WODDI HQ then confirms your volunteer leadership seat.": "Il n'y a ni note minimale ni examen. Faites les courtes étapes de chaque jour et c'est terminé ; le siège de WODDI confirme ensuite votre poste de responsable bénévole.",
 "Practice questions (optional, not marked)": "Questions d'entraînement (facultatives, non notées)",
 "Yes, that is right.": "Oui, c'est juste.",
 "The answer is: {1}": "La réponse est : {1}",
@@ -4710,5 +4709,8 @@
 "Orientation read": "Orientation lue",
 "Choose the leader you report to. WDOS tells her you are joining; reach out to her when you can.": "Choisissez la responsable à qui vous rendez compte. WDOS l'informe de votre arrivée ; contactez-la dès que possible.",
 "Write one thing you want to do first as a leader.": "Écrivez une chose que vous voulez faire en premier comme responsable.",
-"One first step": "Une première étape"
+"One first step": "Une première étape",
+"There is no pass mark and no test. Do each day's short steps; when the last one is done, WDOS gives you your volunteer leadership seat straight away.": "Il n'y a ni note minimale ni examen. Faites les courtes étapes de chaque jour ; dès la dernière terminée, WDOS vous attribue immédiatement votre poste de responsable bénévole.",
+"You are now {1}. Read and accept your Volunteer Leadership Agreement.": "Vous êtes désormais {1}. Lisez et acceptez votre Accord de leadership bénévole.",
+"Well done. On to the next step.": "Bravo. Passez à l'étape suivante."
 }

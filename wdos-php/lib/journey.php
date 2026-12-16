@@ -68,6 +68,11 @@ function ref_lead_offer(array $u): ?array {
   $pos = ref_lead_positions($s); if (!$pos) return null;
   return ['referrer' => (string) $r['referrer_name'], 'referrer_title' => seat_title($s), 'network' => $u['network'], 'positions' => $pos, 'lga' => (string) $u['lga'], 'community' => (string) $u['community']];
 }
+route('GET', '/hq/activations/lead-invites', function () { require_hq(); $w = lead_invite_waiting();
+  return ['waiting' => count($w), 'people' => array_map(fn($x) => ['id' => (int) $x['user']['id'], 'name' => work_name($x['user']), 'network' => $x['user']['network'], 'lang' => $x['user']['lang'], 'referrer' => $x['offer']['referrer']], $w),
+    'invited' => (int) val('SELECT COUNT(DISTINCT user_id) FROM notifications WHERE url=?', [LEAD_INVITE_URL])]; });
+route('POST', '/hq/activations/lead-invites', function () { $me = require_hq(); $n = lead_invite_send(); log_activity((int) $me['id'], null, 'lead_invites_sent', $n . ' women invited');
+  after_response(function () { push_drain(60); mail_drain(30); }); return ['ok' => true, 'sent' => $n]; });
 route('GET', '/activation/offer', function () { $u = require_user(); return ['offer' => ref_lead_offer($u)]; });
 route('POST', '/activation/offer', function () {
   $u = require_user(); $o = ref_lead_offer($u); if (!$o) fail(409, 'There is no volunteer leadership invitation waiting for you.', 'none');
@@ -162,10 +167,11 @@ route('POST', '/activation/task/([a-z]{3,20})', function ($key) {
     q("UPDATE activations SET status='submitted', submitted_at=?, return_note='' WHERE id=?", [now(), (int) $a['id']]);
     notify_hq('activation', ($a['route'] === 'open7' ? 'Day 7 review: ' : 'Day 3 review: ') . $name, ACT_ROUTES[$a['route']]['label'] . ', ' . position_title($a['position_code'], $a['network']) . '. Score so far ' . $after['score'] . ' of 100. Verify her evidence.', $aUrl);
     if ($after['passed']) referrer_tell((int) $a['user_id'], 'passed', 'a' . $a['id'], (string) $after['score']);
+    if ($a['route'] === 'ref3' && $after['passed']) $seated = fw_auto_seat((int) $a['id']);      // v109.116: WDOS seats her itself
   } elseif ($a['status'] === 'returned' && !$after['corrections']) q("UPDATE activations SET status=? WHERE id=?", [$after['final'] ? 'submitted' : 'in_progress', (int) $a['id']]);
   log_activity((int) $u['id'], null, 'activation_task', FW_TASKS[$key][4], 'activation', (int) $a['id']);
   after_response(function () { push_drain(20); mail_drain(6); });
-  return ['ok' => true, 'auto_score' => $auto, 'state' => fw_score(row('SELECT * FROM activations WHERE id=?', [(int) $a['id']]))];
+  return ['ok' => true, 'auto_score' => $auto, 'seated' => $seated ?? null, 'state' => fw_score(row('SELECT * FROM activations WHERE id=?', [(int) $a['id']]))];
 });
 /* The reporting officer (or HQ) confirms that the candidate contacted her: the mandatory reporting-relationship gate. */
 route('POST', '/activation/(\d+)/confirm-contact', function ($id) {
@@ -273,7 +279,7 @@ function activation_stage(array $a, int $done): string {
   return $done ? 'In progress, Day ' . $done . ' completed' : 'Not started';
 }
 route('GET', '/hq/activations', function () {
-  require_hq(); act_close_seated(); $route = isset(ACT_ROUTES[$_GET['route'] ?? '']) ? $_GET['route'] : 'ref3';
+  require_hq(); act_close_seated(); fw_auto_seat_due(); $route = isset(ACT_ROUTES[$_GET['route'] ?? '']) ? $_GET['route'] : 'ref3';
   $list = rows("SELECT a.*, u.first_name, u.last_name, u.has_photo, u.country_code, u.state_region, ou.name unit,
       (SELECT COUNT(*) FROM activation_progress p WHERE p.activation_id=a.id AND p.completed_at IS NOT NULL) done
     FROM activations a JOIN users u ON u.id=a.user_id JOIN org_units ou ON ou.id=a.org_unit_id WHERE a.route=? ORDER BY (a.status='submitted') DESC, (a.extension_status='requested') DESC, a.id DESC LIMIT 300", [$route]);

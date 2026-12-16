@@ -18,11 +18,11 @@ function position_title(string $code, string $network): string {
 /** Open a leadership seat (closing any seat the person already holds). New seats wait for the leader to accept the Agreement. */
 function seat_open(int $userId, string $position, string $network, int $unitId, string $area, string $status, int $byId, array $place = []): string {
   q('UPDATE seats SET ends_at=? WHERE user_id=? AND ends_at IS NULL', [now(), $userId]);
-  q("INSERT INTO seats (user_id,position_code,network,org_unit_id,area_label,status,appointed_by,starts_at,acceptance) VALUES (?,?,?,?,?,?,?,?,'pending')", [$userId, $position, $network, $unitId, $area, $status, $byId, now()]);
+  q("INSERT INTO seats (user_id,position_code,network,org_unit_id,area_label,status,appointed_by,starts_at,acceptance) VALUES (?,?,?,?,?,?,?,?,'pending')", [$userId, $position, $network, $unitId, $area, $status, $byId ?: null, now()]);
   // v109.46: the whole place of the seat (LGA or district, ward or community cluster, chapter), so the leadership map puts her in the right ward
   if ($place) try { q('UPDATE seats SET lga=?, community=?, chapter_id=COALESCE(?,chapter_id) WHERE user_id=? AND ends_at IS NULL', [mb_substr((string) ($place['lga'] ?? ''), 0, 120), mb_substr((string) ($place['community'] ?? ''), 0, 120), !empty($place['chapter_id']) ? (int) $place['chapter_id'] : null, $userId]); } catch (PDOException $e) { /* columns arrive with migration 048 */ }
   $title = position_title($position, $network) . ', ' . ($area !== '' ? $area : (string) val('SELECT name FROM org_units WHERE id=?', [$unitId]));
-  log_activity($byId, $userId, 'appointed', $title);
+  log_activity($byId ?: null, $userId, 'appointed', $title);
   notify($userId, 'appointment', 'You have been appointed ' . $title, 'WODDI HQ has recorded your leadership seat. Open WDOS to read and accept the Volunteer Leadership Agreement.', '#/appointment');
   return $title;
 }
@@ -190,21 +190,21 @@ function activation_score(array $a): array {
 }
 /** HQ approves: the candidate becomes a volunteer leader in the seat she applied for, and she and the person who referred her are told
  *  in the app, on the phone and by email. */
-function activation_approve(array $a, int $byId): string {
+function activation_approve(array $a, int $byId, bool $auto = false): string {
   $uid = (int) $a['user_id'];
   $title = seat_open($uid, $a['position_code'], $a['network'], (int) $a['org_unit_id'], $a['area_label'], 'appointed', $byId, ['lga' => $a['lga'] ?? '', 'community' => $a['community'] ?? '', 'chapter_id' => $a['chapter_id'] ?? null]);
   q("UPDATE activations SET status='completed', outcome='selected', decided_at=COALESCE(decided_at,?), decided_by=COALESCE(decided_by,?) WHERE id=?", [now(), $byId, (int) $a['id']]);
   $u = row('SELECT * FROM users WHERE id=?', [$uid]);
   $site = function_exists('app_origin') ? app_origin() : '';
   if ($u && filter_var($u['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local|example)$/', $u['email'])) {
-    $body = '<p>Dear ' . htmlspecialchars($u['first_name']) . ',</p><p>You passed your referral activation (Day 1 to Day 3) and WODDI Headquarters has approved you as <b>' . htmlspecialchars($title) . '</b>.</p>'
+    $body = '<p>Dear ' . htmlspecialchars($u['first_name']) . ',</p><p>' . ($auto ? 'You completed your referral activation (Day 1 to Day 3) and you are now <b>' : 'You passed your referral activation (Day 1 to Day 3) and WODDI Headquarters has approved you as <b>') . htmlspecialchars($title) . '</b>.</p>'
       . '<p>Sign in to WDOS to read and accept your Volunteer Leadership Agreement. Your leader dashboard opens straight after.</p><p>No Woman Is Left Out.</p>';
     mail_queue($u['email'], trim($u['first_name'] . ' ' . $u['last_name']), 'You are now a WODDI volunteer leader', mail_wrap('Congratulations, you are approved', $body, 'Open WDOS', $site . '/#/appointment'));
   }
   $ref = row('SELECT r.referrer_id, e.email, e.first_name FROM referrals r JOIN users e ON e.id=r.referrer_id WHERE r.user_id=?', [$uid]);
   if ($ref) {
     $who = trim(($u['first_name'] ?? '') . ' ' . ($u['last_name'] ?? ''));
-    notify((int) $ref['referrer_id'], 'activation', $who . ' is now a volunteer leader', 'HQ approved her as ' . $title . '. Thank you for bringing her in.', '#/');
+    notify((int) $ref['referrer_id'], 'activation', $who . ' is now a volunteer leader', ($auto ? 'She completed her activation and now serves as ' : 'HQ approved her as ') . $title . '. Thank you for bringing her in.', '#/');
     if (filter_var($ref['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local|example)$/', $ref['email']))
       mail_queue($ref['email'], (string) $ref['first_name'], $who . ' is now a WODDI volunteer leader', mail_wrap('Your candidate was approved', '<p>Dear ' . htmlspecialchars((string) $ref['first_name']) . ',</p><p>' . htmlspecialchars($who) . ' passed her referral activation (Day 1 to Day 3) and WODDI Headquarters approved her as <b>' . htmlspecialchars($title) . '</b>.</p><p>Thank you for bringing her in.</p>', 'Open my dashboard', $site . '/#/'));
   }
@@ -263,3 +263,74 @@ function run_referral_news(DateTimeImmutable $d): string {
   return "$n told";
 }
 
+
+/* v109.116 (Azeez, 16 Dec 2026): "HQ shouldn't give the final okay, the system should." A woman who finishes her referral activation
+ * (Day 1 to Day 3) is seated by WDOS itself, at once. HQ steps in only when the seat she chose is already held by a serving leader,
+ * so WDOS never puts two women in one seat; that case waits in the HQ register as before. The open activation (Day 1 to Day 7) is unchanged. */
+function fw_seat_holder(array $a): ?array {
+  $lvl = (string) val('SELECT level FROM positions WHERE code=?', [$a['position_code']]);
+  $sql = "SELECT s.user_id, u.first_name, u.last_name FROM seats s JOIN users u ON u.id=s.user_id WHERE s.ends_at IS NULL AND s.user_id<>? AND s.position_code=? AND s.network=? AND s.org_unit_id=?";
+  $p = [(int) $a['user_id'], $a['position_code'], $a['network'], (int) $a['org_unit_id']];
+  if ($lvl === 'chapter' && (int) ($a['chapter_id'] ?? 0)) { $sql .= ' AND s.chapter_id=?'; $p[] = (int) $a['chapter_id']; }
+  elseif (in_array($lvl, ['lga', 'community_cluster', 'chapter'], true)) { $sql .= ' AND s.area_label=?'; $p[] = (string) $a['area_label']; }
+  return row($sql . ' LIMIT 1', $p);
+}
+/** Seat her if she has finished and passed the referral activation and the seat is free. Returns the seat title, or null. */
+function fw_auto_seat(int $activationId): ?string {
+  $a = row('SELECT * FROM activations WHERE id=?', [$activationId]);
+  if (!$a || ($a['scheme'] ?? '') !== 'fw' || $a['route'] !== 'ref3' || $a['status'] !== 'submitted' || current_seat((int) $a['user_id'])) return null;
+  $st = fw_state($a); if (!$st['passed']) return null;
+  if ($h = fw_seat_holder($a)) {
+    if (!val("SELECT 1 FROM activity_log WHERE action='activation_seat_held' AND ref_type='activation' AND ref_id=?", [$activationId])) {      // HQ is told once
+      log_activity(null, (int) $a['user_id'], 'activation_seat_held', 'Seat already held by ' . trim($h['first_name'] . ' ' . $h['last_name']), 'activation', $activationId);
+      notify_hq('activation', 'Place a candidate: ' . trim((string) val("SELECT CONCAT(first_name,' ',last_name) FROM users WHERE id=?", [(int) $a['user_id']])), 'She finished her activation for ' . position_title($a['position_code'], $a['network']) . ', but ' . trim($h['first_name'] . ' ' . $h['last_name']) . ' already holds that seat. Choose another seat for her.', '#/referrals/activations/' . $activationId);
+    }
+    return null;
+  }
+  // one request wins: the activation moves on only if it is still waiting
+  if (q("UPDATE activations SET status='completed', decided_at=? WHERE id=? AND status='submitted'", [now(), $activationId])->rowCount() !== 1) return null;
+  try { $title = activation_approve($a, 0, true); } catch (Throwable $e) { q("UPDATE activations SET status='submitted', decided_at=NULL WHERE id=?", [$activationId]); throw $e; }
+  log_activity(null, (int) $a['user_id'], 'activation_auto_seated', $title, 'activation', $activationId);
+  return $title;
+}
+/** Every finished referral activation still waiting, seated by WDOS (run on each tick, and once for those finished before v109.116). */
+function fw_auto_seat_due(): int {
+  $n = 0;
+  foreach (rows("SELECT id FROM activations WHERE scheme='fw' AND route='ref3' AND status='submitted' ORDER BY id LIMIT 100") as $r)
+    try { if (fw_auto_seat((int) $r['id'])) $n++; } catch (Throwable $e) { error_log('[wdos auto-seat] ' . $e->getMessage()); }
+  return $n;
+}
+
+/* v109.116 (Azeez, 16 Dec 2026): the women a serving leader brought in before v109.115, filed as members, are told on the phone, in WDOS
+ * and by email that a volunteer leadership seat is waiting for them. Each woman is told once, in her WDOS language. */
+const LEAD_INVITE = [
+  'en' => ['You are invited to serve as a volunteer leader', '{1} brought you into WODDI as a volunteer leader. Open WDOS, choose your position and start a short three-day activation, with no test.', 'Dear {2},', 'Choose my position'],
+  'fr' => ['Vous êtes invitée à servir comme responsable bénévole', '{1} vous a fait entrer à WODDI comme responsable bénévole. Ouvrez WDOS, choisissez votre poste et commencez une courte activation de trois jours, sans examen.', 'Chère {2},', 'Choisir mon poste'],
+  'pt' => ['Está convidada a servir como líder voluntária', '{1} trouxe-a para a WODDI como líder voluntária. Abra o WDOS, escolha o seu cargo e comece uma curta ativação de três dias, sem teste.', 'Cara {2},', 'Escolher o meu cargo'],
+  'ar' => ['أنتِ مدعوة للخدمة كقائدة متطوعة', 'أحضرتكِ {1} إلى WODDI كقائدة متطوعة. افتحي WDOS واختاري منصبك وابدئي تفعيلاً قصيرًا لمدة ثلاثة أيام، بلا اختبار.', 'عزيزتي {2}،', 'اختيار منصبي'],
+  'sw' => ['Umealikwa kutumikia kama kiongozi wa kujitolea', '{1} alikuleta WODDI kama kiongozi wa kujitolea. Fungua WDOS, chagua nafasi yako na uanze uamilisho mfupi wa siku tatu, bila mtihani.', 'Mpendwa {2},', 'Chagua nafasi yangu'],
+];
+const LEAD_INVITE_URL = '#/?invite=lead';
+function lead_invite_waiting(): array {
+  $out = [];
+  foreach (rows("SELECT u.* FROM referrals r JOIN users u ON u.id=r.user_id WHERE u.status='active' AND r.referrer_id IS NOT NULL AND r.position_code=''
+      AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id=u.id AND n.url=?) ORDER BY u.id", [LEAD_INVITE_URL]) as $u)
+    if (function_exists('ref_lead_offer') && ($o = ref_lead_offer($u))) $out[] = ['user' => $u, 'offer' => $o];
+  return $out;
+}
+function lead_invite_send(): int {
+  $n = 0; $site = function_exists('app_origin') ? app_origin() : '';
+  foreach (lead_invite_waiting() as ['user' => $u, 'offer' => $o]) {
+    $L = LEAD_INVITE[$u['lang'] ?? 'en'] ?? LEAD_INVITE['en'];
+    $ref = $o['referrer'] . ($o['referrer_title'] !== '' ? ' (' . $o['referrer_title'] . ')' : '');
+    $body = str_replace('{1}', $ref, $L[1]);
+    notify((int) $u['id'], 'activation', $L[0], $body, LEAD_INVITE_URL);
+    if (!val('SELECT 1 FROM notifications WHERE user_id=? AND url=?', [(int) $u['id'], LEAD_INVITE_URL]))      // her in-app notices are off: keep the mark so she is told once
+      ins('INSERT INTO notifications (user_id,kind,title,body,url,created_at,read_at) VALUES (?,?,?,?,?,?,?)', [(int) $u['id'], 'activation', mb_substr($L[0], 0, 160), mb_substr($body, 0, 600), LEAD_INVITE_URL, now(), now()]);
+    if (filter_var($u['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local|example)$/', $u['email']))
+      mail_queue($u['email'], trim($u['first_name'] . ' ' . $u['last_name']), $L[0], mail_wrap($L[0], '<p' . (($u['lang'] ?? '') === 'ar' ? ' dir="rtl"' : '') . '>' . htmlspecialchars(str_replace('{2}', $u['first_name'], $L[2])) . '</p><p' . (($u['lang'] ?? '') === 'ar' ? ' dir="rtl"' : '') . '>' . htmlspecialchars($body) . '</p><p>No Woman Is Left Out.</p>', $L[3], $site . '/#/'));
+    log_activity(null, (int) $u['id'], 'lead_invited', 'Invited to take up the volunteer leadership seat she was referred for');
+    $n++;
+  }
+  return $n;
+}
