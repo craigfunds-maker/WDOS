@@ -1,6 +1,6 @@
 /* WDOS service worker: installable offline shell + push notifications.
  * Bump BUILD with every release. The page reloads itself once per build. */
-const BUILD = 'v109.113';
+const BUILD = 'v109.114';
 const CACHE = 'wdos-' + BUILD;
 const SHELL = ['/', '/index.html', '/manifest.json', '/assets/css/app.css', '/assets/favicon.svg',
   '/assets/fonts/inter-latin-wght-normal.woff2', '/assets/fonts/fraunces-latin-wght-normal.woff2',
@@ -12,6 +12,7 @@ const SHELL = ['/', '/index.html', '/manifest.json', '/assets/css/app.css', '/as
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
+    // v109.114: an older build's copy is removed, and a file is only ever read from this build's copy (see fetch)
     const had = (await caches.keys()).filter((k) => k.startsWith('wdos-') && k !== CACHE);
     await Promise.all(had.map((k) => caches.delete(k)));
     await self.clients.claim();
@@ -22,7 +23,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;   // the API is never cached
   if (e.request.mode === 'navigate') { e.respondWith(fetch(e.request).catch(() => caches.match('/index.html'))); return; }
-  e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request, /\.(js|json|css)$/.test(url.pathname) ? { cache: 'no-cache' } : {}).then((res) => {   // code and texts are checked with the server, never taken from a stale browser copy
+  e.respondWith(caches.open(CACHE).then((c) => c.match(e.request)).then((hit) => hit || fetch(e.request, /\.(js|json|css)$/.test(url.pathname) ? { cache: 'no-cache' } : {}).then((res) => {   // code and texts are checked with the server, never taken from a stale browser copy
 
     if (res.ok && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/js/'))) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return res;
