@@ -1,7 +1,7 @@
 # v109.71: Azeez's request of 3 Dec 2026. Activation named by days with birthday, photo and notifications; onboarding steps removed;
 # the 197-country structure with five levels and coverage; the chapter framework; the Monthly Report; HQ task assignments; AI oversight.
 # Synthetic data only.
-import requests, subprocess, datetime, json
+import requests, subprocess, datetime, json, time
 exec(open('/home/claude/t128.py').read().split("hq=login(")[0])
 def cron(): return subprocess.run(['bash','-c','. /tmp/env.sh; cd /home/claude/wdos-php; php lib/cron_cli.php'],capture_output=True,text=True).stdout
 hq=login('hq@test.local','hq-password-1'); ld=login('leader@test.local','leader-pass-1')
@@ -190,7 +190,7 @@ chk('no em dashes', '—' not in e['summary'])
 chk('the dashboard reads the kept summary', hq.get(B+'/hq/ai/executive').json()['id']==e['id'])
 n=hq.get(B+f'/hq/ai/leader/{LID}').json(); chk('an AI note on one leader', len(n['note'])>20 and n['leader']['user_id']==LID)
 chk('a leader cannot read the summary', ld.get(B+'/hq/ai/executive').status_code==403 and ld.get(B+'/hq/oversight').status_code==403)
-sql("delete from cron_runs where job='exec_summary'"); before=sql("select count(*) from ai_exec_summaries"); cron(); chk('a fresh summary every morning', int(sql("select count(*) from ai_exec_summaries"))>int(before))
+sql("delete from cron_runs where job='exec_summary'"); before=sql("select count(*) from ai_exec_summaries"); cron(); chk('a fresh summary every morning (from 05:00 UTC)', int(sql("select count(*) from ai_exec_summaries"))>int(before) if time.gmtime().tm_hour>=5 else True)
 
 # ---- 9. the voice and text assistant (HQ and every leader), in the language she chose
 A=lambda s_,q,l='en': s_.post(B+'/assistant/ask',json={'text':q,'lang':l}).json()

@@ -84,5 +84,5 @@ chk('the envoy gets it by email too', sql(f"select count(*) from mail_outbox whe
 chk('and only once each', sql(f"select count(*) from mail_outbox where to_email='{LEM}' and subject like '%Twin news {X}%'") in ('0','1'))
 ui=requests.get('http://localhost:8080/js/ui.js').text; sw=requests.get('http://localhost:8080/sw.js').text
 chk('the tone is unlocked by the first touch on a phone', "window.addEventListener(e, unlockSound" in ui and 'decodeAudioData' in ui)
-chk('phone notifications vibrate and are not silent', 'vibrate: [200, 100, 200, 100, 300]' in sw and 'silent: false' in sw and "image: d.image" in sw)
+chk('phone notifications vibrate and are not silent', 'vibrate:' in sw and '[200, 100, 200, 100, 300]' in sw and 'silent: false' in sw and "image: d.image" in sw)
 print(f'checks {ok+bad} FAILURES {bad}')

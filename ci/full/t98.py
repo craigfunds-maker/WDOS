@@ -37,7 +37,11 @@ h=[x for x in hq.get(B+'/hq/announcements').json()['items'] if x['id']==aid][0];
 # scheduled
 r=hq.post(B+'/hq/announcements',json={'title':'Later note','body':'This goes later.','chapter':cid,'scheduled_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(time.time()+3600))}); sid=r.json()['id']; chk('schedule for later', r.ok and r.json().get('scheduled_at') and r.json()['recipients']==0, r.text)
 chk('not visible before its time', not any(x['id']==sid for x in s1.get(B+'/announcements').json()['items']))
-sql(f"update announcements set scheduled_at=date_sub(utc_timestamp(), interval 1 minute) where id={sid}"); sql("update app_settings set v='0' where k='auto_tick'"); hq.get(B+'/notifications/pulse'); time.sleep(3)
+sql(f"update announcements set scheduled_at=date_sub(utc_timestamp(), interval 1 minute) where id={sid}"); sql("update app_settings set v='0' where k='auto_tick'"); hq.get(B+'/notifications/pulse')
+# the tick runs every automation before the announcements, which now takes longer than a few seconds: wait for it
+for _ in range(60):
+  if sql(f"select sent_at is not null from announcements where id={sid}")=='1': break
+  time.sleep(1)
 chk('sent automatically when due', sql(f"select sent_at is not null, recipients from announcements where id={sid}")=='1\t3', sql(f"select sent_at, recipients from announcements where id={sid}"))
 chk('past schedule refused', hq.post(B+'/hq/announcements',json={'title':'Old note','body':'xxxx','scheduled_at':'2020-01-01T00:00:00Z'}).status_code==422)
 # community
@@ -73,8 +77,9 @@ chk('auto report reaches chapter', rp['level']=='chapter' and row and row[0]['me
 rl=L.get(B+'/reports/auto').json(); chk('leader report limited to own chapter', sum(x['members'] for x in rl['rows'])==3, rl['rows'])
 chk('member cannot open report', s1.get(B+'/reports/auto').status_code==403)
 # capacity by country
-chk('country capacity', hq.post(B+'/policy',json={'key':'chapter_capacity@NG','value':'35'}).ok and hq.get(B+f'/chapters/{cid}').json()['chapter']['capacity']==35 and hq.get(B+'/policy').json()['capacity_by_country'][0]['capacity']==35)
-hq.post(B+'/policy',json={'key':'chapter_capacity@NG','value':'0'}); chk('country capacity removed', hq.get(B+f'/chapters/{cid}').json()['chapter']['capacity']==50)
+# decision D03 (3 Dec 2026): every chapter holds 30 to 50 members in every country, so a country figure is refused
+r=hq.post(B+'/policy',json={'key':'chapter_capacity@NG','value':'35'}); chk('a country capacity is refused (D03)', r.status_code==409 and r.json().get('error')=='d03', r.text)
+chk('the chapter keeps the 50 maximum', hq.get(B+f'/chapters/{cid}').json()['chapter']['capacity']==50 and not hq.get(B+'/policy').json()['capacity_by_country'])
 # recovery
 chk('leader recovery off by default', L.post(B+f"/leader/members/{u1['id']}/reset-pin",json={}).status_code==403)
 hq.post(B+'/policy',json={'key':'recovery_by_leader','value':'on'})
