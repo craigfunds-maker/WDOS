@@ -42,10 +42,12 @@ if not rid:
 if rid:
   chk('her report is on her profile', any(str(x_['id'])==rid for x_ in cl.get(B+f'/team/{a}').json()['reports']))
   chk('the country leader can open it', cl.get(B+f'/reporting/report/{rid}').ok)
-# 4. a meeting with chosen leaders
+# 4. a meeting with chosen leaders (dates relative to today: the meetings list shows what is still to come)
+import datetime as _dt
+_t119_at=lambda d,h=0:(_dt.datetime.now(_dt.UTC).replace(hour=10,minute=0,second=0,microsecond=0)+_dt.timedelta(days=d,hours=h)).strftime('%Y-%m-%dT%H:%M:%SZ')
 r=cl.get(B+'/meetings').json(); key=[k for k in r['audiences'] if k.startswith('people:')]
 chk('"Leaders I choose" offered', key==['people:WGMN'], r['audiences'])
-body={'title':'Check-in with Abia','mode':'virtual','location':'https://meet.google.com/abc-defg-hij','starts_at':'2026-12-02T10:00:00Z','ends_at':'2026-12-02T11:00:00Z','audience':'people:WGMN'}
+body={'title':'Check-in with Abia','mode':'virtual','location':'https://meet.google.com/abc-defg-hij','starts_at':_t119_at(2),'ends_at':_t119_at(2,1),'audience':'people:WGMN'}
 chk('no invitees refused', cl.post(B+'/meetings',json=body|{'invitees':[]}).status_code==422)
 chk('other network refused', cl.post(B+'/meetings',json=body|{'invitees':[x]}).status_code==403)
 r=cl.post(B+'/meetings',json=body|{'invitees':[a]}); chk('meeting with her', r.ok and r.json()['invited']==1, r.text); mid=r.json().get('id')

@@ -40,7 +40,7 @@ r=up(ld,'big9.pdf',b'%PDF-1.4'+b'7'*(1300*1024),'report'); chk('1.3 MB pdf store
 chk('signed-out cannot upload', anon.post(B+'/files',json={'name':'a.pdf','data':base64.b64encode(PDF).decode()}).status_code==401)
 # ---- report document required, viewable, HQ told
 rid=ld.post(B+'/reporting/open',json={'template':'monthly_leadership'}).json().get('id'); chk('report opened', bool(rid))
-r=ld.post(B+f'/reporting/report/{rid}/submit',json={}).json(); chk('submit blocked without document', r['submitted'] is False and any('PDF or Word' in e for e in r['errors']), r)
+r=ld.post(B+f'/reporting/report/{rid}/submit',json={}).json(); chk('v109.71: the Monthly Report form is the report; its required parts block submission, not a missing document', r['submitted'] is False and not any('PDF or Word' in e for e in r['errors']) and any('Required' in e for e in r['errors']), r)
 r=ld.post(B+f'/reporting/report/{rid}/documents',json={'file_id':pdf_id}); chk('document attached', r.ok and len(r.json()['documents'])==1, r.text)
 r=hq.post(B+f'/reporting/report/{rid}/documents',json={'file_id':pdf_id}); chk('someone else cannot attach to this report', r.status_code in (403,422), r.status_code)
 r=ld.post(B+f'/reporting/report/{rid}/submit',json={}).json(); chk('document no longer blocks', not any('PDF or Word' in e for e in r.get('errors',[])), r)
@@ -139,8 +139,11 @@ act=p.get(B+'/activation').json()['activation']; chk('the referred person is in 
 home=ev.get(B+'/envoy/home').json(); chk('envoy sees the person and her activation', home['kpis']['referred']==1 and home['people'][0]['activation']['status']=='in_progress', home['people'])
 zid=home['people'][0]['id']
 r=ev.post(B+'/dm/send',json={'body':'Welcome Zainab. Day 1 is open: start today.','audience':{'people':[zid]}}); chk('envoy messages her referral', r.ok, r.text)
-r=ev.post(B+'/dm/send',json={'body':'hi','audience':{'people':[lid]}}); chk('envoy cannot message leaders', r.status_code==422)
-k=hq.get(B+'/hq/envoys').json(); chk('HQ sees envoy KPIs', k['totals']['referred']==1 and k['envoys'][0]['kpis']['messages_sent_30']==1 and k['totals']['envoys']==1, k['totals'])
+# v109.68 (the Founder's review): an envoy also writes to her Country Representatives and her state's Coordinators, whom she works alongside
+r=ev.post(B+'/dm/send',json={'body':'hi','audience':{'people':[lid]}}); chk('envoy can message her Country Representative', r.ok, r.text)
+oid=int(sql("select id from users where email='outside.t108@example.org'"))
+r=ev.post(B+'/dm/send',json={'body':'hi','audience':{'people':[oid]}}); chk('envoy cannot message someone outside her circle', r.status_code==422, r.text)
+k=hq.get(B+'/hq/envoys').json(); chk('HQ sees envoy KPIs', k['totals']['referred']==1 and k['envoys'][0]['kpis']['messages_sent_30']==2 and k['totals']['envoys']==1, k['totals'])
 t=hq.post(B+'/tasks',json={'title':'Share your link in three groups','assignees':[me['id']]}); chk('HQ assigns a task to the envoy', t.ok, t.text)
 chk('envoy sees the task', ev.get(B+'/envoy/home').json()['tasks']['open']==1)
 chk('suspend envoy', hq.post(B+f'/hq/envoys/{me["id"]}',json={'active':False}).ok and S().get(B+'/ref/'+code).status_code==404)

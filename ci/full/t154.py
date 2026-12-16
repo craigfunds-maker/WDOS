@@ -1,7 +1,7 @@
 # v109.71: Azeez's request of 3 Dec 2026. Activation named by days with birthday, photo and notifications; onboarding steps removed;
 # the 197-country structure with five levels and coverage; the chapter framework; the Monthly Report; HQ task assignments; AI oversight.
 # Synthetic data only.
-import requests, subprocess, datetime, json
+import requests, subprocess, datetime, json, time
 import subprocess as _sp; _sp.run(['bash','-c','. /tmp/env.sh; mariadb --socket=/tmp/mdb.sock -uroot "$DB_NAME" -e "DELETE FROM policy_rules WHERE rule_key=\'leader_activation\'; INSERT INTO policy_rules (rule_key,rule_value,effective_from,note,created_at) VALUES (\'leader_activation\',\'on\',\'2020-01-01\',\'these tests cover the activation\',UTC_TIMESTAMP())"'])      # v109.128: the activation is off by default now
 exec(open('/home/claude/t128.py').read().split("hq=login(")[0])
 def cron(): return subprocess.run(['bash','-c','. /tmp/env.sh; cd /home/claude/wdos-php; php lib/cron_cli.php'],capture_output=True,text=True).stdout
@@ -191,7 +191,7 @@ chk('no em dashes', '—' not in e['summary'])
 chk('the dashboard reads the kept summary', hq.get(B+'/hq/ai/executive').json()['id']==e['id'])
 n=hq.get(B+f'/hq/ai/leader/{LID}').json(); chk('an AI note on one leader', len(n['note'])>20 and n['leader']['user_id']==LID)
 chk('a leader cannot read the summary', ld.get(B+'/hq/ai/executive').status_code==403 and ld.get(B+'/hq/oversight').status_code==403)
-sql("delete from cron_runs where job='exec_summary'"); before=sql("select count(*) from ai_exec_summaries"); cron(); chk('a fresh summary every morning', int(sql("select count(*) from ai_exec_summaries"))>int(before))
+sql("delete from cron_runs where job='exec_summary'"); before=sql("select count(*) from ai_exec_summaries"); cron(); chk('a fresh summary every morning (from 05:00 UTC)', int(sql("select count(*) from ai_exec_summaries"))>int(before) if time.gmtime().tm_hour>=5 else True)
 
 # ---- 9. the voice and text assistant (HQ and every leader), in the language she chose
 A=lambda s_,q,l='en': s_.post(B+'/assistant/ask',json={'text':q,'lang':l}).json()

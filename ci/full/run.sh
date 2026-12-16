@@ -31,7 +31,8 @@ echo "== t93 then t96 (t96 continues from t93)"; bash reset.sh >/dev/null 2>&1; 
 o=$(python3 t96.py 2>&1); echo "$o" | tail -1; echo "$o" | grep -aq "FAILURES 0" || { echo "::error::t96 failed"; echo "$o" | grep -aE "FAIL|Traceback" | head; fails=$((fails+1)); }
 echo "== t106 (email off)"; run t106.py
 echo "== t107 without an AI key"; run t107.py nokey
-start "AI_MOCK_URL=http://127.0.0.1:8099"; echo "== t107 with the stand-in AI"; run t107.py mock
+# with email on, as the suites from t144 on expect (they read the meeting and acknowledgement emails)
+start "$MAIL AI_MOCK_URL=http://127.0.0.1:8099"; echo "== t107 with the stand-in AI"; run t107.py mock
 echo "== t113 work check (stand-in AI)"; run t113.py
 echo "== t144 meeting fliers (stand-in AI)"; run t144.py
 echo "== t145 meetings through WDOS (stand-in AI)"; run t145.py

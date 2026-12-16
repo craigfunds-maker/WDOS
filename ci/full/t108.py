@@ -140,8 +140,11 @@ act=p.get(B+'/activation').json()['activation']; chk('the referred person is in 
 home=ev.get(B+'/envoy/home').json(); chk('envoy sees the person and her activation', home['kpis']['referred']==1 and home['people'][0]['activation']['status']=='in_progress', home['people'])
 zid=home['people'][0]['id']
 r=ev.post(B+'/dm/send',json={'body':'Welcome Zainab. Day 1 is open: start today.','audience':{'people':[zid]}}); chk('envoy messages her referral', r.ok, r.text)
-r=ev.post(B+'/dm/send',json={'body':'hi','audience':{'people':[lid]}}); chk('envoy cannot message leaders', r.status_code==422)
-k=hq.get(B+'/hq/envoys').json(); chk('HQ sees envoy KPIs', k['totals']['referred']==1 and k['envoys'][0]['kpis']['messages_sent_30']==1 and k['totals']['envoys']==1, k['totals'])
+# v109.68 (the Founder's review): an envoy also writes to her Country Representatives and her state's Coordinators, whom she works alongside
+r=ev.post(B+'/dm/send',json={'body':'hi','audience':{'people':[lid]}}); chk('envoy can message her Country Representative', r.ok, r.text)
+oid=int(sql("select id from users where email='outside.t108@example.org'"))
+r=ev.post(B+'/dm/send',json={'body':'hi','audience':{'people':[oid]}}); chk('envoy cannot message someone outside her circle', r.status_code==422, r.text)
+k=hq.get(B+'/hq/envoys').json(); chk('HQ sees envoy KPIs', k['totals']['referred']==1 and k['envoys'][0]['kpis']['messages_sent_30']==2 and k['totals']['envoys']==1, k['totals'])
 t=hq.post(B+'/tasks',json={'title':'Share your link in three groups','assignees':[me['id']]}); chk('HQ assigns a task to the envoy', t.ok, t.text)
 chk('envoy sees the task', ev.get(B+'/envoy/home').json()['tasks']['open']==1)
 chk('suspend envoy', hq.post(B+f'/hq/envoys/{me["id"]}',json={'active':False}).ok and S().get(B+'/ref/'+code).status_code==404)

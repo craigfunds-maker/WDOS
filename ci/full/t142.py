@@ -46,15 +46,18 @@ chk('her email is free again', sql("select count(*) from users where email='dele
 chk('she is signed out everywhere', sql(f"select count(*) from sessions where user_id={lid}")=='0')
 # ---------------- meetings
 s2,r,b2=reg(); assert r.ok, r.text; u2=r.json()['user']; sql(f"update users set country_code='KE', tz='' where id={u2['id']}")
-r=hq.post(B+'/meetings',json={'title':'Edit me','mode':'virtual','location':'https://meet.google.com/abc-defg-hij','starts_at':'2026-12-10T09:00:00Z','ends_at':'2026-12-10T10:00:00Z','audience':'members:WGMN','agenda':'One'}); mid=r.json()['id']
+# dates relative to today, so the meeting is still to come whenever the suite runs (the delete notice is only for meetings still to come)
+_day=lambda d:(datetime.datetime.now(U)+datetime.timedelta(days=d)).strftime('%Y-%m-%d')
+D1, D2 = _day(5), _day(6)
+r=hq.post(B+'/meetings',json={'title':'Edit me','mode':'virtual','location':'https://meet.google.com/abc-defg-hij','starts_at':f'{D1}T09:00:00Z','ends_at':f'{D1}T10:00:00Z','audience':'members:WGMN','agenda':'One'}); mid=r.json()['id']
 sql(f"insert into app_settings (k,v) values ('meet_day_{mid}','x')")
-r=hq.post(B+f'/meetings/{mid}/edit',json={'title':'Edited forum','mode':'virtual','location':'https://meet.google.com/new-link-abc','starts_at':'2026-12-11T13:00:00Z','ends_at':'2026-12-11T14:00:00Z','agenda':'Two'})
+r=hq.post(B+f'/meetings/{mid}/edit',json={'title':'Edited forum','mode':'virtual','location':'https://meet.google.com/new-link-abc','starts_at':f'{D2}T13:00:00Z','ends_at':f'{D2}T14:00:00Z','agenda':'Two'})
 mm=hq.get(B+f'/meetings/{mid}').json()['meeting']
-chk('HQ changes a meeting', r.ok and mm['title']=='Edited forum' and mm['location']=='https://meet.google.com/new-link-abc' and mm['starts_at']=='2026-12-11 13:00:00' and mm['agenda']=='Two', r.text)
+chk('HQ changes a meeting', r.ok and mm['title']=='Edited forum' and mm['location']=='https://meet.google.com/new-link-abc' and mm['starts_at']==f'{D2} 13:00:00' and mm['agenda']=='Two', r.text)
 chk('those invited are told the new time, each in her own time', '16:00 EAT (UTC+3)' in sql(f"select body from notifications where user_id={u2['id']} and title='Meeting changed: Edited forum'"), sql(f"select body from notifications where user_id={u2['id']} and title like 'Meeting changed%'"))
 chk('a new time sets the reminders going again', sql(f"select count(*) from app_settings where k='meet_day_{mid}'")=='0')
 chk('a member who is not the host cannot change it', s1.post(B+f'/meetings/{mid}/edit',json={'title':'Mine','starts_at':tt(days=3),'ends_at':tt(days=3,hours=1),'location':'x'}).status_code==403)
-chk('the end must be after the start', hq.post(B+f'/meetings/{mid}/edit',json={'title':'Edited forum','location':'https://x.y','starts_at':'2026-12-11T13:00:00Z','ends_at':'2026-12-11T12:00:00Z'}).status_code==422)
+chk('the end must be after the start', hq.post(B+f'/meetings/{mid}/edit',json={'title':'Edited forum','location':'https://x.y','starts_at':f'{D2}T13:00:00Z','ends_at':f'{D2}T12:00:00Z'}).status_code==422)
 s1.post(B+f'/meetings/{mid}/rsvp',json={'answer':'yes'})
 chk('deleting a meeting needs confirmation', hq.post(B+f'/meetings/{mid}/delete',json={}).status_code==422)
 r=hq.post(B+f'/meetings/{mid}/delete',json={'confirm':True}); chk('HQ deletes a meeting', r.ok and hq.get(B+f'/meetings/{mid}').status_code==404, r.text)
