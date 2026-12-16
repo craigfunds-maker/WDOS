@@ -42,7 +42,7 @@ export async function render(root) {
   const seg = h('div');
   const hero = h('section', { class: 'hero' }, h('div', { class: 'grow' }, h('h1', { class: 'display', text: tf('{1}, {2}', greeting(), u.first_name) }),
     h('p', { text: tf('{1}. Here is where both networks stand.', new Date().toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) })), seg);
-  const kpis = h('div', { class: 'row row--5' }), presBox = h('div', {}, sk.rows(3));
+  const kpis = h('div', { class: 'row row--4' }), presBox = h('div', {}, sk.rows(3));
   /* Operations: figures the readiness checklist asks HQ to watch. Each line says plainly when WDOS has nothing to measure yet. */
   const ops = h('div', {}, sk.rows(4)), terms = h('div', {}, sk.rows(3));
   const line = (label, value, note, tone) => h('div', {}, h('div', { class: 'grow' }, h('b', { text: label }), note ? h('small', { text: note }) : null), h('span', { class: 'tag' + (tone ? ' tag--' + tone : ''), text: value }));
@@ -87,6 +87,10 @@ export async function render(root) {
     kpis.replaceChildren(
       (() => { const k = kpi('globe', t('Countries we are in'), P.total, [h('span', { text: P.WGMN != null ? tf('WGMN {1} · WNNN {2} · both {3}', fmt(P.WGMN), fmt(P.WNNN), fmt(P.both)) : tf('Africa {1} · diaspora {2}', fmt(P.africa), fmt(P.diaspora)) })]); k.classList.add('kpi--link'); k.tabIndex = 0; k.setAttribute('role', 'button');
         const go = () => presBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); k.addEventListener('click', go); k.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); return k; })(),
+      /* v109.113: the Founder wants each network's countries in plain sight, as their own tiles */
+      ...(P.WGMN != null ? [['WGMN', P.WGMN, P.WGMN_only], ['WNNN', P.WNNN, P.WNNN_only]].map(([net, n, only]) => {
+        const k = kpi('globe', tf('{1} countries', net), n, [h('span', { text: tf('{1} {2} only · {3} with both networks', fmt(only), net, fmt(P.both)) })]); k.classList.add('kpi--link'); k.tabIndex = 0; k.setAttribute('role', 'button');
+        const go = () => presBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); k.addEventListener('click', go); k.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); return k; }).concat([kpi('globe', t('Both networks'), P.both, [h('span', { text: t('Countries with WGMN and WNNN, counted once in the total') })])]) : []),
       kpi('award', t('Volunteer leaders'), g.total, [h('span', { text: tf('WGMN {1} · WNNN {2}', fmt(N.WGMN.total), fmt(N.WNNN.total)) + ' · ' + (g.countries === 1 ? t('1 country') : tf('{1} countries', fmt(g.countries))) })], '#/members?kind=leaders' + C),
       ...['WGMN', 'WNNN'].map((net) => kpi('users', tf('{1} leaders', net), N[net].total, [h('span', { text: (N[net].countries === 1 ? t('1 country') : tf('{1} countries', fmt(N[net].countries))) + ' · ' + tf('Country level {1} · below {2} · {3} signed in this week', fmt(N[net].country), fmt(N[net].below), fmt(N[net].active_7d)) })], '#/members?kind=leaders&seat_network=' + net + C)),
       kpi('globe', t('WODDI Envoys'), E.total, [h('span', { text: tf('{1} signed in this week', fmt(E.active_7d)) + ' · ' + (E.countries === 1 ? t('1 country') : tf('{1} countries', fmt(E.countries))) })], '#/envoys'));
@@ -146,7 +150,7 @@ export async function render(root) {
     card('Recent activity', null, feed));
 
   async function load() {
-    seg.replaceChildren(); kpis.replaceChildren(sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi()); feed.replaceChildren(sk.rows(5));
+    seg.replaceChildren(); kpis.replaceChildren(sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi(), sk.kpi()); feed.replaceChildren(sk.rows(5));
     let d;
     try { d = await api('/hq/dashboard?days=' + days); }
     catch (e) { feed.replaceChildren(empty('x', 'Could not load this', e.message, h('button', { class: 'btn btn--quiet btn--s', onclick: load }, 'Try again'))); loadGlance(); return; }
