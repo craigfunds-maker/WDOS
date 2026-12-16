@@ -74,7 +74,10 @@ def reg(*a, **k):
   out=_reg_fw(*a, **k); sql("update activations set scheme='v1' where scheme='fw'"); return out
 c1,u1=reg('c1@test.local',{'code':code}); chk('candidate has activation', u1['todo']['activation'], u1['todo'])
 c2,u2=reg('c2@test.local',{'position':'district_coordinator','category':'individual','name':'Mrs Ade'}); a2=c2.get(B+'/activation').json()['activation']; chk('form referral', a2['role_title']=='LGA / District Coordinator' and a2['unit']=='Ikeja, Lagos' and a2['referrer']=='Mrs Ade', a2 and (a2['role_title'],a2['unit']))
-c3,u3=reg('c3@test.local',{'code':rf['links'][0]['code']}); chk('member link no activation', not u3['todo']['activation'] and sql("select count(*) from referrals where user_id=%d"%u3['id'])=='1')
+# v109.115: a serving leader's own link brings a volunteer leader candidate, so joining through it needs a seat below hers
+r=requests.post(B+'/auth/register',headers=H,json={'network':'WGMN','first_name':'Cand','last_name':'c3x','dob':'1985-03-03','phone':'+2348012345678','country_id':int(sql("select id from org_units where level='country' and country_code='NG'")),'state_id':lagos,'lga':'Ikeja','community':'Alausa','email':'c3x@test.local','password':'candidate-1','consent':True,'referral':{'code':rf['links'][0]['code']}})
+chk('leader link without a position is refused', r.status_code==422 and r.json().get('error')=='position', r.text)
+c3,u3=reg('c3@test.local',{'code':rf['links'][0]['code'],'position':'district_coordinator'}); chk('leader link starts her activation', u3['todo']['activation'] and sql("select count(*) from referrals where user_id=%d"%u3['id'])=='1')
 c4,u4=reg('c4@test.local',None); chk('plain signup', not u4['todo']['activation'])
 a=c1.get(B+'/activation').json()['activation']; chk('activation view', a['route']=='ref3' and len(a['days'])==1 and not a['content']['complete'] and a['unit']=='Lagos', a['content'])
 r=c1.post(B+'/activation/day/1',json={'reached_end':False,'complete':True}); chk('day needs reading', r.status_code==422, r.text)
@@ -94,7 +97,7 @@ c1.post(B+'/activation/day/2',json={'reached_end':True,'answers':{'why':'draft'}
 assert c1.post(B+'/activation/day/2',json={'reached_end':True,'answers':{'why':'To serve'},'acked':[0],'complete':True}).ok; assert c1.post(B+'/activation/day/3',json={'complete':True}).ok
 r=c1.post(B+'/activation/assessment',json={'statements':{'1':'yes'},'short_answers':{'1':'x'},'confirmations':[1],'readiness':'ready','signature_name':'Cand c1'}); chk('all statements needed', r.status_code==422)
 r=c1.post(B+'/activation/assessment',json={'statements':{'1':'yes','2':'clarify'},'short_answers':{'1':'x'},'confirmations':[1],'readiness':'ready','signature_name':'Cand c1'}); chk('assessment submitted', r.ok, r.text)
-reg_=hq.get(B+'/hq/activations?route=ref3').json(); chk('register', reg_['counts']['registered']==2 and reg_['counts']['awaiting_review']==1, reg_['counts']); aid=[x for x in reg_['items'] if x['status']=='submitted'][0]['id']
+reg_=hq.get(B+'/hq/activations?route=ref3').json(); chk('register', reg_['counts']['registered']==3 and reg_['counts']['awaiting_review']==1, reg_['counts']); aid=[x for x in reg_['items'] if x['status']=='submitted'][0]['id']
 v=hq.get(B+f'/hq/activations/{aid}').json()['activation']; chk('hq candidate view', v['existing']['statements']['2']=='clarify' and v['candidate']['email']=='c1@test.local')
 chk('leader cannot open register', lead.get(B+'/hq/activations').status_code==403)
 chk('return', hq.post(B+f'/hq/activations/{aid}',json={'action':'return','note':'Clarify statement 2'}).ok); a=c1.get(B+'/activation').json()['activation']; chk('candidate sees return', a['status']=='returned' and a['return_note']=='Clarify statement 2' and a['outcome']=='')
