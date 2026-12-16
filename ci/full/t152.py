@@ -208,7 +208,8 @@ chk('an HQ login without strategy cannot either', hq3.get(B+'/hq/command').statu
 r=hq.post(B+'/hq/briefing/now',json={}); chk('the morning briefing is made and sent', r.ok and r.json()['sent']>=1 and set(r.json()['briefing'])>={'achievements','outstanding','risks','decisions'}, r.text[:300])
 chk('HQ chooses who receives it', hq.post(B+'/hq/briefing/settings',json={'to':[hq2_id,ng and leader_id]}).json()['to']==[hq2_id])
 sql("delete from cron_runs where job='ofw_briefing'"); sql("delete from briefings")
-out=cron(); chk('the daily briefing runs by itself once a day', sql("select count(*) from briefings")=='1' and sql(f"select count(*) from notifications where user_id={hq2_id} and title='Your WDOS morning briefing'")>='1', out[-300:])
+out=cron(); _lagos_hour=int(sql("select hour(convert_tz(utc_timestamp(),'+00:00','+01:00'))"))   # the briefing goes from 07:00 Lagos time
+chk('the daily briefing runs by itself once a day (from 07:00 Lagos time)', (sql("select count(*) from briefings")=='1' and sql(f"select count(*) from notifications where user_id={hq2_id} and title='Your WDOS morning briefing'")>='1') if _lagos_hour>=7 else sql("select count(*) from briefings")=='0', out[-300:])
 
 # ===== 40, register =====
 ad=hq.get(B+'/hq/adoption').json(); chk("the Founder's ten weighted areas", len(ad['framework'])==10 and sum(f['weight'] for f in ad['framework'])==100 and abs(ad['weighted_target']-88.45)<0.01, ad['weighted_target'])
