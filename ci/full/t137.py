@@ -2,7 +2,7 @@
 # A referred woman (Envoy, Country Representative or any leader's link, or a person she names) does Days 1 to 3; only a woman with no
 # referral does Days 1 to 7; a seated leader does none. Tasks keep evidence, scores, reviewer and remarks; the three gates; pass 80;
 # Pending Corrections and resubmission; Requiring Support; compliance breach; HQ activates only when both stages pass and all evidence
-# is verified; the scores show on the HQ dashboard, the HQ register, the envoy's and the referring leader's dashboards. Synthetic data only.
+# is verified (v109.115: the 3-Day route is easy: no pass mark, no marked quiz, no officer gate); the scores show on the HQ dashboard, the HQ register, the envoy's and the referring leader's dashboards. Synthetic data only.
 import requests, subprocess, time
 X=str(int(time.time()))[-6:]; B='http://localhost:8080/api'; H={'X-WDOS':'1'}; ok=0; bad=0
 def chk(n,c,x=''):
@@ -51,39 +51,31 @@ chk('a seated leader does no activation', r.status_code==409 and sql(f"select co
 v=c1.get(B+'/activation').json()['activation']
 chk('her activation shows the framework: 5 tasks on Days 1 to 3', v['scheme']=='fw' and [t['key'] for t in v['fw']['tasks']]==['consent','setup','access','orientation','contact','priorities'], v.get('fw',{}).get('tasks'))
 chk('WDOS records her verified sign-in by itself (gate)', v['fw']['gates']['access'] and [t for t in v['fw']['tasks'] if t['key']=='access'][0]['score']==20, v['fw']['gates'])
-chk('the quiz is sent without its answers', all(set(q)=={'q','options'} for q in v['quiz_a']) and len(v['quiz_a'])==10)
+chk('v109.115: the 3-Day quiz is practice: each question carries its answer', all(set(q)=={'q','options','answer'} for q in v['quiz_a']) and len(v['quiz_a'])==10)
+chk('v109.115: the 3-Day route has no pass mark and no officer-confirmation gate', v['fw']['easy'] and v['fw']['pass_mark'] is None and 'reporting' not in v['fw']['gates'], v['fw']['gates'])
 chk('her reporting officer is offered: the State Coordinator above the Uyo seat, then HQ', [o['id'] for o in v['officers']]==[sc_id,0], v['officers'])
 chk('due dates run Day 1 to Day 3 from her start', [t['due_on'] for t in v['fw']['tasks']][0] < [t['due_on'] for t in v['fw']['tasks']][-1])
-r=c1.post(B+'/activation/task/orientation',json={'read':True,'quiz':[0]*10}); chk('Day 2 waits for Day 1', r.status_code==409 and r.json()['error']=='order', r.text)
-r=c1.post(B+'/activation/task/consent',json={'consent':True,'compliance':True,'signature':'Envoyref Fw'}); chk('Day 1 needs every tick', r.status_code==422 and r.json()['error']=='kit', r.text)
-r=c1.post(B+'/activation/task/consent',json={'consent':True,'compliance':True,'kit':True,'signature':'Envoyref Fw'}); chk('Day 1 sent', r.ok and r.json()['auto_score']==15, r.text); setup_done(c1,c1_id)
+r=c1.post(B+'/activation/task/orientation',json={'read':True}); chk('Day 2 waits for Day 1', r.status_code==409 and r.json()['error']=='order', r.text)
+r=c1.post(B+'/activation/task/consent',json={'consent':True,'signature':'Envoyref Fw'}); chk('Day 1 still needs her consent and the volunteer rules', r.status_code==422 and r.json()['error']=='compliance', r.text)
+r=c1.post(B+'/activation/task/consent',json={'consent':True,'compliance':True,'signature':'Envoyref Fw'}); chk('Day 1 sent with two ticks and her name: full 20', r.ok and r.json()['auto_score']==20, r.text); setup_done(c1,c1_id)
 right=[0,1,1,0,1,0,1,1,0,2]
-r=c1.post(B+'/activation/task/orientation',json={'read':True,'quiz':right[:9]}); chk('every orientation question must be answered', r.status_code==422)
-r=c1.post(B+'/activation/task/orientation',json={'read':True,'quiz':right[:8]+[1,2]}); chk('9 of 10 right gives 27 of 30', r.ok and r.json()['auto_score']==27, r.text)
-r=c1.post(B+'/activation/task/orientation',json={'read':True,'quiz':right}); chk('a sent task cannot be sent again until HQ returns it', r.status_code==409)
-r=c1.post(B+'/activation/task/contact',json={'officer':other_id,'how':'Phone','when':'22 Nov','agreed':'We agreed weekly calls'}); chk('only an officer above the seat can be named', r.status_code==422, r.text)
-r=c1.post(B+'/activation/task/contact',json={'officer':sc_id,'how':'Phone call','when':'22 Nov, 10am','agreed':'We agreed a weekly call and my first ward visits.','counterpart':'WNNN State Lead'}); chk('Day 3 contact sent', r.ok and r.json()['auto_score']==10, r.text)
+r=c1.post(B+'/activation/task/orientation',json={'read':True}); chk('orientation: read it, no questions to pass, full 30', r.ok and r.json()['auto_score']==30, r.text)
+r=c1.post(B+'/activation/task/orientation',json={'read':True}); chk('a sent task cannot be sent again until HQ returns it', r.status_code==409)
+r=c1.post(B+'/activation/task/contact',json={'officer':other_id}); chk('only an officer above the seat can be named', r.status_code==422, r.text)
+r=c1.post(B+'/activation/task/contact',json={'officer':sc_id,'how':'Phone call'}); chk('Day 3 contact: naming her leader is enough, full 20', r.ok and r.json()['auto_score']==20, r.text)
 chk('her reporting officer is told', sql(f"select count(*) from notifications where user_id={sc_id} and title like 'Envoyref%contacted you'")=='1')
-r=c1.post(B+'/activation/task/priorities',json={'priorities':['Visit every ward in Uyo LGA this month','Fill the vacant ward seats with referrals','Hold the first LGA leaders meeting'],'vacancies':'Ward seats in Ikono 1 and Offot 1'}); chk('priorities sent', r.ok and r.json()['auto_score']==10, r.text)
-st=r.json()['state']; chk('score 15+20+27+10+10 = 82, but the reporting gate is not met, so not passed', st['score']==82 and st['passed'] is False and st['gates']['reporting'] is False, st)
+r=c1.post(B+'/activation/task/priorities',json={'priorities':['Visit every ward in Uyo LGA this month']}); chk('one priority is enough', r.ok, r.text)
+st=r.json()['state']; chk('every step in: 100 and passed, without waiting for the officer to confirm', st['score']==100 and st['passed'] is True, st)
 aid=int(sql(f"select id from activations where user_id={c1_id}"))
-chk('every task in: status Submitted for HQ\'s Day 3 review', sql(f"select status from activations where id={aid}")=='submitted' and sql(f"select count(*) from notifications n join users u on u.id=n.user_id where u.role in ('hq_admin','super_admin') and n.title like 'Day 3 review: Envoyref%'")!='0')
-r=hq.post(B+f'/hq/activations/{aid}',json={'action':'approve'}); chk('HQ cannot activate while a mandatory gate is missing', r.status_code==409 and 'reporting officer' in r.text, r.text)
+chk('every task in: status Submitted for HQ', sql(f"select status from activations where id={aid}")=='submitted')
 r=other.post(B+f'/activation/{aid}/confirm-contact',json={}); chk('another leader cannot confirm the contact', r.status_code==403)
-cf=sc.get(B+'/leader/dashboard').json()['confirm']; chk('the officer sees the request on her dashboard', [x['activation_id'] for x in cf]==[aid] and cf[0]['evidence']['how']=='Phone call', cf)
-r=sc.post(B+f'/activation/{aid}/confirm-contact',json={}); chk('the State Coordinator confirms', r.ok)
-s=hq.get(B+f'/hq/activations/{aid}').json()['activation']; f=s['fw']
-chk('now 92, all gates met, passed', f['score']==92 and f['passed'] and all(f['gates'].values()), f['score'])
-r=hq.post(B+f'/hq/activations/{aid}',json={'action':'approve'}); chk('still, HQ activates only after verifying the evidence', r.status_code==409 and r.json()['error']=='not_verified', r.text)
+r=sc.post(B+f'/activation/{aid}/confirm-contact',json={}); chk('the State Coordinator can still confirm it', r.ok)
 r=hq.post(B+f'/hq/activations/{aid}/task/priorities',json={'action':'verify','score':11}); chk('a score above the task\'s points is refused', r.status_code==422)
-r=hq.post(B+f'/hq/activations/{aid}/task/orientation',json={'action':'correct','remarks':'Read the communication flow again and retake the questions.'}); chk('HQ returns one task: Pending Corrections', r.ok and r.json()['state']['decision']=='pending_corrections', r.text)
+r=hq.post(B+f'/hq/activations/{aid}/task/orientation',json={'action':'correct','remarks':'Read the communication flow again.'}); chk('HQ can still return one task: Pending Corrections', r.ok and r.json()['state']['decision']=='pending_corrections', r.text)
 chk('she is told, with the remarks', sql(f"select count(*) from notifications where user_id={c1_id} and title like 'Pending corrections:%'")=='1')
-r=c1.post(B+'/activation/task/orientation',json={'read':True,'quiz':right}); chk('she resends it: 10 of 10, 30 points', r.ok and r.json()['auto_score']==30, r.text)
+r=c1.post(B+'/activation/task/orientation',json={'read':True}); chk('she resends it', r.ok and r.json()['auto_score']==30, r.text)
 chk('one resubmission is recorded', sql(f"select resubmissions from activation_tasks where activation_id={aid} and task_key='orientation'")=='1')
-for k in ['consent','access','orientation','contact','priorities']:
-  r=hq.post(B+f'/hq/activations/{aid}/task/{k}',json={'action':'verify','remarks':'Checked'}); assert r.ok, r.text
-r=hq.get(B+f'/hq/activations/{aid}').json()['activation']['fw']; chk('verified: 15+20+30+20+10 = 95, each task names its reviewer', r['score']==95 and r['decision']=='verified' and all(t['reviewer'] for t in r['tasks'] if t['key']!='setup'), (r['score'],r['decision']))
-r=hq.post(B+f'/hq/activations/{aid}',json={'action':'approve'}); chk('HQ activates her: appointed to the seat', r.ok and sql(f"select position_code from seats where user_id={c1_id} and ends_at is null")=='district_coordinator', r.text)
+r=hq.post(B+f'/hq/activations/{aid}',json={'action':'approve'}); chk('HQ activates her without verifying each task first', r.ok and sql(f"select position_code from seats where user_id={c1_id} and ends_at is null")=='district_coordinator', r.text)
 chk('the activation now reads Activated', hq.get(B+f'/hq/activations/{aid}').json()['activation']['fw']['decision']=='activated')
 # ---- the 7-Day route
 v=c4.get(B+'/activation').json()['activation']; aid4=int(sql(f"select id from activations where user_id={c4_id}"))
@@ -123,7 +115,7 @@ chk('HQ dashboard: 3-Day and 7-Day activations by status, with average score and
 reg_=hq.get(B+'/hq/activations?route=ref3').json(); it=[x for x in reg_['items'] if x['user_id']==c2_id][0]
 chk('the register shows each one\'s framework status and score', it['scheme']=='fw' and it['score']['framework'] and 'Day' in it['stage'], it)
 p=[x for x in env.get(B+'/envoy/home').json()['people'] if x['id']==c1_id][0]
-chk('the Envoy sees the same score and that HQ approved her', p['activation']['score']['score']==95 and p['approved_as'].startswith('LGA'), p['activation']['score'])
+chk('the Envoy sees the same score and that HQ approved her', p['activation']['score']['score']==100 and p['approved_as'].startswith('LGA'), p['activation']['score'])
 cand=sc.get(B+'/leader/dashboard').json()['candidates']; chk('the State Coordinator sees the candidate she referred, with day and score', any(x['id']==c2_id and x['days_total']==3 for x in cand), cand)
 r=c4.post(B+'/activation/day/1',json={'complete':True}); chk('the earlier day-by-day route is closed to framework activations', r.status_code in (404,409))
 print(f'\n{ok} passed, FAILURES {bad}')

@@ -48,7 +48,18 @@ function ref_link_shape(array $l): array {
   $unit = $l['org_unit_id'] ? (string) val('SELECT name FROM org_units WHERE id=?', [(int) $l['org_unit_id']]) : '';
   return ['id' => (int) $l['id'], 'code' => $l['code'], 'kind' => $l['kind'], 'network' => $l['network'], 'position' => $l['position_code'], 'role' => $l['position_code'] !== '' ? position_title($l['position_code'], $l['network']) : '',
     'place' => trim(($l['area_label'] !== '' ? $l['area_label'] . ', ' : '') . $unit, ', '), 'org_unit_id' => $l['org_unit_id'] ? (int) $l['org_unit_id'] : null, 'area_label' => $l['area_label'],
-    'label' => $l['label'], 'campaign' => $l['campaign'], 'active' => (int) $l['active'] === 1, 'created_at' => $l['created_at']];
+    'label' => $l['label'], 'campaign' => $l['campaign'], 'active' => (int) $l['active'] === 1, 'created_at' => $l['created_at'], 'lead' => ref_leader_owner_seat($l) !== null];
+}
+/** v109.115 (Azeez, 15 Dec 2026): a woman who joins through a serving volunteer leader's own link (not a seat link) joins as a
+ *  volunteer leader candidate, never as a plain member. The owner's current seat, or null when the link is not such a link. */
+function ref_leader_owner_seat(?array $link): ?array {
+  if (!$link || $link['kind'] !== 'member' || (string) $link['position_code'] !== '') return null;
+  $s = current_seat((int) $link['owner_id']);
+  return $s && $s['network'] === $link['network'] ? $s : null;
+}
+/** The positions a leader's candidate may join for: every seat below the referring leader's own (campus ambassadors are outreach roles, not seats). */
+function ref_lead_positions(array $seat): array {
+  return rows("SELECT code, title_wgmn, title_wnnn, level FROM positions WHERE rank_no>? AND code<>'campus_ambassador' ORDER BY rank_no, code", [(int) $seat['rank_no']]);
 }
 function ref_link_by_code(string $code): ?array {
   $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
@@ -58,7 +69,7 @@ function ref_link_by_code(string $code): ?array {
 function ref_member_link(array $u, array $seat): array {
   $l = row("SELECT * FROM referral_links WHERE owner_id=? AND kind='member' AND network=? AND campaign='' ORDER BY id LIMIT 1", [(int) $u['id'], $seat['network']]);
   if (!$l) {
-    $id = ins("INSERT INTO referral_links (code,owner_id,kind,network,org_unit_id,area_label,label,created_at) VALUES (?,?,'member',?,?,?,?,?)", [ref_new_code(), (int) $u['id'], $seat['network'], (int) $seat['org_unit_id'], (string) $seat['area_label'], 'Join as a member', now()]);
+    $id = ins("INSERT INTO referral_links (code,owner_id,kind,network,org_unit_id,area_label,label,created_at) VALUES (?,?,'member',?,?,?,?,?)", [ref_new_code(), (int) $u['id'], $seat['network'], (int) $seat['org_unit_id'], (string) $seat['area_label'], 'Join as a volunteer leader', now()]);
     $l = row('SELECT * FROM referral_links WHERE id=?', [$id]);
   }
   return $l;
@@ -95,6 +106,8 @@ function referral_attach(int $userId, array $f, $ref): ?int {
     $link = ref_link_by_code((string) ($ref['code'] ?? ''));
     if ($link && $link['kind'] !== 'envoy' && $link['network'] !== $f['network']) $link = null;                     // a WGMN link cannot place someone in WNNN; an envoy's link serves both networks
     $position = $link && $link['position_code'] !== '' ? $link['position_code'] : (string) ($ref['position'] ?? '');
+    $leadSeat = ref_leader_owner_seat($link);       // v109.115: a serving leader's own link makes her a volunteer leader candidate
+    if ($leadSeat && $position !== '' && !in_array($position, array_column(ref_lead_positions($leadSeat), 'code'), true)) $position = '';
     $pos = $position !== '' ? row('SELECT * FROM positions WHERE code=?', [$position]) : null;
     $ownerEnvoy = $link && val("SELECT 1 FROM users WHERE id=? AND role='envoy'", [(int) $link['owner_id']]);     // v109.46: an Envoy's vacant-seat link counts as an Envoy referral
     $cat = $link && ($link['kind'] === 'envoy' || $ownerEnvoy) ? 'envoy' : (isset(REF_CATS[$ref['category'] ?? '']) ? $ref['category'] : ($link ? 'volunteer_leader' : ''));
@@ -103,8 +116,13 @@ function referral_attach(int $userId, array $f, $ref): ?int {
     q('DELETE FROM referrals WHERE user_id=?', [$userId]);
     q('INSERT INTO referrals (user_id,link_id,referrer_id,category,referrer_name,position_code,created_at) VALUES (?,?,?,?,?,?,?)', [$userId, $link ? (int) $link['id'] : null, $link ? (int) $link['owner_id'] : null, $cat, $name, $pos ? $pos['code'] : '', now()]);
     $who = trim($f['first_name'] . ' ' . $f['last_name']);
-    if ($link) notify((int) $link['owner_id'], 'activation', $who . ' registered through your link', $pos ? 'Referred for ' . position_title($pos['code'], $f['network']) . '. The referral activation has started.' : 'Joined ' . $f['network'] . ' as a member.', '#/referrals');
+    if ($link) notify((int) $link['owner_id'], 'activation', $who . ' registered through your link', $pos ? 'Joining as a volunteer leader: ' . position_title($pos['code'], $f['network']) . '. Her three-day activation has started.' : 'Joined ' . $f['network'] . ' as a member.', '#/referrals');
     if (!$pos) return null;
+    return ref_lead_begin($userId, $f, $pos, $leadSeat ? null : $link, $name, $who);
+  } catch (Throwable $e) { error_log('[wdos referral] ' . $e->getMessage()); return null; }
+}
+/** Start the leadership activation for the seat she joins for. $link is the seat link that names the place, or null when the place is her own address. */
+function ref_lead_begin(int $userId, array $f, array $pos, ?array $link, string $name, string $who): ?int {
     $unitId = $link && $link['org_unit_id'] ? (int) $link['org_unit_id'] : (int) $f['org_unit_id'];
     if ($pos['level'] === 'country') $unitId = (int) (val("SELECT id FROM org_units WHERE level='country' AND country_code=?", [$f['country_code']]) ?? $unitId);
     $area = $link && $link['area_label'] !== '' ? $link['area_label'] : ($pos['level'] === 'lga' ? $f['lga'] : (in_array($pos['level'], ['community_cluster', 'chapter'], true) ? $f['community'] : ''));
@@ -117,7 +135,6 @@ function referral_attach(int $userId, array $f, $ref): ?int {
     if (!$aid) return null;
     notify_hq('activation', (ACT_ROUTES[(string) val('SELECT route FROM activations WHERE id=?', [$aid])]['label'] ?? 'Activation') . ' started: ' . $who, position_title($pos['code'], $f['network']) . ', ' . $f['state_region'] . ', ' . country_name($f['country_code']) . ($name !== '' ? ". Referred by $name." : '.'), '#/referrals/activations/' . $aid);
     return $aid;
-  } catch (Throwable $e) { error_log('[wdos referral] ' . $e->getMessage()); return null; }
 }
 function activation_days(string $route): array {
   $out = [];

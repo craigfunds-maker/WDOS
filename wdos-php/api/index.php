@@ -124,6 +124,9 @@ function validate_profile_fields(bool $withPassword): array {
   // a leadership candidate gives her place down to the level of the seat she is referred for
   $ref = body()['referral'] ?? null; $posCode = is_array($ref) ? (string) ($ref['position'] ?? '') : ''; $lk = null;
   if (is_array($ref) && !empty($ref['code'])) { $lk = ref_link_by_code((string) $ref['code']); if ($lk && (string) $lk['position_code'] !== '') $posCode = (string) $lk['position_code']; }
+  // v109.115: a serving leader's own link brings a volunteer leader, so she chooses the seat she is joining for
+  if ($lk && $lk['network'] === $net && ($ls = ref_leader_owner_seat($lk)) && ($opts = array_column(ref_lead_positions($ls), 'code')) && !in_array($posCode, $opts, true))
+    fail(422, 'Choose the volunteer leadership position you are joining for.', 'position');
   $posLevel = $posCode !== '' ? (string) val('SELECT level FROM positions WHERE code=?', [$posCode]) : '';
   if (in_array($posLevel, ['lga', 'community_cluster', 'chapter'], true) && str_in('lga', 120) === '' && (string) ($lk['lga'] ?? '') === '') fail(422, 'For this position, enter your ' . strtolower($names['lga']) . '.', 'lga');
   if (in_array($posLevel, ['community_cluster', 'chapter'], true) && str_in('community', 120) === '' && (string) ($lk['community'] ?? '') === '') fail(422, 'For this position, enter your ' . strtolower($names['community_cluster']) . '.', 'community');

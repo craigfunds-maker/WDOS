@@ -16,6 +16,8 @@ export async function render(root) {
     h('div', { class: 'hero__meta' }, flag(u.country_code), netTag(u.network), u.member_no ? h('span', { class: 'tag num', text: u.member_no }) : null, h('span', { class: 'tag', text: [u.state_region, u.country].filter(Boolean).join(', ') }), h('span', { class: 'tag', text: 'Member since ' + fmtDate(u.created_at, { month: 'short', year: 'numeric' }) }))),
     h('img', { class: 'hero__disc', src: net.disc, alt: '' })));
   if (u.todo && u.todo.activation) root.append(h('section', { class: 'card nudge' }, h('div', { class: 'card__body', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, h('div', { class: 'grow' }, h('b', { text: 'My Activation' }), h('p', { class: 'muted', style: 'margin:4px 0 0', text: 'You are being considered for a volunteer leadership position. Continue your activation from where you stopped.' })), h('a', { class: 'btn', href: '#/activation', text: 'Open my activation' }))));
+  /* v109.115: a woman a serving leader brought in before leaders' links made leaders: she takes up the leadership seat she was brought for */
+  if (!(u.todo && u.todo.activation)) { const offerBox = h('div'); root.append(offerBox); api('/activation/offer').then((r) => { if (r.offer) offerBox.replaceChildren(leadOffer(r.offer, u)); }).catch(() => {}); }
   /* the member's own dashboard: chapter, journey, referrals, learning */
   const tiles = h('div', { class: 'row row--4' }); root.append(tiles);
   const tile = (ic, label, value, foot, href, ext) => h('a', { class: 'card kpi kpi--link', href, ...(ext ? { target: '_blank', rel: 'noopener' } : {}) }, h('div', { class: 'kpi__label' }, icon(ic, 17), h('span', { text: label })), h('div', { class: 'kpi__value', style: String(value).length > 6 ? 'font-size:21px;line-height:1.25;letter-spacing:0' : '', text: String(value) }), h('div', { class: 'kpi__foot' }, h('span', { text: foot })));
@@ -59,4 +61,19 @@ export async function render(root) {
     step(creds.credentials.length > 0, tf('Set up {1} sign-in', tr(bio().name)), creds.credentials.length ? 'Done. Sign in without typing a password.' : tf('Sign in with {1} next time.', tr(bio().name))));
   news.replaceChildren(ann.items.length ? h('div', { class: 'list reveal' }, ann.items.slice(0, 4).map((a) => h('a', { class: 'list__link', href: '#/announcements/' + a.id }, h('div', { class: 'nrow__ico' }, icon('megaphone', 18)), h('div', { class: 'grow' }, h('b', { text: a.title }), h('small', { text: ago(a.created_at) })))))
     : empty('megaphone', 'No announcements yet', 'When WODDI HQ writes to your network, you will read it here and get a notification.'));
+}
+
+/** v109.115: the volunteer leadership invitation, for a woman a serving leader brought in. She chooses her position and her three-day activation starts. */
+function leadOffer(o, u) {
+  const pos = h('select', { class: 'input', id: 'lo-pos' }, h('option', { value: '', text: tr('Choose the position') }), ...roleOptions(o.positions, u.network));
+  const lga = h('input', { class: 'input', id: 'lo-lga', maxlength: 120, value: o.lga || '' }); const comm = h('input', { class: 'input', id: 'lo-comm', maxlength: 120, value: o.community || '' });
+  const place = h('div', { class: 'grid2', hidden: true }, h('label', { class: 'field', for: 'lo-lga' }, h('span', { text: tr('Your LGA or district') }), lga), h('label', { class: 'field', for: 'lo-comm' }, h('span', { text: tr('Your community or ward') }), comm));
+  pos.addEventListener('change', () => { const p = o.positions.find((x) => x.code === pos.value); place.hidden = !p || !['lga', 'community_cluster', 'chapter'].includes(p.level); });
+  const err = h('p', { class: 'err', role: 'alert' });
+  const btn = h('button', { class: 'btn', type: 'button', onclick: async () => { err.textContent = ''; if (!pos.value) { err.textContent = tr('Choose the position you are joining for.'); pos.focus(); return; }
+    btn.disabled = true; try { await api('/activation/offer', { position: pos.value, lga: lga.value, community: comm.value }); toast(tr('Your activation has started'), tr('Three days of short, simple steps.'), 'ok'); await refreshUser().catch(() => {}); location.hash = '#/activation'; } catch (e) { err.textContent = e.message; btn.disabled = false; } } }, tr('Start my three-day activation'));
+  return h('section', { class: 'card nudge' }, h('div', { class: 'card__body', style: 'display:grid;gap:12px' },
+    h('b', { text: tr('You are invited to serve as a volunteer leader') }),
+    h('p', { class: 'muted', style: 'margin:0', text: tf('{1} ({2}) brought you into WODDI as a volunteer leader. Choose the position you are joining for. A short three-day activation follows: a few simple steps, with no test.', o.referrer, o.referrer_title) }),
+    h('label', { class: 'field', for: 'lo-pos' }, h('span', { text: tr('Position you are joining for') }), pos), place, err, h('div', {}, btn)));
 }

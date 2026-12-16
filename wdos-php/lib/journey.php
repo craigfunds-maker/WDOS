@@ -8,8 +8,9 @@ route('GET', '/ref/([A-Za-z0-9]{4,24})', function ($code) {
   $l = ref_link_by_code($code);
   if (!$l) fail(404, 'This invitation link is not active. Ask the person who sent it for a new link, or join WODDI directly.', 'bad_link');
   if (empty($_GET['peek'])) { throttle('refv:' . client_ip(), 60, 3600); throttle_hit('refv:' . client_ip()); q('INSERT INTO referral_visits (link_id,created_at) VALUES (?,?)', [(int) $l['id'], now()]); }
-  $s = ref_link_shape($l);
-  return ['link' => ['code' => $s['code'], 'kind' => $s['kind'], 'network' => $s['network'], 'position' => $s['position'], 'role' => $s['role'], 'place' => $s['place'], 'owner' => trim($l['o_first'] . ' ' . $l['o_last'])], 'notice' => ACT_NOTICE];
+  $s = ref_link_shape($l); $ls = ref_leader_owner_seat($l); $lp = $ls ? ref_lead_positions($ls) : [];
+  return ['link' => ['code' => $s['code'], 'kind' => $s['kind'], 'network' => $s['network'], 'position' => $s['position'], 'role' => $s['role'], 'place' => $s['place'], 'owner' => trim($l['o_first'] . ' ' . $l['o_last']),
+    'lead' => (bool) $lp, 'owner_title' => $ls ? seat_title($ls) : '', 'positions' => $lp], 'notice' => ACT_NOTICE];
 });
 
 /* -------------------------------------------------------- referral links -- */
@@ -56,6 +57,40 @@ route('POST', '/referrals/link/(\d+)', function ($id) {
   q('UPDATE referral_links SET active=? WHERE id=?', [empty(body()['active']) ? 0 : 1, (int) $id]);
 });
 
+/* v109.115 (Azeez, 15 Dec 2026): women a serving leader brought in before this build were filed as members. Each one is offered,
+ * on her own dashboard, the volunteer leadership seat she was brought for: she chooses the position and her three-day activation starts. */
+function ref_lead_offer(array $u): ?array {
+  $uid = (int) $u['id'];
+  if (is_hq($u) || val('SELECT 1 FROM seats WHERE user_id=? AND ends_at IS NULL LIMIT 1', [$uid]) || val('SELECT 1 FROM activations WHERE user_id=? LIMIT 1', [$uid])) return null;
+  $r = row('SELECT r.*, l.kind lkind, l.position_code lpos FROM referrals r LEFT JOIN referral_links l ON l.id=r.link_id WHERE r.user_id=?', [$uid]);
+  if (!$r || !$r['referrer_id'] || (string) $r['position_code'] !== '' || ($r['link_id'] && ($r['lkind'] !== 'member' || (string) $r['lpos'] !== ''))) return null;
+  $s = current_seat((int) $r['referrer_id']); if (!$s || $s['network'] !== $u['network']) return null;
+  $pos = ref_lead_positions($s); if (!$pos) return null;
+  return ['referrer' => (string) $r['referrer_name'], 'referrer_title' => seat_title($s), 'network' => $u['network'], 'positions' => $pos, 'lga' => (string) $u['lga'], 'community' => (string) $u['community']];
+}
+route('GET', '/activation/offer', function () { $u = require_user(); return ['offer' => ref_lead_offer($u)]; });
+route('POST', '/activation/offer', function () {
+  $u = require_user(); $o = ref_lead_offer($u); if (!$o) fail(409, 'There is no volunteer leadership invitation waiting for you.', 'none');
+  $pos = row('SELECT * FROM positions WHERE code=?', [str_in('position', 40)]);
+  if (!$pos || !in_array($pos['code'], array_column($o['positions'], 'code'), true)) fail(422, 'Choose the volunteer leadership position you are joining for.', 'position');
+  if (!(int) $u['org_unit_id']) fail(422, 'Add your country and state in Settings first, then choose your position.', 'unit');
+  $names = world_level_names((string) $u['country_code']);
+  $lga = str_in('lga', 120) ?: (string) $u['lga']; $comm = str_in('community', 120) ?: (string) $u['community'];
+  if (in_array($pos['level'], ['lga', 'community_cluster', 'chapter'], true) && $lga === '') fail(422, 'For this position, enter your ' . strtolower($names['lga']) . '.', 'lga');
+  if (in_array($pos['level'], ['community_cluster', 'chapter'], true) && $comm === '') fail(422, 'For this position, enter your ' . strtolower($names['community_cluster']) . '.', 'community');
+  if ($lga !== (string) $u['lga'] || $comm !== (string) $u['community']) q('UPDATE users SET lga=?, community=? WHERE id=?', [$lga, $comm, (int) $u['id']]);
+  $f = ['network' => $u['network'], 'country_code' => $u['country_code'], 'org_unit_id' => (int) $u['org_unit_id'], 'state_region' => $u['state_region'], 'lga' => $lga, 'community' => $comm, 'first_name' => $u['first_name'], 'last_name' => $u['last_name']];
+  $who = work_name($u);
+  $aid = ref_lead_begin((int) $u['id'], $f, $pos, null, $o['referrer'], $who);
+  if (!$aid) fail(409, 'Your activation could not start. Please try again.', 'not_started');
+  q('UPDATE referrals SET position_code=? WHERE user_id=?', [$pos['code'], (int) $u['id']]);
+  $ref = (int) val('SELECT referrer_id FROM referrals WHERE user_id=?', [(int) $u['id']]);
+  if ($ref) notify($ref, 'activation', $who . ' is joining as a volunteer leader', 'She chose ' . position_title($pos['code'], (string) $u['network']) . '. Her three-day activation has started.', '#/referrals');
+  log_activity((int) $u['id'], (int) $u['id'], 'activation_opened', 'Joined as a volunteer leader through her referral');
+  after_response(fn() => push_drain(10));
+  return ['ok' => true, 'id' => $aid];
+});
+
 /* ------------------------------------------------- the candidate's journey -- */
 function activation_mine(int $userId): ?array {
   act_close_seated($userId);      // v109.85
@@ -88,7 +123,7 @@ function activation_view(array $a, bool $forHq = false): array {
     $cov = ['place' => lm_place_name($n), 'seats' => array_map(fn($c) => ['title' => $c['title'], 'filled' => $c['filled'], 'name' => $c['filled'] ? trim($c['person']['first_name'] . ' ' . $c['person']['last_name']) : null], array_values(array_filter(lm_seats_at($n, [$a['network']], $nv, false), fn($c) => empty($c['extra'])))),
       'below' => lm_depth($n) < 5 ? array_map(fn($c) => ['name' => $c['name'], 'vacant' => $c['vacant'], 'leaders' => $c['leaders'], 'members' => $c['members'], 'principal' => ($p = array_values(array_filter($c['slots'], fn($x) => $x['principal']))[0]['holder'] ?? null) ? trim($p['first_name'] . ' ' . $p['last_name']) : null], lm_children($n, $nv)) : [],
       'below_label' => lm_depth($n) < 5 ? lm_level_label(LM_LEVELS[lm_depth($n)], $n['cc']) : ''];
-    $v += ['scheme' => 'fw', 'fw' => fw_state($a), 'orientation' => FW_ORIENTATION, 'quiz_a' => fw_quiz_public(FW_QUIZ_A), 'quiz_b' => fw_quiz_public(FW_QUIZ_B), 'officers' => fw_officers($a), 'coverage' => $cov,
+    $v += ['scheme' => 'fw', 'fw' => fw_state($a), 'orientation' => FW_ORIENTATION, 'quiz_a' => fw_easy($a) ? array_map(fn($q) => ['q' => $q[0], 'options' => $q[1], 'answer' => $q[2]], FW_QUIZ_A) : fw_quiz_public(FW_QUIZ_A), 'quiz_b' => fw_quiz_public(FW_QUIZ_B), 'officers' => fw_officers($a), 'coverage' => $cov,
       'support_note' => $a['support_note'] ?? '', 'compliance_breach' => $forHq ? ($a['compliance_breach'] ?? '') : ''];
     $v['role_title'] = lm_title($a['position_code'], $a['network'], $n['cc']);      // the structure document's title
     if ((string) val('SELECT level FROM positions WHERE code=?', [$a['position_code']]) !== 'chapter' || (int) ($a['chapter_id'] ?? 0)) $v['unit'] = lm_place_name($n);      // the seat's own place; a chapter not yet chosen keeps the name given
@@ -308,7 +343,7 @@ route('POST', '/hq/activations/(\d+)', function ($id) {
     if (($a['scheme'] ?? '') === 'fw') {          // v109.46: Activated only when both stages pass and HQ has verified every piece of evidence
       $st = fw_state($a);
       if (!$st['passed']) fail(409, 'She has not passed: ' . ($st['missing_gates'] ? 'missing ' . implode(', ', $st['missing_gates']) . '; ' : '') . 'Days 1 to 3 scored ' . $st['stage_a'] . ($st['stage_b'] !== null ? ', Days 4 to 7 scored ' . $st['stage_b'] : '') . ' (pass mark ' . FW_PASS . ' each)' . ($st['breach'] ? '; a compliance breach is recorded' : '') . '.', 'not_passed');
-      if (!$st['verified_all']) fail(409, 'Verify each task\'s evidence first. HQ activates only when all of it is verified.', 'not_verified');
+      if (!$st['verified_all'] && $a['route'] !== 'ref3') fail(409, 'Verify each task\'s evidence first. HQ activates only when all of it is verified.', 'not_verified');
     } elseif (!$sc['passed']) fail(409, 'She has not passed the activation: score ' . $sc['score'] . ' of 100, the pass mark is ' . ACT_PASS . '. Return it to her with a note, or record another outcome.', 'not_passed');
     $res['title'] = activation_approve($a, (int) $me['id']);
   } elseif ($act === 'extension') {

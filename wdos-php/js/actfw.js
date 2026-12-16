@@ -15,13 +15,13 @@ const area = (rows = 3, v = '') => { const x = h('textarea', { class: 'input', r
 /** The header both see: route, seat, scores per stage, the three gates and where she stands. */
 function summary(a) {
   const f = a.fw; const gate = (ok, l) => h('li', { class: ok ? 'is-ok' : '' }, icon(ok ? 'check' : 'clock', 16), h('span', { text: t(l) }));
-  const stage = (l, v, pass) => h('div', { class: 'lm-mk' + (v !== null && v < 80 ? ' is-bad' : '') }, h('b', { text: v === null ? '–' : `${v}/100` }), h('small', { text: l + (pass === true ? ' · ' + t('passed') : '') }));
+  const stage = (l, v, pass) => h('div', { class: 'lm-mk' + (v !== null && v < 80 && !f.easy ? ' is-bad' : '') }, h('b', { text: v === null ? '–' : `${v}/100` }), h('small', { text: l + (pass === true ? ' · ' + t('passed') : '') }));
   return h('section', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:14px' },
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, h('span', { class: 'tag tag--wgmn', text: a.route_label }), tag(f.decision, f.decision_label), h('span', { class: 'tag', text: tf('Day {1} of {2} done', f.days_done, f.days_total) }), h('span', { class: 'tag', text: tf('Complete by {1}', fmtDate(a.deadline)) })),
     h('p', { style: 'margin:0', text: tf('Screening for {1}, {2} ({3}).', a.role_title, a.unit, a.network) }),
     h('div', { class: 'lm-mks' }, stage(t('Days 1 to 3'), f.stage_a, f.pass_a), f.stage_b !== null ? stage(t('Days 4 to 7'), f.stage_b, f.pass_b) : null, h('div', { class: 'lm-mk' }, h('b', { text: `${f.score}/100` }), h('small', { text: f.stage_b !== null ? t('Overall (average of both stages)') : t('Overall') }))),
-    h('div', {}, h('b', { text: 'Mandatory steps' }), h('ul', { class: 'fw-gates' }, gate(f.gates.consent, 'Signed consent'), gate(f.gates.access, 'Verified WDOS sign-in'), gate(f.gates.reporting, 'Reporting officer confirmed the contact'), f.gates.report !== undefined ? gate(f.gates.report, 'Day 7 report sent') : null)),
-    h('p', { class: 'faint', style: 'margin:0', text: f.stage_b !== null ? t('To pass: at least 80 in each stage, all mandatory steps done, verified evidence and no compliance breach. WODDI HQ makes the final decision.') : t('To pass: at least 80 out of 100 and all three mandatory steps done. A missing step means Pending Corrections even at 80 or more. WODDI HQ makes the final decision.') }),
+    h('div', {}, h('b', { text: 'Mandatory steps' }), h('ul', { class: 'fw-gates' }, gate(f.gates.consent, 'Signed consent'), gate(f.gates.access, 'Verified WDOS sign-in'), f.gates.reporting !== undefined ? gate(f.gates.reporting, 'Reporting officer confirmed the contact') : null, f.gates.report !== undefined ? gate(f.gates.report, 'Day 7 report sent') : null)),
+    h('p', { class: 'faint', style: 'margin:0', text: f.easy ? t('There is no pass mark and no test. Do each day\'s short steps and you are done; WODDI HQ then confirms your volunteer leadership seat.') : f.stage_b !== null ? t('To pass: at least 80 in each stage, all mandatory steps done, verified evidence and no compliance breach. WODDI HQ makes the final decision.') : t('To pass: at least 80 out of 100 and all three mandatory steps done. A missing step means Pending Corrections even at 80 or more. WODDI HQ makes the final decision.') }),
     a.support_note ? h('p', { class: 'notice', style: 'margin:0', text: tf('WODDI HQ is arranging support: {1}', a.support_note) }) : null,
     a.compliance_breach ? h('p', { class: 'notice notice--bad', style: 'margin:0', text: tf('Compliance breach recorded: {1}', a.compliance_breach) }) : null));
 }
@@ -58,6 +58,12 @@ function rowList(cols, min = 1, start = []) {
   const more = h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => add() }, icon('plus', 16), h('span', { text: 'Add another' }));
   return { el: h('div', { style: 'display:grid;gap:8px' }, box, h('div', {}, more)), value: () => list.map((cells) => Object.fromEntries(cells.map(([k, el]) => [k, el.value.trim()]))).filter((r) => (r[cols[0][0]] || '').trim() !== '') };
 }
+/** v109.115: practice questions for the easy activation: the answer shows as soon as she picks, and nothing is marked. */
+function practice(qs, name) {
+  return h('ol', { class: 'fw-quiz' }, qs.map((q, i) => { const note = h('small', { class: 'faint', 'aria-live': 'polite' });
+    return h('li', {}, h('b', { text: q.q }), h('div', { class: 'fw-opts', role: 'radiogroup', 'aria-label': q.q },
+      q.options.map((o, j) => h('label', { class: 'fw-opt' }, h('input', { type: 'radio', name: `${name}-${i}`, value: String(j), onchange: () => { note.textContent = j === q.answer ? t('Yes, that is right.') : tf('The answer is: {1}', q.options[q.answer]); } }), h('span', { text: o })))), note); }));
+}
 function quiz(qs, name, prev) {
   const picked = []; const box = h('ol', { class: 'fw-quiz' }, qs.map((q, i) => h('li', {}, h('b', { text: q.q }), h('div', { class: 'fw-opts', role: 'radiogroup', 'aria-label': q.q },
     q.options.map((o, j) => { const r = h('input', { type: 'radio', name: `${name}-${i}`, value: String(j), onchange: () => { picked[i] = j; } }); if (prev && prev[i] === j) { r.checked = true; picked[i] = j; } return h('label', { class: 'fw-opt' }, r, h('span', { text: o })); })))));
@@ -76,9 +82,14 @@ function taskForm(task, a, send) {
       const [c2, l2] = tick(t('I will keep to the volunteer rules: no fundraising without authorisation, no dues or levies, no local bank accounts, contracts or commitments in WODDI\'s name.'), e.compliance);
       const [c3, l3] = tick(t('I have received my activation kit and the description of the role.'), e.kit);
       const sig = input({ placeholder: t('Type your full name'), value: e.signature || '' });
+      if (a.fw.easy) return h('div', { style: 'display:grid;gap:10px' }, l1, l2, field(t('Your signature (type your full name)'), sig), go(() => ({ consent: c1.checked, compliance: c2.checked, kit: true, signature: sig.value })));
       return h('div', { style: 'display:grid;gap:10px' }, l1, l2, l3, field(t('Your signature (type your full name)'), sig), h('small', { class: 'faint', text: 'Full points need a complete profile: phone, date of birth, LGA, community and a photograph. Update them in Settings.' }), go(() => ({ consent: c1.checked, compliance: c2.checked, kit: c3.checked, signature: sig.value })));
     }
     case 'orientation': {
+      if (a.fw.easy) { const [rd, lr] = tick(t('I have read the orientation.'), e.read);
+        return h('div', { style: 'display:grid;gap:14px' }, h('div', { class: 'fw-read' }, a.orientation.map(([ttl, body]) => h('section', {}, h('h4', { text: ttl }), h('p', { text: body })))), lr,
+          h('details', {}, h('summary', { text: t('Practice questions (optional, not marked)') }), practice(a.quiz_a, 'qa')),
+          go(() => ({ read: rd.checked }), () => { if (!rd.checked) { toast(t('Tick that you have read the orientation'), '', 'bad'); return false; } return true; })); }
       const q = quiz(a.quiz_a, 'qa', e.quiz); const [rd, lr] = tick(t('I have read the orientation.'), e.read);
       return h('div', { style: 'display:grid;gap:14px' }, h('div', { class: 'fw-read' }, a.orientation.map(([ttl, body]) => h('section', {}, h('h4', { text: ttl }), h('p', { text: body })))), lr, h('b', { text: 'Orientation questions' }), q.el,
         go(() => ({ read: rd.checked, quiz: q.value() }), () => { if (!q.complete()) { toast(t('Answer every question'), '', 'bad'); return false; } return true; }));
@@ -87,11 +98,14 @@ function taskForm(task, a, send) {
       const off = h('select', { class: 'input' }, a.officers.map((o) => h('option', { value: String(o.id), text: o.id ? `${o.name}, ${o.title}${o.place ? ' · ' + o.place : ''}` : t('WODDI HQ (no leader serves above this seat yet)') })));
       const how = h('select', { class: 'input' }, HOW.map((x) => h('option', { value: x, text: x }))); if (e.how) how.value = e.how;
       const when = input({ placeholder: t('Day and time'), value: e.when || '' }); const agreed = area(3, e.agreed); const cp = input({ placeholder: t('Name and role (optional)'), value: e.counterpart || '' });
+      if (a.fw.easy) return h('div', { style: 'display:grid;gap:10px' }, field(t('The leader you report to'), off, t('WDOS tells her you are joining. Reach out to her when you can.')), h('div', { class: 'grid2' }, field(t('How you will reach her (optional)'), how), field(t('When (optional)'), when)),
+        go(() => ({ officer: Number(off.value), how: how.value, when: when.value, agreed: agreed.value, counterpart: cp.value })));
       return h('div', { style: 'display:grid;gap:10px' }, field(t('Your reporting officer'), off, t('She will be asked in WDOS to confirm that you contacted her.')), h('div', { class: 'grid2' }, field(t('How you contacted her'), how), field(t('When'), when)),
         field(t('What you agreed'), agreed), field(t('Assistant or counterpart you also contacted'), cp), go(() => ({ officer: Number(off.value), how: how.value, when: when.value, agreed: agreed.value, counterpart: cp.value })));
     }
     case 'priorities': {
       const p = [0, 1, 2].map((i) => area(2, (e.priorities || [])[i])); const vac = area(2, e.vacancies);
+      if (a.fw.easy) return h('div', { style: 'display:grid;gap:10px' }, field(t('One thing you want to do first as a leader'), p[0]), field(t('Anything else (optional)'), p[1]), go(() => ({ priorities: [p[0].value, p[1].value], vacancies: '' })));
       return h('div', { style: 'display:grid;gap:10px' }, p.map((x, i) => field(tf('Priority {1}', i + 1), x)), field(t('Vacant seats you already know of (optional)'), vac), go(() => ({ priorities: p.map((x) => x.value), vacancies: vac.value })));
     }
     case 'coverage': {
@@ -174,9 +188,9 @@ export function hqView(a, reload, act) {
     const note = area(2); const br = area(2, a.compliance_breach);
     parts.push(card('Activation decision', 'WODDI HQ makes the final decision. Scores and records stay visible in WDOS.', h('div', { style: 'display:grid;gap:14px' },
       h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' },
-        h('button', { class: 'btn btn--lime', type: 'button', disabled: !(f.passed && f.verified_all) || null, onclick: () => { if (confirm(tf('Activate {1} {2} as {3}, {4}? She is appointed to the seat and told in the app, on the phone and by email.', a.first_name, a.last_name, a.role_title, a.unit))) act({ action: 'approve' }, t('Activated and appointed')); } }, icon('check', 18), h('span', { text: 'Activate and appoint' })),
+        h('button', { class: 'btn btn--lime', type: 'button', disabled: !(f.passed && (f.verified_all || f.easy)) || null, onclick: () => { if (confirm(tf('Activate {1} {2} as {3}, {4}? She is appointed to the seat and told in the app, on the phone and by email.', a.first_name, a.last_name, a.role_title, a.unit))) act({ action: 'approve' }, t('Activated and appointed')); } }, icon('check', 18), h('span', { text: 'Activate and appoint' })),
         a.status === 'support' ? h('button', { class: 'btn btn--quiet', type: 'button', onclick: () => act({ action: 'resume' }, t('Activation reopened')) }, t('Support given: reopen her activation')) : null),
-      !(f.passed && f.verified_all) ? h('p', { class: 'faint', style: 'margin:0', text: !f.passed ? tf('Not yet passed: {1}', [f.missing_gates.length ? tf('missing {1}', f.missing_gates.map((x) => t(x)).join(', ')) : '', f.stage_a < 80 ? tf('Days 1 to 3 at {1}', f.stage_a) : '', f.stage_b !== null && f.stage_b < 80 ? tf('Days 4 to 7 at {1}', f.stage_b) : '', f.breach ? t('a compliance breach is recorded') : '', !f.final ? t('tasks still to come') : ''].filter(Boolean).join('; ')) : t('Verify every task before activating her.') }) : null,
+      !(f.passed && (f.verified_all || f.easy)) ? h('p', { class: 'faint', style: 'margin:0', text: !f.passed ? tf('Not yet passed: {1}', [f.missing_gates.length ? tf('missing {1}', f.missing_gates.map((x) => t(x)).join(', ')) : '', !f.easy && f.stage_a < 80 ? tf('Days 1 to 3 at {1}', f.stage_a) : '', f.stage_b !== null && f.stage_b < 80 ? tf('Days 4 to 7 at {1}', f.stage_b) : '', f.breach ? t('a compliance breach is recorded') : '', !f.final ? t('tasks still to come') : ''].filter(Boolean).join('; ')) : t('Verify every task before activating her.') }) : null,
       h('div', { class: 'grid2' }, field(t('Requiring support: what help she needs'), note), field(t('Critical compliance breach (leave empty to clear)'), br)),
       h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, h('button', { class: 'btn btn--quiet', type: 'button', onclick: () => act({ action: 'support', note: note.value }, t('Marked Requiring Support')) }, t('Mark Requiring Support')),
         h('button', { class: 'btn btn--ghost', type: 'button', onclick: () => act({ action: 'breach', note: br.value }, br.value.trim() ? t('Breach recorded') : t('Breach cleared')) }, t('Save the compliance note'))))));

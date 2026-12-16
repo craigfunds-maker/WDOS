@@ -20,7 +20,12 @@ declare(strict_types=1);
  * Statuses: Not Started, In Progress, Submitted, Pending Corrections, Verified, Requiring Support; the activation ends Activated.
  * WDOS suggests a score from the evidence (quiz marks, completeness); HQ's score replaces it when HQ reviews the task. */
 
+/* v109.115 (Azeez, 15 Dec 2026): "make the 3 days activation quite easy, it shouldn't be a test to qualify as a volunteer leader."
+ * The referral activation (Day 1 to Day 3) has no pass mark and no marked quiz: each step is a simple acknowledgement, the orientation
+ * questions are practice with the answers shown, the reporting officer is told but her confirmation is not a gate, one priority is
+ * enough, and HQ confirms the seat once every step is done without verifying each task first. The open activation (Day 1 to Day 7) is unchanged. */
 const FW_PASS = 80;
+function fw_easy(array $a): bool { return ($a['route'] ?? '') === 'ref3'; }
 const FW_STATUS = ['not_started' => 'Not Started', 'in_progress' => 'In Progress', 'submitted' => 'Submitted', 'pending_corrections' => 'Pending Corrections', 'verified' => 'Verified', 'requiring_support' => 'Requiring Support', 'activated' => 'Activated'];
 /* key => [day, stage, criterion, points, title, what she does, evidence she gives, gate?] */
 const FW_TASKS = [
@@ -35,6 +40,13 @@ const FW_TASKS = [
   'engagement' => [6, 'B', 'Communication and collaboration', 20, 'Day 6 · Engagement', 'Connect with the leaders and collaborators in your area. Record each contact: who, how, when and the outcome.', 'Communication and engagement log', ''],
   'plan' => [6, 'B', 'Practical role-appropriate action plan', 20, 'Day 6 · Action plan', 'Agree your priorities with the leaders you contacted and write a short, realistic action plan: what, by when, with whom.', 'Short action plan', ''],
   'report' => [7, 'B', 'WDOS reporting and compliance assessment', 20, 'Day 7 · Report and assessment', 'Submit your first report on Days 1 to 7 with any supporting document, and answer the 6 compliance questions.', 'WDOS report, supporting documents and assessment result', 'report'],
+];
+/* v109.115: what each step asks on the easy referral activation, in plain words */
+const FW_EASY_DOES = [
+  'consent' => ['Accept your nomination, give your consent and agree to keep to the volunteer rules. Type your name to sign.', 'Your consent and signature'],
+  'orientation' => ['Read the short orientation on WODDI, your role and who you report to, and tick that you read it. Practice questions are there if you want them; they are not marked.', 'Orientation read'],
+  'contact' => ['Choose the leader you report to. WDOS tells her you are joining; reach out to her when you can.', 'The leader you report to'],
+  'priorities' => ['Write one thing you want to do first as a leader.', 'One first step'],
 ];
 const FW_ORIENTATION = [
   ['WODDI and its networks', 'WODDI exists so that No Woman Is Left Out. The WODDI Good Mother Network (WGMN) is for women aged 30 and above. The WODDI Nurture Next-Gen Network (WNNN) is for young women aged 18 to 29. Both run under one WDOS with their own titles: WGMN uses Coordinator, WNNN uses Lead.'],
@@ -104,6 +116,12 @@ function fw_setup(int $uid, array $ev): array {
 /** The score WDOS suggests from the evidence alone, out of the task's points. */
 function fw_auto(string $key, array $ev, array $a): int {
   $len = fn($s) => mb_strlen(trim((string) $s)); $pts = FW_TASKS[$key][3];
+  if (fw_easy($a)) switch ($key) {      // v109.115: full points for doing the step; nothing here is a test
+    case 'consent': return !empty($ev['consent']) && !empty($ev['compliance']) ? $pts : 0;
+    case 'orientation': return !empty($ev['read']) ? $pts : 0;
+    case 'contact': return isset($ev['officer']) ? $pts : 0;
+    case 'priorities': return array_filter((array) ($ev['priorities'] ?? []), fn($x) => trim((string) $x) !== '') ? $pts : 0;
+  }
   switch ($key) {
     case 'consent': { $u = row('SELECT * FROM users WHERE id=?', [(int) $a['user_id']]); $prof = $u && $u['phone'] !== '' && $u['dob'] && $u['lga'] !== '' && $u['community'] !== '' && (int) $u['has_photo'] === 1;
       return (!empty($ev['consent']) && !empty($ev['compliance']) ? 10 : 0) + ($prof ? 5 : 0) + (!empty($ev['kit']) ? 5 : 0); }
@@ -123,12 +141,13 @@ function fw_auto(string $key, array $ev, array $a): int {
 }
 /** Everything about a framework activation: each task, the stage scores, the gates, and what is still needed. */
 function fw_state(array $a): array {
-  $rows = fw_rows((int) $a['id']); $keys = fw_keys($a['route']); $tasks = []; $stage = ['A' => 0, 'B' => 0]; $verifiedAll = true; $submittedAll = true; $corr = 0; $doneDays = [];
+  $rows = fw_rows((int) $a['id']); $keys = fw_keys($a['route']); $easy = fw_easy($a); $tasks = []; $stage = ['A' => 0, 'B' => 0]; $verifiedAll = true; $submittedAll = true; $corr = 0; $doneDays = [];
   foreach ($keys as $k) {
     [$day, $st, $crit, $pts, $title, $does, $evid, $gate] = FW_TASKS[$k]; $r = $rows[$k] ?? null;
+    if ($easy && isset(FW_EASY_DOES[$k])) { [$does, $evid] = FW_EASY_DOES[$k]; if ($k === 'contact') $gate = ''; }
     $status = $r ? $r['status'] : 'not_started'; $ev = $r ? jn_json($r['evidence']) : [];
     if ($k === 'setup') { $ev = fw_setup((int) $a['user_id'], $ev); $status = $ev['done'] ? 'verified' : ($ev['birthday'] || $ev['photo'] || $ev['notifications'] ? 'in_progress' : 'not_started'); }
-    $score = $r ? ($r['score'] !== null ? (int) $r['score'] : (int) $r['auto_score']) : 0;
+    $score = $r ? ($r['score'] !== null ? (int) $r['score'] : ($easy && $r['status'] !== 'not_started' ? fw_auto($k, $ev, $a) : (int) $r['auto_score'])) : 0;      // v109.115: the easy marks also for steps sent before
     if ($k === 'contact' && $r && $r['confirmed_at'] && $r['score'] === null) $score = min($pts, (int) $r['auto_score'] + 10);
     $stage[$st] += $score;
     if ($status !== 'verified' && $k !== 'setup') $verifiedAll = false;
@@ -145,7 +164,8 @@ function fw_state(array $a): array {
   $t = array_column($tasks, null, 'key');
   $gates = ['setup' => !isset($t['setup']) || !empty($t['setup']['evidence']['done']), 'consent' => !empty($t['consent']['evidence']['consent']) && in_array($t['consent']['status'], ['submitted', 'verified'], true),
     'access' => !empty($t['access']['evidence']['signed_in_at']), 'reporting' => !empty($t['contact']['confirmed_at'])];
-  $passA = $stage['A'] >= FW_PASS && !in_array(false, $gates, true);
+  if ($easy) unset($gates['reporting']);      // v109.115: her officer is told, but the confirmation no longer holds her back
+  $passA = ($easy || $stage['A'] >= FW_PASS) && !in_array(false, $gates, true);
   $seven = $a['route'] === 'open7';
   if ($seven) $gates['report'] = in_array($t['report']['status'] ?? '', ['submitted', 'verified'], true);
   $breach = trim((string) ($a['compliance_breach'] ?? '')) !== '';
@@ -156,7 +176,7 @@ function fw_state(array $a): array {
   $missing = []; foreach ($gates as $g => $ok) if (!$ok) $missing[] = ['setup' => 'birthday, profile picture and notifications', 'consent' => 'signed consent', 'access' => 'verified WDOS sign-in', 'reporting' => 'reporting officer\'s confirmation', 'report' => 'Day 7 report'][$g];
   $decision = $a['status'] === 'completed' ? ($a['outcome'] === 'selected' ? 'activated' : 'decided') : ($a['status'] === 'support' ? 'requiring_support' : ($corr || $a['status'] === 'returned' ? 'pending_corrections' : ($submittedAll ? ($verifiedAll ? 'verified' : 'submitted') : (array_filter($tasks, fn($x) => $x['status'] !== 'not_started') ? 'in_progress' : 'not_started'))));
   if ($submittedAll && !$passed && $decision === 'verified') $decision = 'pending_corrections';
-  return ['tasks' => $tasks, 'stage_a' => $stage['A'], 'stage_b' => $seven ? $stage['B'] : null, 'score' => $score, 'pass_mark' => FW_PASS, 'gates' => $gates, 'missing_gates' => $missing, 'pass_a' => $passA, 'pass_b' => $seven ? $passB : null,
+  return ['tasks' => $tasks, 'stage_a' => $stage['A'], 'stage_b' => $seven ? $stage['B'] : null, 'score' => $score, 'pass_mark' => $easy ? null : FW_PASS, 'easy' => $easy, 'gates' => $gates, 'missing_gates' => $missing, 'pass_a' => $passA, 'pass_b' => $seven ? $passB : null,
     'breach' => $breach ? $a['compliance_breach'] : '', 'final' => $final, 'passed' => $passed, 'verified_all' => $verifiedAll, 'days_done' => $daysDone, 'days_total' => $daysTotal, 'corrections' => $corr,
     'decision' => $decision, 'decision_label' => FW_STATUS[$decision] ?? 'Decided'];
 }
@@ -182,22 +202,28 @@ function fw_take(string $key, array $b, array $a, int $uid): array {
       if (empty($b['no_push'])) fail(422, 'Add your birthday and your profile picture and switch on notifications; WDOS ticks them by itself.', 'setup');
       $ev = ['push_fallback' => true, 'reason' => mb_substr(trim((string) ($b['reason'] ?? 'My phone cannot receive notifications')), 0, 300), 'at' => now()]; break;
     case 'consent':
+      if (fw_easy($a)) {       // v109.115: two ticks and her name
+        foreach (['consent', 'compliance'] as $k) if (empty($b[$k])) fail(422, ['consent' => 'Tick that you accept and give your consent.', 'compliance' => 'Tick that you will keep to the volunteer rules.'][$k], $k);
+        if ($s('signature', 160) === '') fail(422, 'Type your full name as your signature.', 'signature');
+        $ev = ['consent' => true, 'compliance' => true, 'kit' => !empty($b['kit']), 'signature' => $s('signature', 160), 'signed_at' => now()]; break;
+      }
       foreach (['consent', 'compliance', 'kit'] as $k) if (empty($b[$k])) fail(422, ['consent' => 'Tick that you accept the nomination and give your consent.', 'compliance' => 'Tick that you will keep to the volunteer rules.', 'kit' => 'Tick that you received your activation kit and role description.'][$k], $k);
       if ($s('signature', 160) === '') fail(422, 'Type your full name as your signature.', 'signature');
       $ev = ['consent' => true, 'compliance' => true, 'kit' => true, 'signature' => $s('signature', 160), 'signed_at' => now()]; break;
     case 'orientation':
       if (empty($b['read'])) fail(422, 'Tick that you read the orientation.', 'read');
-      $ans = is_array($b['quiz'] ?? null) ? array_map('intval', array_slice($b['quiz'], 0, count(FW_QUIZ_A))) : [];
+      $ans = is_array($b['quiz'] ?? null) ? array_map('intval', array_filter(array_slice($b['quiz'], 0, count(FW_QUIZ_A)), fn($x) => $x !== null && $x !== '')) : [];
+      if (fw_easy($a)) { $ev = ['read' => true, 'practice' => true]; break; }      // v109.115: the questions are practice, not marked
       if (count($ans) < count(FW_QUIZ_A)) fail(422, 'Answer all 10 orientation questions.', 'quiz');
       $ev = ['read' => true, 'quiz' => $ans, 'quiz_right' => fw_quiz_mark(FW_QUIZ_A, $ans), 'quiz_of' => count(FW_QUIZ_A)]; break;
     case 'contact':
       $off = (int) ($b['officer'] ?? -1); $ok = array_column(fw_officers($a), null, 'id'); if (!isset($ok[$off])) fail(422, 'Choose your reporting officer from the list.', 'officer');
-      foreach (['how' => 'Say how you contacted her', 'when' => 'Say when you contacted her', 'agreed' => 'Write what you agreed (a sentence or two)'] as $k => $m) if ($s($k) === '') fail(422, $m . '.', $k);
+      if (!fw_easy($a)) foreach (['how' => 'Say how you contacted her', 'when' => 'Say when you contacted her', 'agreed' => 'Write what you agreed (a sentence or two)'] as $k => $m) if ($s($k) === '') fail(422, $m . '.', $k);
       $ev = ['officer' => $ok[$off]['name'] . ($off ? ', ' . $ok[$off]['title'] : ''), 'how' => $s('how', 60), 'when' => $s('when', 40), 'agreed' => $s('agreed', 1500), 'counterpart' => $s('counterpart', 300)];
       $officer = $off; break;
     case 'priorities':
       $p = array_values(array_filter(array_map(fn($x) => mb_substr(trim((string) $x), 0, 600), array_slice(is_array($b['priorities'] ?? null) ? $b['priorities'] : [], 0, 3)), fn($x) => $x !== ''));
-      if (count($p) < 3) fail(422, 'Write your three immediate priorities.', 'priorities');
+      if (count($p) < (fw_easy($a) ? 1 : 3)) fail(422, fw_easy($a) ? 'Write at least one thing you want to do first.' : 'Write your three immediate priorities.', 'priorities');
       $ev = ['priorities' => $p, 'vacancies' => $s('vacancies', 1500)]; break;
     case 'coverage':
       if (mb_strlen($s('summary')) < 40) fail(422, 'Write your coverage report: which seats are filled, which are vacant, and what you found.', 'summary');

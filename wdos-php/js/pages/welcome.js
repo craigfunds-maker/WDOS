@@ -49,8 +49,10 @@ export async function render(root, params) {
     catch (e) { root.append(h('div', { class: 'public' }, pubBar(h('a', { class: 'btn btn--quiet', href: '#/login', text: 'Sign in' })), h('main', { class: 'join' }, h('div', { class: 'card', style: 'max-width:560px;margin:40px auto' }, h('div', { class: 'card__body', style: 'display:grid;gap:12px;text-align:center' }, h('h2', { text: 'This invitation link is not active' }), h('p', { class: 'muted', text: 'Ask the person who sent it for a new link, or join WODDI directly.' }), h('div', {}, h('a', { class: 'btn', href: '#/', text: 'Join as a member' }))))), pubFoot())); return; }
   }
   const envoyLink = !!(link && link.kind === 'envoy');            // an envoy's invitee chooses the position, then goes through the referral activation (Day 1 to Day 3)
-  const candidate = leaderForm || (link && link.position) || envoyLink;
+  const leadLink = !!(link && link.lead && !link.position);          // v109.115: a serving leader's own link brings a volunteer leader, who chooses a seat under the leader's
+  const candidate = leaderForm || (link && link.position) || envoyLink || leadLink;
   if (candidate) refMeta = await api(envoyLink ? '/positions?all=1' : '/positions').catch(() => null);   // v109.34: an envoy's candidate sees every volunteer leadership role
+  if (leadLink && refMeta) refMeta = { ...refMeta, positions: link.positions };
   const saved = complete ? {} : await draft.load();
   let chosen = ['WGMN', 'WNNN'].includes(String(params.network).toUpperCase()) ? String(params.network).toUpperCase() : (!link && !leaderForm && saved.network) || '';
   let stepNo = Number(saved.step) || 0;
@@ -239,6 +241,7 @@ export async function render(root, params) {
       const keep = F.position.value; F.position.replaceChildren(h('option', { value: '', text: 'Choose the position' }), ...roleOptions(refMeta.positions, chosen)); F.position.value = keep;
       refBlock = h('fieldset', {}, h('legend', { text: 'The position and where you will serve' }),
         envoyLink ? h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'muted', style: 'margin:0', text: tf('You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. Your referral activation (Day 1 to Day 3) starts as soon as your account is made.', link.owner) }), h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position being considered for' }), F.position))
+        : leadLink ? h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'muted', style: 'margin:0', text: tf('{1} ({2}) invited you to join WODDI as a volunteer leader. Choose the position you are joining for. Your three-day activation starts as soon as your account is made: a few short, simple steps, with no test.', link.owner, link.owner_title || t('volunteer leader')) }), h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position you are joining for' }), F.position))
         : link ? h('p', { class: 'muted', style: 'margin:0 0 12px', text: tf('You have been referred by {1} for consideration as {2}.', link.owner, link.role + (link.place ? ', ' + link.place : '')) })
           : h('div', { class: 'grid2' }, h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position being considered for' }), F.position), h('label', { class: 'field', for: 'f-refcat' }, h('span', { text: 'Who referred you?' }), F.refCat), h('label', { class: 'field', for: 'f-refname' }, h('span', { text: 'Name of the person who referred you' }), F.refName)),
         envoyLink ? photoField() : null,
@@ -294,7 +297,8 @@ export async function render(root, params) {
       { const c = new URLSearchParams(location.search).get('c'); if (c) body.campaign = c.slice(0, 40); }
       if (envoyLink && !F.position.value) { err.textContent = 'Choose the position you are being considered for.'; F.position.focus(); return; }
       if (envoyLink && !complete && !F.photoData) { err.textContent = 'Add your profile photo: take one with your camera or choose one from your phone.'; F.photoPick?.focus(); return; }
-      if (link) body.referral = envoyLink ? { code: link.code, position: F.position.value } : { code: link.code };
+      if (leadLink && !F.position.value) { err.textContent = 'Choose the position you are joining for.'; F.position.focus(); return; }
+      if (link) body.referral = envoyLink || leadLink ? { code: link.code, position: F.position.value } : { code: link.code };
       else if (candidate) {
         if (!F.position.value) { err.textContent = 'Choose the position you are being considered for.'; F.position.focus(); return; }
         if (!F.refCat.value) { err.textContent = 'Please tell us who referred you.'; F.refCat.focus(); return; }
@@ -342,6 +346,7 @@ export async function render(root, params) {
       if (has(F.country)) { if (!F.country.value) { F.country.focus(); return 'Choose your country.'; } if (!stateName() && !(stateMode === 'select' && F.state.value)) { (stateMode === 'text' ? F.stateText : F.state).focus(); return 'Choose your state or region.'; } }
       if (F.vol && has(F.vol) && F.vol.value === 'lead' && !F.volRole.value) { F.volRole.focus(); return 'Choose the leadership role you are interested in.'; }
       if (F.password && has(F.password)) { if (F.password.value.length < 6) { F.password.focus(); return 'Choose a password or PIN of at least 6 letters or numbers.'; } }
+      if (F.position && has(F.position) && leadLink && !F.position.value) return 'Choose the position you are joining for.';
       if (F.position && has(F.position) && envoyLink && !F.position.value) return 'Choose the position you are being considered for.';
       if (F.photoPick && has(F.photoPick) && envoyLink && !complete && !F.photoData) return 'Add your profile photo: take one with your camera or choose one from your phone.';
       if (F.position && has(F.position) && !link) { if (!F.position.value) return 'Choose the position you are being considered for.'; if (!F.refCat.value) return 'Please tell us who referred you.'; if (!F.refName.value.trim()) return 'Please type the name of the person who referred you.'; }
