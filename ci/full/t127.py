@@ -77,5 +77,10 @@ r=hq.post(B+f"/hq/activations/{it['id']}",json={'action':'approve'}); chk('not a
 # messages: the envoy can write to WODDI HQ as a group
 o=env.get(B+'/dm/options').json(); chk('envoy can choose WODDI HQ', 'staff' in o['who'], o['who'])
 r=env.post(B+'/dm/send',json={'audience':{'who':'staff'},'subject':'Hello HQ','body':'A question from an envoy.'}); chk('envoy message to HQ sent', r.ok and r.json()['recipients']>=1, r.text)
-r=env.post(B+'/dm/send',json={'audience':{'who':'leaders'},'subject':'x','body':'y'}); chk('envoy reaches only leaders she brought in', r.ok and r.json()['recipients']==1, r.text)
+# v109.68 (the Founder's review): besides the leaders she brought in, an envoy reaches her Country Representatives and her state's Coordinators
+side=int(sql(f"select count(distinct s.user_id) from seats s join org_units o on o.id=s.org_unit_id join users u on u.id=s.user_id join (select coalesce(en.country_code,ue.country_code) country_code, coalesce(en.state_region,ue.state_region,'') state_region from users ue left join envoys en on en.user_id=ue.id where ue.id={eid}) e "
+  f"where s.ends_at is null and u.status='active' and s.user_id<>{gid} and o.country_code=e.country_code and (s.position_code in ('country_rep','deputy_country_rep') "
+  f"or (s.position_code in ('state_coordinator','assistant_state_coordinator') and (lower(u.state_region)=lower(e.state_region) or lower(o.name)=lower(e.state_region))))"))
+r=env.post(B+'/dm/send',json={'audience':{'who':'leaders'},'subject':'x','body':'y'}); chk('envoy reaches the leaders she brought in and the leaders she works alongside, nobody else', r.ok and r.json()['recipients']==1+side, (r.text, side))
+chk('the leader she brought in is among them', sql(f"select count(*) from dm_messages m join dm_threads t on t.id=m.thread_id where m.batch_id={r.json()['batch_id']} and {gid} in (t.lo_id,t.hi_id)")=='1')
 print(f'checks {ok+bad} FAILURES {bad}')

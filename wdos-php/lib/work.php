@@ -160,7 +160,8 @@ route('POST', '/tasks/(\d+)/item', function ($id) {
 });
 route('POST', '/tasks/(\d+)/item/(\d+)', function ($id, $iid) {
   $u = require_user(); $t = task_get((int) $id); task_rights($u, $t);
-  if (!in_array($t['status'], ['open', 'in_progress'], true)) fail(409, 'The checklist is closed while the task is ' . str_replace('_', ' ', $t['status']) . '.', 'transition');
+  // v109.71 sends work back as 'returned' (Returned for correction); she must be able to tick the checklist to correct it, as the task screen already allows
+  if (!in_array($t['status'], ['open', 'in_progress', 'returned'], true)) fail(409, 'The checklist is closed while the task is ' . str_replace('_', ' ', $t['status']) . '.', 'transition');
   q('UPDATE task_items SET done=? WHERE id=? AND task_id=?', [empty(body()['done']) ? 0 : 1, (int) $iid, (int) $id]);
 });
 
