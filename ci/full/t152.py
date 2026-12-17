@@ -67,7 +67,7 @@ chk('an approval letter reached the leader', sql(f"select status from letters wh
 chk('the programme is in the annual calendar', sql("select count(*) from calendar_events where title='Lagos Women Digital Skills Day'")=='1')
 chk('started', ng.post(B+f'/programmes/{pid}/start',json={}).ok)
 r=ng.post(B+f'/programmes/{pid}/items',json={'title':'Book the venue','owner_id':sc_id,'due_on':'2026-12-10'}); chk('a checklist step with an owner', r.ok, r.text); iid=r.json()['id']
-chk('the owner is told', sql(f"select count(*) from notifications where user_id={sc_id} and title like 'Programme step for you%'")=='1')
+chk('the owner is told', sql(f"select count(*) from notifications where user_id={sc_id} and title like '%rogramme step for you%'")=='1')
 chk('step done', ng.post(B+f'/programmes/{pid}/items/{iid}/done',json={'done':True}).ok)
 r=ng.post(B+f'/programmes/{pid}/people',json={'user_id':mem_id}); chk('a participant registered', r.ok, r.text); ppid=r.json()['id']
 chk('the same member twice is refused', ng.post(B+f'/programmes/{pid}/people',json={'user_id':mem_id}).status_code==409)

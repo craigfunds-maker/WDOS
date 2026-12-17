@@ -64,9 +64,9 @@ cr=sql("select s.user_id from seats s join org_units o on o.id=s.org_unit_id whe
 if not cr:
   r=hq.post(B+'/hq/leaders/add',json={'first_name':'Country','last_name':'Rep','email':'country.rep@wdos-mail.org','phone':'','network':'WGMN','position':'country_rep','org_unit_id':int(ng)}); cr=str(r.json()['id'])
 sql("update users set email='country.rep@wdos-mail.org' where id=%s and email not like '%%@%%.invalid'"%cr)
-sql(f"delete from mail_outbox; delete from app_settings where k like 'country_week_%'; delete from notifications where user_id={cr} and title like 'Your week%'")
-cron('2026-11-24 08:30'); chk('not on a Tuesday', sql(f"select count(*) from notifications where user_id={cr} and title like 'Your week in Nigeria%'")=='0')
-cron('2026-11-23 08:30'); n=sql(f"select concat(title,' | ',body) from notifications where user_id={cr} and title like 'Your week in Nigeria%' order by id desc limit 1")
+sql(f"delete from mail_outbox; delete from app_settings where k like 'country_week_%'; delete from notifications where user_id={cr} and title like '%our week%'")
+cron('2026-11-24 08:30'); chk('not on a Tuesday', sql(f"select count(*) from notifications where user_id={cr} and title like '%our week in Nigeria%'")=='0')
+cron('2026-11-23 08:30'); n=sql(f"select concat(title,' | ',body) from notifications where user_id={cr} and title like '%our week in Nigeria%' order by id desc limit 1")
 chk('Monday: the Country Representative gets her week', 'leaders signed in this week' in n and 'tasks overdue' in n, n)
 em=sql(f"select count(*) from mail_outbox where to_email=(select email from users where id={cr}) and subject like 'WDOS: Your week in Nigeria%'"); chk('and by email', em=='1' or '@' not in sql(f"select email from users where id={cr}"), em)
 # placement by area
