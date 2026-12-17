@@ -1,44 +1,56 @@
-# v109.118 (Azeez, 17 Dec 2026: "a lot of volunteer leaders seem to be stuck with onboarding progress"): on a phone screen, a leader
-# can finish step 1 by scrolling the whole screen; a reload keeps her reading and her time; step 2 opens the page in the same tab with
-# "Back to my onboarding", and the step stays opened when she returns. Uses the live step list (synthetic leader). Needs livesteps.sql loaded.
-import subprocess
-def clear(pg):
-  seen=[]
-  for _ in range(8):
-    d=pg.locator('[role=dialog][aria-modal=true]')
-    vis=[i for i in range(d.count()) if d.nth(i).is_visible()]
-    if not vis: return seen
-    dl=d.nth(vis[0]); seen.append(dl.get_attribute('aria-label'))
-    for t in ['Not now','Later','Close','Skip','No thanks','Done','OK']:
-      bt=dl.get_by_role('button',name=t)
-      if bt.count(): bt.first.click(); pg.wait_for_timeout(700); break
-    else:
-      print('no dismiss in', seen[-1], dl.inner_text()[:200]); return seen
-  return seen
-
+# v109.120 (Azeez, 17 Dec 2026: "make the onboarding very easy, something they can finish in a go … encourage them, a little joke"):
+# on a phone screen a leader taps through all eight live steps without waiting, sees her name, the key points, her reporting line on
+# the step itself, a one-tap declaration, encouragement after each step and a celebration at the end. Then her repository opens.
+# Uses the live step list (t169_livesteps.sql) and a synthetic leader.
 from playwright.sync_api import sync_playwright
-J="""()=>{const sec=[...document.querySelectorAll('section.card')].find(s=>[...s.querySelectorAll('.tag')].some(t=>/^Step /.test(t.textContent))); if(!sec) return null; const b=sec.querySelector(':scope > .card__body > div:last-child > button'); return {step:sec.querySelector('.tag').textContent, title:sec.querySelector('h2').textContent, btn:b?b.textContent+(b.disabled?' [off]':''):null}}"""
-CLICK="""()=>{const sec=[...document.querySelectorAll('section.card')].find(s=>[...s.querySelectorAll('.tag')].some(t=>/^Step /.test(t.textContent))); sec.querySelector(':scope > .card__body > div:last-child > button').click()}"""
+import subprocess, time
+bad = 0
+def chk(n, c, e=''):
+    global bad
+    print(('PASS ' if c else 'FAIL ') + n, '' if c else str(e)[:300]); bad += 0 if c else 1
+def clear(pg):
+    for _ in range(8):
+        d = pg.locator('[role=dialog][aria-modal=true]'); vis = [i for i in range(d.count()) if d.nth(i).is_visible()]
+        if not vis: return
+        dl = d.nth(vis[0])
+        for t in ['Not now', 'Later', 'Close', 'Skip']:
+            b = dl.get_by_role('button', name=t)
+            if b.count(): b.first.click(); pg.wait_for_timeout(500); break
+        else: return
+CARD = """()=>{const s=[...document.querySelectorAll('section.card')].find(x=>[...x.querySelectorAll('.tag')].some(t=>/^Step /.test(t.textContent))); if(!s) return null; return {step:s.querySelector('.tag').textContent, title:s.querySelector('h2').textContent, text:s.innerText}}"""
 with sync_playwright() as p:
-  b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); c=b.new_context(viewport={'width':390,'height':800},is_mobile=True,has_touch=True,base_url='http://localhost:8080')
-  c.request.post('/api/auth/login',data={'email':'leader@test.local','password':'leader-pass-1'},headers={'X-WDOS':'1'})
-  pg=c.new_page(); pg.goto('/#/onboarding'); pg.wait_for_timeout(4500); clear(pg)
-  st=lambda: pg.evaluate(J)
-  r=st(); assert r['btn'].startswith('Read to the end'), r; print('PASS step 1 opens and waits for reading')
-  pg.evaluate("()=>document.querySelectorAll('.doc__scroll').forEach(s=>s.style.maxHeight='none')"); pg.wait_for_timeout(300)
-  pg.evaluate("()=>window.scrollTo(0, document.body.scrollHeight)"); pg.wait_for_timeout(1500)
-  r=st(); assert r['btn'].startswith('Next (') and r['step']=='Step 1 of 8', r; print('PASS scrolling the whole screen counts as reading to the end')
-  pg.reload(); pg.wait_for_timeout(4500); clear(pg)
-  r=st(); assert r['btn'].startswith('Next ('), r; print('PASS a reload keeps her reading and her time')
-  pg.evaluate("()=>{for (const k of Object.keys(localStorage)) if (k.startsWith('wdos.ob.') && k.endsWith('.role')) { const o=JSON.parse(localStorage.getItem(k)); o.start-=100000; localStorage.setItem(k, JSON.stringify(o)); }}")
-  pg.reload(); pg.wait_for_timeout(4500); clear(pg); r=st(); assert r['btn']=='Next', r
-  pg.evaluate(CLICK); pg.wait_for_timeout(3000); clear(pg)
-  r=st(); assert r['step']=='Step 2 of 8' and r['btn'].startswith('Open the page first'), r; print('PASS step 1 saved')
-  pg.get_by_role('link', name='Open the page').first.click(); pg.wait_for_timeout(3500); clear(pg)
-  assert pg.url.endswith('#/structure') and pg.get_by_role('link', name='Back to my onboarding').count()==1; print('PASS step 2 opens the page in the same tab, with Back to my onboarding')
-  pg.get_by_role('link', name='Back to my onboarding').first.click(); pg.wait_for_timeout(3500); clear(pg)
-  r=st(); assert r['step']=='Step 2 of 8' and not r['btn'].startswith('Open the page first'), r; print('PASS back on onboarding, the page counts as opened')
-  pg.wait_for_timeout(14000); r=st(); assert r['btn']=='Next', r
-  pg.evaluate(CLICK); pg.wait_for_timeout(3000); clear(pg); r=st(); assert r['step']=='Step 3 of 8', r; print('PASS step 2 saved, on to step 3')
-  b.close()
-print('FAILURES 0')
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome'); c = b.new_context(viewport={'width': 390, 'height': 800}, is_mobile=True, has_touch=True, base_url='http://localhost:8080')
+    c.request.post('/api/auth/login', data={'email': 'leader@test.local', 'password': 'leader-pass-1'}, headers={'X-WDOS': '1'})
+    pg = c.new_page(); pg.goto('/#/onboarding'); pg.wait_for_timeout(4000); clear(pg)
+    head = pg.evaluate("()=>document.querySelector('h2.display').textContent")
+    chk('she is greeted by name', head.startswith('Welcome, '), head)
+    t0 = time.time(); cheers = []; seen = []
+    for i in range(10):
+        cur = pg.evaluate(CARD)
+        if not cur: break
+        seen.append(cur['title'])
+        if 'Conflict' in cur['title']: pg.get_by_role('button', name='I have no conflict of interest').click()
+        elif 'reporting line' in cur['title']:
+            chk('her reporting line is on the step itself', 'You report to' in cur['text'] or 'WODDI HQ' in cur['text'], cur['text'][:300])
+            pg.get_by_role('button', name='Yes, that is my reporting line').click()
+        else:
+            if i == 0: chk('a reading step shows the key points, with the full document optional', 'In short' in cur['text'] and 'Read the full document (optional)' in cur['text'], cur['text'][:300])
+            btn = pg.get_by_role('button', name='Got it, next step')
+            if not btn.count(): btn = pg.get_by_role('button', name='Finish my onboarding')
+            chk(f'step {i+1} can be done at once (nothing to wait for)', btn.first.is_enabled())
+            btn.first.click()
+        pg.wait_for_timeout(1800); clear(pg)
+        msg = pg.evaluate("()=>{const n=document.querySelector('.card.nudge[role=status] b'); return n?n.textContent:''}")
+        if msg: cheers.append(msg)
+    chk('all eight steps done in one go, in well under two minutes', len(seen) == 8 and time.time() - t0 < 120, (len(seen), round(time.time() - t0)))
+    chk('a word of encouragement and a light joke after the steps', len(set(cheers)) >= 5, cheers)
+    end = pg.evaluate("()=>document.body.innerText")
+    chk('a celebration at the end, by name', 'You are fully onboarded' in end and 'Congratulations, ' in end, end[:200])
+    pg.screenshot(path='/tmp/ob_done.png')
+    pg.goto('/#/repository'); pg.wait_for_timeout(3000); clear(pg)
+    rp = pg.evaluate("()=>document.body.innerText")
+    chk('her Leaders document repository opens', 'your documents' in rp or 'Leaders document repository' in rp, rp[:300])
+    b.close()
+done = subprocess.run(['mariadb', '--socket=/tmp/mdb.sock', '-uroot', 'wdos', '-N', '-e', "select count(*) from onboarding_progress p join users u on u.id=p.user_id where u.email='leader@test.local'"], capture_output=True, text=True).stdout.strip()
+chk('all eight steps are saved', done == '8', done)
+print('FAILURES', bad)

@@ -26,6 +26,7 @@ require __DIR__ . '/../lib/photos.php';
 require __DIR__ . '/../lib/journey_fns.php';
 require __DIR__ . '/../lib/amend_fns.php';
 require __DIR__ . '/../lib/annmedia_fns.php';     // v109.111: files on messages to the networks, read tracking
+require __DIR__ . '/../lib/v120_fns.php';        // v109.120: leaders' repository, reminders, HQ search, staff log, personal notices
 require __DIR__ . '/../lib/handoff_fns.php';
 require __DIR__ . '/../lib/ops_fns.php';
 require __DIR__ . '/../lib/ai_fns.php';
@@ -68,6 +69,7 @@ if (str_starts_with($PATH, '/setup')) { require __DIR__ . '/../lib/setup.php'; e
 
 /* An HQ login limited to some areas is refused the others here, before any route answers. Every reply then releases due messages. */
 hq_feature_guard($METHOD, $PATH);
+if (function_exists('staff_audit_begin')) staff_audit_begin($METHOD, $PATH);      // v109.120: every change an HQ login makes is written down
 if (str_starts_with($PATH, '/reporting') && function_exists('rpx_seed')) rpx_seed();      // v109.71: the Monthly Report form is in place before any report opens
 if ($PATH !== '/config') after_response(fn() => outbox_tick());
 /* v109.3: an account made with Google is held at "finish your profile" until she has filled in her details, in both
@@ -470,12 +472,15 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   $auto = run_automations(); run_inspiration_automations($auto); rp_reminders_daily($auto); work_automations($auto);
   if (function_exists('cd_automations')) cd_automations($auto);            // v109.109: cohort reminders, Monday and Thursday
   if (function_exists('amend_automations')) amend_automations($auto);      // v109.104: journeys, chapter placement, scheduled announcements and the AI jobs also run when no one is signed in
+  if (function_exists('fw_auto_seat_due')) try { fw_auto_seat_due(); } catch (Throwable $e) { error_log('[wdos auto-seat] ' . $e->getMessage()); }       // v109.120: also when no one is signed in
+  if (function_exists('ld_nudge_tick')) try { ld_nudge_tick(); } catch (Throwable $e) { error_log('[wdos repository reminders] ' . $e->getMessage()); }
   out(['ok' => true, 'automations' => $auto, 'push' => push_drain(150), 'time' => now()]);
 }
 
 /* ------------------------------------------------------------ dashboards -- */
 require __DIR__ . '/../lib/inspire.php';
 require __DIR__ . '/../lib/annmedia.php';
+require __DIR__ . '/../lib/v120.php';
 require __DIR__ . '/../lib/dashboards.php';
 require __DIR__ . '/../lib/reporting.php';
 require __DIR__ . '/../lib/work.php';

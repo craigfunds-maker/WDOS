@@ -48,7 +48,7 @@ a, r = reg('Passcand','state_secretary','1'); assert r.ok, r.text
 for d,b in DAYS: a.post(B+f'/activation/day/{d}',json=b)
 r=a.post(B+'/activation/assessment',json={'statements':{'1':'yes','2':'yes'},'short_answers':{'1':long,'2':long},'confirmations':[1],'readiness':'ready','signature_name':'Passcand Cand'}); chk('passed assessment submitted', r.ok, r.text)
 pa=uid('Passcand')
-chk('envoy told in the app that she passed, with her score', int(sql(f"select count(*) from notifications where user_id={eid} and title='Passcand Cand passed her activation' and body like 'She scored 100 of 100%' and url like '#/inbox/to/{pa}?f=passed%'"))==1)
+chk('envoy told in the app that she passed, with her score', int(sql(f"select count(*) from notifications where user_id={eid} and title like '%Passcand Cand passed her activation' and body like 'She scored 100 of 100%' and url like '#/inbox/to/{pa}?f=passed%'"))==1)
 chk('and by email', mails('Passcand Cand passed her activation')==1, sql("select to_email,subject from mail_outbox"))
 import time as _t; _t.sleep(1)
 def sent(needle):

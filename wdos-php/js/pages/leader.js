@@ -23,6 +23,10 @@ export async function render(root, params = {}) {
     root.append(h('section', { class: 'card viewas' }, h('div', { class: 'card__body nudge__row' }, h('div', { class: 'nrow__ico' }, icon('eye', 18)), h('div', { class: 'grow' }, h('b', { text: tf('You are viewing the dashboard of {1} {2}', u.first_name, u.last_name) }), h('p', { class: 'muted', style: 'margin:4px 0 0', text: 'This is what this leader sees. You are signed in as WODDI HQ and nothing here can be changed from this view.' })),
       h('a', { class: 'btn btn--quiet btn--s', href: '#/members/' + u.id, text: 'Open member record' }), h('a', { class: 'btn btn--ghost btn--s', href: '#/leaders', text: 'All leader dashboards' }))));
   }
+  /* v109.120: files from HQ she has not opened yet wait in her repository */
+  if (!viewing) { const rep = h('div'); root.append(rep);
+    api('/repository').then((r) => { if (!r.not_opened) return; rep.replaceChildren(h('a', { class: 'card nudge', href: '#/repository', style: 'display:block;text-decoration:none;color:inherit;margin-bottom:16px' }, h('div', { class: 'card__body nudge__row' }, h('div', { class: 'nrow__ico' }, icon('book', 18)),
+      h('div', { class: 'grow' }, h('b', { text: tf(r.not_opened === 1 ? '{1}, 1 document from HQ is waiting for you' : '{1}, {2} documents from HQ are waiting for you', u.first_name, r.not_opened) }), h('small', { text: t('Open your Leaders document repository. A few minutes each, and you lead with confidence.') }))))); }).catch(() => {}); }
   const net = NETS[u.seat?.network || u.network] || NETS.WGMN; const color = seriesColor[u.seat?.network || u.network] || seriesColor.WGMN;
   const seg = h('div'), meta = h('div', { class: 'hero__meta' });
   const gmMap = u.network === 'WGMN' && u.country_code;

@@ -8,7 +8,7 @@ declare(strict_types=1);
 route('POST', '/uploads/part', function () {
   $u = require_user(); $b = body();
   $id = (string) ($b['upload'] ?? ''); $seq = (int) ($b['seq'] ?? -1); $total = (int) ($b['total'] ?? 0);
-  if (!preg_match('/^[a-f0-9]{32}$/', $id) || $total < 1 || $total > 40 || $seq < 0 || $seq >= $total) fail(422, 'That file could not be read. Choose it again.', 'file');
+  if (!preg_match('/^[a-f0-9]{32}$/', $id) || $total < 1 || $total > (is_hq($u) ? 100 : 40) || $seq < 0 || $seq >= $total) fail(422, 'That file could not be read. Choose it again.', 'file');
   $bin = base64_decode((string) ($b['data'] ?? ''), true);
   if ($bin === false || $bin === '' || strlen($bin) > 700000) fail(422, 'That file could not be read. Choose it again.', 'file');
   if ($seq === 0) { throttle('upload:' . (int) $u['id'], 80, 3600); throttle_hit('upload:' . (int) $u['id']); q('DELETE FROM upload_parts WHERE created_at < ?', [gmdate('Y-m-d H:i:s', time() - 86400)]); }

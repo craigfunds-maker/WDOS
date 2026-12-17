@@ -20,12 +20,12 @@ def reg(net='WGMN', community='Maitama', lga='Abuja Municipal Area Council', **k
 s1,r=reg(); u1=r.json()['user']; cid=u1['chapter']['id']
 c=hq.get(B+f'/chapters/{cid}').json()['chapter']; chk('readable chapter code per the specification', c['code']=='WGMN-NG-FCT-AMAC-MAIT-001' and c['name']=='Maitama WGMN 001', c['code'])
 chk('saved under Nigeria, FCT, AMAC, Maitama', (c['country'],c['state_region'],c['lga'],c['community'])==('Nigeria',fct['name'],'Abuja Municipal Area Council','Maitama'), c)
-chk('member told her chapter', sql(f"select count(*) from notifications where user_id={u1['id']} and title='You have been placed in a chapter'")=='1')
+chk('member told her chapter', sql(f"select count(*) from notifications where user_id={u1['id']} and title like '%ou have been placed in a chapter'")=='1')
 chk('cluster recorded as master data', sql("select count(*) from clusters where name='Maitama' and country_code='NG'")=='1' and 'Maitama' in requests.get(B+'/geo/clusters?country=NG&lga=Abuja Municipal Area Council',headers=H).json()['clusters'])
 sw,r=reg(net='WNNN'); uw=r.json()['user']; chk('WNNN chapter separate and coded', uw['chapter']['code']=='WNNN-NG-FCT-AMAC-MAIT-001')
 # leader told of a new member
 lid=u1['id']; hq.post(B+f'/hq/members/{lid}/seat',json={'position':'chapter_lead','org_unit_id':fct['id'],'chapter_id':cid,'network':'WGMN'})
-s2,r=reg(); u2=r.json()['user']; chk('chapter leader told of a new member', sql(f"select count(*) from notifications where user_id={lid} and title='A new member joined your chapter'")=='1')
+s2,r=reg(); u2=r.json()['user']; chk('chapter leader told of a new member', sql(f"select count(*) from notifications where user_id={lid} and title like '%a new member joined your chapter'")=='1')
 # own target capacity + threshold alert + at capacity
 r=hq.post(B+f'/chapters/{cid}/edit',json={'target_capacity':'3','name':'Maitama WGMN 001'}); chk('capacity below minimum refused', r.status_code==422, r.text)
 hq.post(B+'/policy',json={'key':'chapter_min_active','value':'5'}); hq.post(B+'/policy',json={'key':'chapter_plan_next','value':'5'})

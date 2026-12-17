@@ -3,6 +3,7 @@ import { h, t, card, sk, empty, fmt, fmtDate, ago, toast, input, field, netTag, 
 import { api } from '../api.js';
 import { download } from './coverage.js';
 import { inviteCard, securityCard, roleButton } from '../staffsec.js';
+import { activityCard } from '../staffactivity.js';      // v109.120
 
 const csv = (rows) => rows.map((r) => r.map((v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
 /* A temporary password is shown once, with a copy button, and is gone when the box is closed. */
@@ -21,6 +22,7 @@ export async function render(root) {
   root.append(tempBox, inviteCard(() => { loadStaff(); }), sec,
     card('HQ staff logins', 'People who can open the HQ admin dashboard', h('div', { style: 'display:grid;gap:16px;grid-template-columns:minmax(0,1fr)' }, staff, formHost)),
     card('What each staff login opens', 'A super administrator ticks the areas each person may use. The server refuses the others, so a hidden button is never the only protection.', access),
+    activityCard(),
     card('How each leader signs in', 'WDOS does not keep any password in a form that can be read, so nobody, including HQ, can look one up. You can see what each leader signs in with, and give a new temporary password when she is locked out.', h('div', { style: 'display:grid;gap:12px;grid-template-columns:minmax(0,1fr)' }, h('a', { class: 'btn btn--ghost btn--s', href: '#/hq/logins', style: 'justify-self:start' }, t('Logins for many leaders at once, as a PDF')), find, leaders),
       h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => download('wdos-leader-sign-in.csv', csv([['Name', 'Position', 'Network', 'Area', 'Signs in with', 'Kind', 'Last seen (GMT)'], ...leaderRows.map((l) => [l.name, l.title, l.network, l.area, l.signs_in_with, l.kind, l.last_seen_at || 'Never'])])) }, 'Download the list')));
   const reset = async (p) => { try { const r = await api(`/hq/members/${p.id}/reset-password`, {}); showTemp(tempBox, p.name, p.signs_in_with, r.temporary_password); } catch (e) { toast('Not reset', e.message, 'bad'); } };

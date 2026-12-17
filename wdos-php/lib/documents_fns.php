@@ -6,7 +6,7 @@ declare(strict_types=1);
 
 const DOCS_SECTIONS = [
   'reports' => 'Reports', 'tasks' => 'Tasks', 'meetings' => 'Meetings', 'minutes' => 'Meeting minutes', 'chats' => 'Leadership chats',
-  'activation' => 'Activation evidence', 'library' => 'Library', 'legacy' => 'Old WDOS files', 'hq' => 'HQ uploads', 'uploads' => 'Other uploads',
+  'sent' => 'Sent to leaders', 'activation' => 'Activation evidence', 'library' => 'Library', 'legacy' => 'Old WDOS files', 'hq' => 'HQ uploads', 'uploads' => 'Other uploads',
 ];
 const DOCS_TYPES = [
   'pdf' => ['PDF', ['application/pdf']],
@@ -33,6 +33,8 @@ function docs_classify(array $f): array {
       return ['section' => 'meetings', 'network' => $m && $m['network'] !== 'ALL' ? (string) $m['network'] : '', 'context' => $what . ' · Meeting: ' . ($m['title'] ?? '#' . $id), 'url' => '#/meetings/' . $id]; }
     if ($l['owner_type'] === 'room') { $m = row('SELECT room_net, room_place, title FROM room_msgs WHERE id=?', [$id]);
       return ['section' => 'chats', 'network' => (string) ($m['room_net'] ?? $o['network']), 'context' => 'Leadership chat' . ($m && $m['title'] !== '' ? ': ' . $m['title'] : ''), 'url' => '#/rooms']; }
+    if ($l['owner_type'] === 'announcement') { $a = row('SELECT title, audience_network FROM announcements WHERE id=?', [$id]);      // v109.120: files sent to leaders have their own folder
+      return ['section' => 'sent', 'network' => $a ? (string) $a['audience_network'] : '', 'context' => 'Sent to leaders: ' . ($a['title'] ?? '#' . $id), 'url' => '#/hq/leader-docs']; }
     if ($l['owner_type'] === 'docsarc') return ['section' => 'hq', 'network' => '', 'context' => 'Uploaded to the archive by HQ', 'url' => ''];
   }
   try { if ($a = row("SELECT activation_id, task_key FROM activation_tasks WHERE FIND_IN_SET(?, files) LIMIT 1", [(string) $f['id']]))

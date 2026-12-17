@@ -5,8 +5,8 @@ declare(strict_types=1);
 /** HQ uploads a file for a message she is writing: a document, picture, recording or video. It is attached when she sends. */
 route('POST', '/hq/announcements/files', function () {
   $me = require_hq(); $b = body();
-  $bin = upload_bytes($me, (string) ($b['data'] ?? ''), REC_MAX + 1000);
-  $f = doc_store($me, mb_substr(basename((string) ($b['file_name'] ?? 'file')), 0, 190), $bin, false, false, true);
+  $bin = upload_bytes($me, (string) ($b['data'] ?? ''), SEND_MAX + 1000);      // v109.120: up to 40 MB, videos included
+  $f = doc_store($me, mb_substr(basename((string) ($b['file_name'] ?? 'file')), 0, 190), $bin, false, false, true, SEND_MAX);
   return ['ok' => true, 'file' => $f + ['lang' => '']];
 });
 /** Who received a message, who saw it, opened each file and read it to the end. */

@@ -115,7 +115,7 @@ w=hq.get(B+'/hq/activations/lead-invites').json(); ids=[x['id'] for x in w['peop
 chk('HQ sees who is waiting: the uninvited leader-referred member, not the member-referred one', m8 in ids and uid(b3['email']) not in ids, w)
 chk('a leader cannot send the invitations', leader.post(B+'/hq/activations/lead-invites',json={}).status_code==403)
 r=hq.post(B+'/hq/activations/lead-invites',json={}); chk('HQ sends', r.ok and r.json()['sent']==w['waiting'], r.text)
-chk('she gets the notice in French', sql(f"select title from notifications where user_id={m8} and url='#/?invite=lead'")=='Vous êtes invitée à servir comme responsable bénévole')
+chk('she gets the notice in French, by name', sql(f"select title from notifications where user_id={m8} and url='#/?invite=lead'").endswith(', vous êtes invitée à servir comme responsable bénévole'))
 chk('and an email in French', sql(f"select count(*) from mail_outbox where to_email='{b8['email']}' and subject='Vous êtes invitée à servir comme responsable bénévole'")=='1')
 r=hq.post(B+'/hq/activations/lead-invites',json={}); chk('sending again tells nobody twice', r.json()['sent']==0 and sql(f"select count(*) from notifications where user_id={m8} and url='#/?invite=lead'")=='1', r.text)
 

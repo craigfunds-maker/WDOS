@@ -29,7 +29,7 @@ const HQ_FEATURE_PATHS = [
   'tasks' => '#^/(tasks|meetings|meet-requests|calendar|hq/meetings|hq/task-campaigns|hq/tasks)#',
   'communications' => '#^/(hq/announcements|hq/inspiration|hq/templates|hq/delivery|hq/moderation|messages)#',
   'cases' => '#^/(hq/cases|cases)#',
-  'documents' => '#^/hq/documents#',
+  'documents' => '#^/hq/(documents|leader-docs)#',
   'strategy' => '#^/hq/(targets|readiness|quality|policies|delivery-watch|translations|letters|command|briefing|adoption|register|oversight|ai/executive|ai/leader)#',
   'programmes' => '#^/hq/(programmes|finance|impact|cohorts)#',
   'administration' => '#^/(hq/handoff|hq/health|hq/workflows|hq/ai|hq/guide-audio|hq/integrations|hq/operations|hq/sources|hq/content-import|decisions|policy)#',
@@ -111,15 +111,16 @@ function upload_bytes(array $u, string $data, int $max = 16000000): string {
   if ($bin === false) fail(422, 'That file could not be read. Choose it again.', 'file');
   return $bin;
 }
-function doc_store(array $u, string $name, string $bin, bool $reportOnly, bool $media = false, bool $either = false): array {
+const SEND_MAX = 41943040;              // v109.120: 40 MB, a document, video or audio file HQ sends to leaders
+function doc_store(array $u, string $name, string $bin, bool $reportOnly, bool $media = false, bool $either = false, int $max = 0): array {
   if ($bin === '') fail(422, 'Choose a file first.', 'file');
   if ($either) $media = isset(DOC_TYPES_MEDIA[doc_sniff($bin, $name)]);      // v109.47: a region chat takes documents, pictures, voice notes and videos
   if ($media) {
-    if (strlen($bin) > REC_MAX) fail(422, 'That recording is too large. The limit is 15 MB. Record a shorter voice note, or send the minutes as a document.', 'size');
+    if (strlen($bin) > ($max ?: REC_MAX)) fail(422, $max ? 'That file is too large. The limit is ' . intdiv($max, 1048576) . ' MB.' : 'That recording is too large. The limit is 15 MB. Record a shorter voice note, or send the minutes as a document.', 'size');
     $mime = doc_sniff($bin, $name); $types = DOC_TYPES_MEDIA;
     if (!isset($types[$mime])) fail(422, 'Upload a recording as an audio file (MP3, M4A, OGG, WEBM or WAV) or an MP4 video.', 'type');
   } else {
-  if (strlen($bin) > DOC_MAX) fail(422, 'That file is too large. The limit is 10 MB. Save the report as a PDF, or make the pictures in it smaller.', 'size');
+  if (strlen($bin) > ($max ?: DOC_MAX)) fail(422, $max ? 'That file is too large. The limit is ' . intdiv($max, 1048576) . ' MB.' : 'That file is too large. The limit is 10 MB. Save the report as a PDF, or make the pictures in it smaller.', 'size');
   $mime = doc_sniff($bin, $name); $types = $reportOnly ? DOC_TYPES_REPORT : DOC_TYPES_ANY;
   if (!isset($types[$mime])) fail(422, $reportOnly ? 'A report document must be a PDF or a Word (.docx) file.' : 'Upload a PDF, Word, Excel, PowerPoint, CSV or picture file.', 'type');
   }

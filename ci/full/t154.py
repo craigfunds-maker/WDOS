@@ -113,7 +113,7 @@ for nm,bb in (('evidence.pdf',pdf),('photo.png',png)):
   up=ld.post(B+'/files',json={'name':nm,'data':'data:application/octet-stream;base64,'+base64.b64encode(bb).decode(),'purpose':'room'}); fid=up.json()['file']['id'] if up.ok else 0
   r=ld.post(B+f'/reporting/report/{rid}/documents',json={'file_id':fid}); chk('several files of any kind: '+nm, r.ok, r.text[:200])
 r=ld.post(B+f'/reporting/report/{rid}/submit',json={}); chk('submitted without a separate report document', r.ok and r.json().get('submitted') is True, r.text[:300])
-chk('acknowledged to the leader', sql(f"select count(*) from notifications where user_id={LID} and title like 'Received:%'")>='1' and sql(f"select acknowledged_at is not null from report_instances where id={rid}")=='1')
+chk('acknowledged to the leader', sql(f"select count(*) from notifications where user_id={LID} and title like '%eceived:%'")>='1' and sql(f"select acknowledged_at is not null from report_instances where id={rid}")=='1')
 chk('the acknowledgement is emailed too', sql("select count(*) from mail_outbox where subject like 'WDOS: your report % was received'")>='1')
 x=ld.get(B+f'/reporting/report/{rid}/extra').json(); chk('Submitted', x['status']=='submitted', x)
 x=hq.get(B+f'/reporting/report/{rid}/extra').json(); chk('Under Review once HQ opens it', x['status']=='under_review', x)
@@ -174,8 +174,8 @@ if lid2:
   sql(f"delete from cron_runs where job='hq_task_reminders'"); cron()
   chk('reminder 2 days before, by notification and email', sql(f"select count(*) from task_history where task_id={tid2} and action='reminder' and detail='before2'")=='1' and sql(f"select count(*) from notifications where user_id={lid2} and title like 'Due in 2 days:%'")=='1')
   sql(f"update tasks set due_on=date_sub(curdate(), interval 1 day) where id={tid2}"); sql("delete from cron_runs where job='hq_task_reminders'"); cron()
-  chk('reminder after the deadline', sql(f"select count(*) from notifications where user_id={lid2} and title like 'Overdue by 1 day:%'")=='1')
-  sql("delete from cron_runs where job='hq_task_reminders'"); cron(); chk('each reminder goes once', sql(f"select count(*) from notifications where user_id={lid2} and title like 'Overdue by 1 day:%'")=='1')
+  chk('reminder after the deadline', sql(f"select count(*) from notifications where user_id={lid2} and title like '%Overdue by 1 day:%'")=='1')
+  sql("delete from cron_runs where job='hq_task_reminders'"); cron(); chk('each reminder goes once', sql(f"select count(*) from notifications where user_id={lid2} and title like '%Overdue by 1 day:%'")=='1')
 chk('a leader cannot create HQ tasks', ld.post(B+'/hq/task-campaigns',json=body).status_code==403)
 
 # ---- 8. AI oversight and the executive summary

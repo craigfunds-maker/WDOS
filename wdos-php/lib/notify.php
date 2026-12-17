@@ -35,6 +35,9 @@ function notify(int $userId, string $kind, string $title, string $body = '', str
   // in her own language where WDOS has the message in it
   try { if (!in_array($kind, ['account', 'message', 'welcome'], true) && val('SELECT paused_at FROM users WHERE id=?', [$userId])) return null; } catch (PDOException $e) { /* before the pause column exists */ }
   try { $lang = (string) val('SELECT lang FROM users WHERE id=?', [$userId]); if (($tr = note_in($lang !== '' ? $lang : 'en', $title, $body))) [$title, $body] = $tr; } catch (PDOException $e) { /* before the language column exists */ }
+  // v109.120: called by her name, and the same notice twice within ten minutes is not repeated
+  if (function_exists('note_personal')) $title = note_personal($userId, $title, $kind);
+  try { $dup = val('SELECT id FROM notifications WHERE user_id=? AND title=? AND body=? AND created_at>=? ORDER BY id DESC LIMIT 1', [$userId, mb_substr($title, 0, 160), mb_substr($body, 0, 600), gmdate('Y-m-d H:i:s', time() - 600)]); if ($dup) return (int) $dup; } catch (PDOException $e) { /* carry on */ }
   $id = null;
   if ($p['in_app'] || $kind === 'account') {
     $id = ins('INSERT INTO notifications (user_id,kind,title,body,url,created_at) VALUES (?,?,?,?,?,?)',
@@ -43,7 +46,9 @@ function notify(int $userId, string $kind, string $title, string $body = '', str
   if ($p['in_app'] || $p['push']) mail_twin_note('u.id=?', [$userId], $kind, $title, $body, $url);   // v109.44
   if ($p['push']) {
     $payload = json_encode(array_merge(['title' => mb_substr($title, 0, 110), 'body' => mb_substr($body, 0, 240), 'url' => $url, 'kind' => $kind, 'id' => $id], array_intersect_key($extra, ['image' => 1])), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    q('INSERT INTO push_outbox (subscription_id,payload,created_at) SELECT id, ?, ? FROM push_subscriptions WHERE user_id=?', [$payload, now(), $userId]);
+    $after = function_exists('note_send_after') ? note_send_after($userId, $kind) : null;      // v109.120: not at night where she lives, unless it is urgent
+    try { q('INSERT INTO push_outbox (subscription_id,payload,created_at,send_after) SELECT id, ?, ?, ? FROM push_subscriptions WHERE user_id=?', [$payload, now(), $after, $userId]); }
+    catch (PDOException $e) { q('INSERT INTO push_outbox (subscription_id,payload,created_at) SELECT id, ?, ? FROM push_subscriptions WHERE user_id=?', [$payload, now(), $userId]); }
   }
   return $id;
 }

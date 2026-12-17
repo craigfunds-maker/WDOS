@@ -71,12 +71,14 @@ function push_send(array $sub, string $payload): array {
   return [$code, $code >= 200 && $code < 300 ? '' : mb_substr($err ?: (string) $res, 0, 180)];
 }
 /** Work through the outbox. Called after a reply, by the cron URL, and by HQ's browser after a broadcast. */
+/** v109.120: a notice held for her morning is not sent before then (before migration 069 there is no such column). */
+function push_due_sql(): string { static $has = null; if ($has === null) { try { val('SELECT send_after FROM push_outbox LIMIT 1'); $has = true; } catch (PDOException $e) { $has = false; } } return $has ? "AND (o.send_after IS NULL OR o.send_after<='" . gmdate('Y-m-d H:i:s') . "')" : ''; }
 function push_drain(int $limit = 40): array {
   $sent = 0; $failed = 0; $gone = 0;
   if (!push_configured()) return ['sent' => 0, 'failed' => 0, 'gone' => 0, 'left' => 0, 'configured' => false];
   $jobs = rows("SELECT o.id, o.payload, o.attempts, s.id AS sid, s.endpoint, s.p256dh, s.auth
                 FROM push_outbox o LEFT JOIN push_subscriptions s ON s.id=o.subscription_id
-                WHERE o.status='queued' ORDER BY o.id LIMIT " . max(1, min(200, $limit)));
+                WHERE o.status='queued' " . push_due_sql() . " ORDER BY o.id LIMIT " . max(1, min(200, $limit)));
   foreach ($jobs as $j) {
     if (!$j['sid']) { q("UPDATE push_outbox SET status='gone' WHERE id=?", [(int) $j['id']]); $gone++; continue; }
     // claim the row first so two drains never send the same push twice

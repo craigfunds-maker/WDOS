@@ -63,7 +63,7 @@ r=c1.post(B+'/activation/task/orientation',json={'read':True}); chk('orientation
 r=c1.post(B+'/activation/task/orientation',json={'read':True}); chk('a sent task cannot be sent again until HQ returns it', r.status_code==409)
 r=c1.post(B+'/activation/task/contact',json={'officer':other_id}); chk('only an officer above the seat can be named', r.status_code==422, r.text)
 r=c1.post(B+'/activation/task/contact',json={'officer':sc_id,'how':'Phone call'}); chk('Day 3 contact: naming her leader is enough, full 20', r.ok and r.json()['auto_score']==20, r.text)
-chk('her reporting officer is told', sql(f"select count(*) from notifications where user_id={sc_id} and title like 'Envoyref%contacted you'")=='1')
+chk('her reporting officer is told', sql(f"select count(*) from notifications where user_id={sc_id} and title like '%Envoyref%contacted you'")=='1')
 r=c1.post(B+'/activation/task/priorities',json={'priorities':['Visit every ward in Uyo LGA this month']}); chk('one priority is enough', r.ok, r.text)
 st=r.json()['state']; chk('every step in: 100 and passed, without waiting for the officer to confirm', st['score']==100 and st['passed'] is True, st)
 aid=int(sql(f"select id from activations where user_id={c1_id}"))

@@ -45,7 +45,7 @@ export function attachBox() {
     h('div', { class: 'grow' }, h('b', { text: c.name }), h('small', { class: 'faint', text: kb(c.size) })),
     (() => { const s = h('select', { class: 'input', style: 'max-width:170px', 'aria-label': tr('Who receives this file') }, COPY_LANGS.map(([v, l]) => h('option', { value: v, text: tr(l) }))); s.value = c.lang; s.onchange = () => { c.lang = s.value; }; return s; })(),
     h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => { chosen.splice(i, 1); paint(); } }, tr('Remove')))));
-  const input = h('input', { type: 'file', multiple: true, hidden: true, accept: '.docx,.pdf,.doc,.xlsx,.pptx,.csv,.jpg,.jpeg,.png,.mp3,.m4a,.ogg,.wav,.mp4,.webm,image/*,audio/*,video/mp4,video/webm' });
+  const input = h('input', { type: 'file', multiple: true, hidden: true, accept: '.docx,.pdf,.doc,.xlsx,.pptx,.ppt,.csv,.jpg,.jpeg,.png,.mp3,.m4a,.ogg,.wav,.mp4,.webm,image/*,audio/*,video/mp4,video/webm' });
   input.onchange = async () => {
     for (const file of [...input.files]) {
       status.textContent = tf('Uploading {1}…', file.name);
@@ -57,7 +57,7 @@ export function attachBox() {
   };
   const box = h('div', { class: 'field' }, h('span', { text: tr('Attachments (optional)') }), list,
     h('div', {}, h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => input.click() }, icon('link', 16), ' ', tr('Attach documents, pictures, audio or video'))), input, status,
-    h('small', { text: tr('Word documents and PDFs open inside WDOS. Documents up to 10 MB; audio and video up to 15 MB.') }));
+    h('small', { text: tr('Leaders get each file in its original form (PDF, Word, PowerPoint, MP4, MP3 and more) in their Leaders Document Repository. Files up to 40 MB.') }));
   return { node: box, get: () => chosen.map((c) => ({ id: c.id, lang: c.lang })), clear: () => { chosen.length = 0; paint(); status.textContent = ''; } };
 }
 

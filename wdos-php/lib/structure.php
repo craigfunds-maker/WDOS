@@ -73,7 +73,11 @@ route('GET', '/onboarding', function () {
     $p = row('SELECT first_name, last_name FROM users WHERE id=?', [$pid]); if (!$p) fail(404, 'That person was not found.', 'not_found');
     $id = $pid; $ro = true; $who = work_name($p) . ($their ? ', ' . seat_title($their) : '');
   }
-  return ['steps' => onboarding_state($id), 'read_only' => $ro, 'who' => $who, 'starter' => (int) val("SELECT COUNT(*) FROM onboarding_steps WHERE origin<>'starter'") === 0];
+  // v109.120: her reporting line, shown on the step itself, so she confirms it without leaving onboarding
+  $line = []; try { $seat = current_seat($id); if ($seat && function_exists('fw_officers')) $line = array_slice(fw_officers($seat), 0, 3); } catch (Throwable $e) { $line = []; }
+  $me = row('SELECT first_name FROM users WHERE id=?', [$id]);
+  return ['steps' => onboarding_state($id), 'read_only' => $ro, 'who' => $who, 'starter' => (int) val("SELECT COUNT(*) FROM onboarding_steps WHERE origin<>'starter'") === 0,
+    'first_name' => (string) ($me['first_name'] ?? ''), 'reports_to' => $line, 'seat' => ($s = current_seat($id)) ? seat_title($s) : ''];
 });
 route('POST', '/onboarding/([a-z0-9_]{2,40})', function ($code) {
   $u = require_user(); $steps = onboarding_state((int) $u['id']); $cur = null;
@@ -81,9 +85,10 @@ route('POST', '/onboarding/([a-z0-9_]{2,40})', function ($code) {
   if (!$cur) fail(409, 'You have completed your onboarding.', 'done');
   if ($cur['code'] !== $code) fail(409, 'Work through each step in order. The next one is: ' . $cur['title'] . '.', 'order');
   $secs = max(0, (int) (body()['seconds'] ?? 0)); $note = str_in('note', 600);
-  if ($cur['mode'] === 'read' && empty(body()['reached_end'])) fail(422, 'Scroll to the end of the document to continue.', 'read');
-  if ($cur['mode'] !== 'declare' && $secs < min($cur['min_seconds'], 90) - 2) fail(422, 'Take a little longer on this step before continuing.', 'time');
-  if ($cur['mode'] === 'declare' && $note === '') fail(422, 'State any conflict of interest, or write "none" to confirm you have none.', 'note');
+  /* v109.120 (Azeez, 17 Dec 2026: "make the onboarding very easy … something they should be able to finish in a go"): no reading
+   * timers and no forced scrolling. Each step gives the key points and the full document stays one tap away; she confirms with one tap.
+   * Only the order of the steps and the declaration remain: the declaration is a yes/no she always answers. */
+  if ($cur['mode'] === 'declare' && $note === '') fail(422, 'Tell us if you have a conflict of interest, or tap "I have none".', 'note');
   q('INSERT INTO onboarding_progress (user_id,step_code,done_at,seconds,note) VALUES (?,?,?,?,?)', [(int) $u['id'], $code, now(), $secs, $note]);
   $left = count(array_filter($steps, fn($s) => !$s['done_at'] && $s['required'] && $s['code'] !== $code));
   if ($left === 0) { notify_hq('appointment', work_name($u) . ' completed onboarding', ($seat = work_seat($u)) ? seat_title($seat) : '', '#/members/' . $u['id']); after_response(fn() => push_drain(10)); }
