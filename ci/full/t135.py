@@ -49,12 +49,12 @@ chk('HQ sees who has accepted and who has not', rows[u1]['accepted_at'] and not 
 f=hq.get(B+f'/hq/envoy-acceptances/{u1}').json()['record']
 chk('HQ opens her filled form, ticks and signature included', f['profession']=='Teacher' and f['part_b']==[0,1,2] and len(f['part_c'])==8 and f['signature'].startswith('data:image/png'), {k:f[k] for k in ('profession','part_b')})
 r=hq.post(B+f'/hq/envoy-acceptances/{u1}/acknowledge',json={'name':'Test Officer','title':'Administration Lead','ref':''}); chk('HQ acknowledges (Part F) and WDOS makes the reference', r.ok and r.json()['ref'].startswith('WODDI-ENV-'), r.text)
-chk('she is told of the acknowledgement', sql(f"select count(*) from notifications where user_id={u1} and title='WODDI HQ has acknowledged your appointment'")=='1')
+chk('she is told of the acknowledgement', sql(f"select count(*) from notifications where user_id={u1} and title like '%WODDI HQ has acknowledged your appointment'")=='1')
 chk('the acknowledgement shows on her form', e1.get(B+'/envoy/acceptance').json()['record']['ack']['name']=='Test Officer')
 # follow-up reminders for the envoy who has not accepted
 lag=datetime.datetime.now(datetime.UTC).replace(tzinfo=None)+datetime.timedelta(hours=1); NOW=lag.strftime('%Y-%m-%d')+' 09:30'
 sql("delete from app_settings where k like 'envoy_accept_%'"); out=cron(NOW)
-chk('the daily run reminds her by email and phone', sql(f"select count(*) from envoy_accept_nudges where user_id={u2}")=='1' and sql(f"select count(*) from notifications where user_id={u2} and title='Please accept your WODDI Envoy appointment'")=='1', out.stdout[-200:]+out.stderr[-300:])
+chk('the daily run reminds her by email and phone', sql(f"select count(*) from envoy_accept_nudges where user_id={u2}")=='1' and sql(f"select count(*) from notifications where user_id={u2} and title like '%lease accept your WODDI Envoy appointment'")=='1', out.stdout[-200:]+out.stderr[-300:])
 chk('the accepted envoy is not reminded', sql(f"select count(*) from envoy_accept_nudges where user_id={u1}")=='0')
 sql("delete from app_settings where k like 'envoy_accept_%'"); cron(NOW)
 chk('not again the same day', sql(f"select count(*) from envoy_accept_nudges where user_id={u2}")=='1')

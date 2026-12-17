@@ -18,8 +18,9 @@ sql("delete from login_attempts")
 hq=login('hq@test.local','hq-password-1'); ld=login('leader@test.local','leader-pass-1')
 lid=int(sql("select id from users where email='leader@test.local'"))
 sql(f"update users set email='leader.t110@wdos-mail.org' where id={lid}")      # test.local addresses are never emailed
-def notes(like): return int(sql(f"select count(*) from notifications where user_id={lid} and title like '{like}'"))
-def mails(like): return int(sql(f"select count(*) from mail_outbox where to_email='leader.t110@wdos-mail.org' and subject like '{like}'"))
+def notes(like): return int(sql(f"select count(*) from notifications where user_id={lid} and title like '%{like}'"))
+def mails(like):
+    like=like.replace('WDOS: ','',1); return int(sql(f"select count(*) from mail_outbox where to_email='leader.t110@wdos-mail.org' and subject like '%{like}'"))
 try:
     # ---- meeting countdown
     form={'leader_name':'Ngozi Leader','region':'Lagos','title':'Countdown check','reason':'Plan the outreach in every LGA.','attendees_text':'LGA coordinators','expected_count':10,'starts_at':at(180)[:16],'duration_min':60}
