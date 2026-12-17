@@ -228,6 +228,9 @@ export function docReader(url, onEnd, title, sections) {
       for (const n of nodes) { if (n.nodeType === 1 && n.tagName === 'H2') { const tx = n.textContent.trim().toLowerCase(); on = want.some((w) => tx === w || tx.startsWith(w) || w.startsWith(tx)); } if (on) keep.push(n); }
       if (keep.length) nodes = keep; }
     page.replaceChildren(...nodes); setTimeout(seen, 60);
+    // v109.118: the end is also reached when she scrolls the whole screen rather than the box, or the box does not scroll on her phone
+    const mark = h('div', { 'aria-hidden': 'true', style: 'height:1px' }); page.append(mark);
+    if ('IntersectionObserver' in window) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !told) { told = true; io.disconnect(); onEnd && onEnd(); } }); io.observe(mark); }
   }).catch(() => { page.replaceChildren(h('p', { text: 'This document could not be opened here. Open it in a new tab to read it, then continue.' })); told = true; onEnd && onEnd(); });
   return h('div', { class: 'docwrap' }, h('div', { class: 'doc__bar' }, h('b', { text: title || 'Read this document' }), h('a', { class: 'btn btn--ghost btn--s', href: url, target: '_blank', rel: 'noopener', text: 'Open in a new tab' })), scroller);
 }

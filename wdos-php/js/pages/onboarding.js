@@ -23,8 +23,17 @@ export async function render(root, params) {
   }
   draw();
 }
+/* v109.118 (Azeez, 17 Dec 2026: "a lot of volunteer leaders seem to be stuck with onboarding progress"): what she has done on a step
+ * (opened the page, read to the end, time spent) is kept on her phone, so a reload of the installed app, a new tab or coming back later
+ * no longer sends her back to the start of the step. */
+const obKey = (code) => 'wdos.ob.' + ((app.user && app.user.id) || 0) + '.' + code;
+const obGet = (code) => { try { return JSON.parse(localStorage.getItem(obKey(code)) || 'null') || {}; } catch { return {}; } };
+const obSet = (code, o) => { try { localStorage.setItem(obKey(code), JSON.stringify({ ...obGet(code), ...o })); } catch { /* private mode: kept for this visit only */ } };
+const obDone = (code) => { try { localStorage.removeItem(obKey(code)); localStorage.removeItem('wdos.ob.back'); } catch { /* private mode */ } };
 function stepCard(s, n, of, done) {
-  const started = Date.now(); const min = Math.min(Number(s.min_seconds) || 0, 90); let reached = s.mode !== 'read', opened = s.mode !== 'visit';
+  const kept = obGet(s.code); const started = kept.start && kept.start <= Date.now() ? kept.start : Date.now(); if (!kept.start) obSet(s.code, { start: started });
+  try { localStorage.removeItem('wdos.ob.back'); } catch { /* private mode */ }      // she is back on her onboarding
+  const min = Math.min(Number(s.min_seconds) || 0, 90); let reached = s.mode !== 'read' || !!kept.reached, opened = s.mode !== 'visit' || !!kept.opened;
   const next = h('button', { class: 'btn', type: 'button', disabled: true }, 'Next'); const hint = h('p', { class: 'muted', style: 'margin:0;font-size:14px' }); const note = h('textarea', { class: 'input', rows: 3, placeholder: 'For example: none' });
   const secs = () => Math.round((Date.now() - started) / 1000); const ready = () => reached && opened && (s.mode === 'declare' || secs() >= min);
   const refresh = () => { const left = Math.max(0, min - secs()); next.disabled = !ready();
@@ -32,11 +41,12 @@ function stepCard(s, n, of, done) {
     hint.textContent = s.mode === 'read' ? (reached ? 'You have reached the end. You can continue.' : 'Scroll to the end of the document to continue.') : s.mode === 'visit' ? (opened ? 'Page opened. You can continue.' : 'Open the page, look at it, then come back here to continue.') : 'Complete the declaration, then continue.'; };
   const tick = setInterval(() => { if (!next.isConnected) clearInterval(tick); else refresh(); }, 1000);
   let viewer;
-  if (s.mode === 'read' && s.doc_url) viewer = docReader(s.doc_url, () => { reached = true; refresh(); });
-  else if (s.mode === 'visit') viewer = h('div', { class: 'panel' }, h('p', { text: 'This step is done on another page in WDOS. Open it, then return here.' }), h('a', { class: 'btn btn--quiet', href: s.href || '#/', target: '_blank', rel: 'noopener', onclick: () => { opened = true; setTimeout(refresh, 50); } }, 'Open the page'));
+  if (s.mode === 'read' && s.doc_url) viewer = docReader(s.doc_url, () => { reached = true; obSet(s.code, { reached: true }); refresh(); });
+  else if (s.mode === 'visit') viewer = h('div', { class: 'panel', style: 'display:grid;gap:10px' }, h('p', { style: 'margin:0', text: opened ? 'You have opened the page. Tap Next to continue.' : 'This step is done on another page in WDOS. Tap the button, look at the page, then tap "Back to my onboarding" at the top of it.' }),
+    h('a', { class: 'btn btn--quiet', style: 'justify-self:start', href: s.href || '#/', onclick: () => { opened = true; obSet(s.code, { opened: true }); try { localStorage.setItem('wdos.ob.back', s.code); } catch { /* private mode */ } } }, opened ? 'Open the page again' : 'Open the page'));
   else viewer = h('div', { class: 'panel', style: 'display:grid;gap:10px' }, h('p', { style: 'margin:0', text: 'State any conflict of interest, or write "none" to confirm you have none.' }), note);
   next.addEventListener('click', async () => { next.disabled = true;
-    try { await api('/onboarding/' + s.code, { seconds: secs(), reached_end: reached, note: note.value }); clearInterval(tick); toast('Finished: ' + s.title, '', 'ok'); done(); } catch (e) { toast('Not saved', e.message, 'bad'); refresh(); } });
+    try { await api('/onboarding/' + s.code, { seconds: secs(), reached_end: reached, note: note.value }); clearInterval(tick); obDone(s.code); toast('Finished: ' + s.title, '', 'ok'); done(); } catch (e) { toast('Not saved', e.message, 'bad'); refresh(); } });
   setTimeout(refresh, 30);
   return h('section', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:14px' }, h('span', { class: 'tag', style: 'justify-self:start', text: tf('Step {1} of {2}', n, of) }), h('h2', { style: 'margin:0', text: s.title }), s.detail ? h('p', { class: 'muted', style: 'margin:0', text: s.detail }) : null, viewer, hint, h('div', {}, next)));
 }

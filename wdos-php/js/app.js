@@ -182,12 +182,22 @@ async function render() {
     clear(outlet); const back = restoreNext; restoreNext = null; window.scrollTo(0, 0);
     if (r.shell) { outlet.classList.remove('page-in', 'page-back'); void outlet.offsetWidth; outlet.classList.add(back ? 'page-back' : 'page-in'); }
     await mod.render(outlet, r.params);
+    if (r.shell) obBackBar(outlet, r.name);
     if (back && back.y) requestAnimationFrame(() => window.scrollTo(0, back.y));
   } catch (e) {
     if (token !== navToken) return;
     console.error(e); clear(outlet);
     outlet.append(h('div', { class: 'card' }, empty('x', 'This page did not load', e.message || 'Check your connection and try again.', h('button', { class: 'btn btn--quiet', onclick: render }, 'Try again'))));
   }
+}
+/* v109.118 (Azeez, 17 Dec 2026: leaders stuck after step 1 of onboarding): a leader sent from an onboarding step to another WDOS page
+ * gets a clear way back, on every page, until she returns. */
+function obBackBar(outlet, name) {
+  let back = null; try { back = localStorage.getItem('wdos.ob.back'); } catch { /* private mode */ }
+  if (!back || name === 'onboarding') return;
+  outlet.prepend(h('div', { class: 'card nudge', role: 'status', style: 'margin-bottom:14px' }, h('div', { class: 'card__body', style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' },
+    h('span', { style: 'flex:1;min-width:180px', text: t('Look at this page, then go back to your onboarding to continue.') }),
+    h('a', { class: 'btn', href: '#/onboarding', text: t('Back to my onboarding') }))));
 }
 export const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 export async function refreshUser() { app.user = (await api('/me')).user; return app.user; }
@@ -219,7 +229,9 @@ export async function checkClock() {
     toast(t('Your device clock is wrong'), tf('It is about {1} hours {2}. Meeting times and countdowns will show wrong. Open your phone or computer settings and switch on "Set time automatically" and "Set time zone automatically". Time zone now: {3}', hrs, off > 0 ? t('ahead') : t('behind'), zone), 'bad');
   } catch { /* offline: say nothing */ }
 }
-export function maybeGuide() { checkClock(); const u = app.user; if (!u || u.guide_seen || u.is_hq || u.is_envoy || u.must_change_password || u.status === 'pending_profile') return; setTimeout(() => import('./pages/guide.js').then((m) => m.openGuide(true)), 900); }
+export function maybeGuide() { checkClock(); const u = app.user; if (!u || u.guide_seen || u.is_hq || u.is_envoy || u.must_change_password || u.status === 'pending_profile') return;
+  if (/^#\/(onboarding|appointment|activation)/.test(location.hash || '')) return;      /* v109.118: never pulled off a step she is working on; the tour waits for her next sign-in */
+  setTimeout(() => import('./pages/guide.js').then((m) => m.openGuide(true)), 900); }
 
 /* ----------------------------------------------------------------- shell -- */
 /* An HQ login limited to some areas sees only those areas in the menu. The server refuses the rest anyway. */
