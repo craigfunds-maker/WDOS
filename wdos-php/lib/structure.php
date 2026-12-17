@@ -89,3 +89,37 @@ route('POST', '/onboarding/([a-z0-9_]{2,40})', function ($code) {
   if ($left === 0) { notify_hq('appointment', work_name($u) . ' completed onboarding', ($seat = work_seat($u)) ? seat_title($seat) : '', '#/members/' . $u['id']); after_response(fn() => push_drain(10)); }
   return ['ok' => true, 'left' => $left];
 });
+
+/* v109.119 (Azeez, 17 Dec 2026): after the onboarding fix of v109.118, every seated leader who has signed in but not finished her
+ * onboarding is told once, in her WDOS language, that it now works and keeps her place. Phone, WDOS and email (a reminder is also emailed). */
+const OB_FIXED_URL = '#/onboarding?fixed=1';
+const OB_FIXED = [
+  'en' => ['Your onboarding is working again', 'Sorry for the trouble. Open WDOS and tap Onboarding to continue where you stopped. WDOS now keeps your place on each step.'],
+  'fr' => ['Votre intégration fonctionne à nouveau', 'Désolés pour ce désagrément. Ouvrez WDOS et appuyez sur Intégration pour reprendre là où vous vous êtes arrêtée. WDOS garde désormais votre progression à chaque étape.'],
+  'pt' => ['A sua integração voltou a funcionar', 'Pedimos desculpa pelo incómodo. Abra o WDOS e toque em Integração para continuar onde parou. O WDOS guarda agora o seu progresso em cada passo.'],
+  'ar' => ['خطوات التهيئة تعمل من جديد', 'نعتذر عن الإزعاج. افتحي WDOS واضغطي على التهيئة لتتابعي من حيث توقفتِ. يحفظ WDOS الآن موضعك في كل خطوة.'],
+  'sw' => ['Hatua zako za kuanza zinafanya kazi tena', 'Samahani kwa usumbufu. Fungua WDOS na ugusa Utambulisho ili uendelee ulipoishia. Sasa WDOS inahifadhi ulipofika katika kila hatua.'],
+];
+function ob_fixed_waiting(): array {
+  $req = array_column(rows('SELECT code FROM onboarding_steps WHERE is_active=1 AND required=1'), 'code'); if (!$req) return [];
+  $in = implode(',', array_fill(0, count($req), '?'));
+  return rows("SELECT u.id, u.first_name, u.last_name, u.lang, s.network FROM users u JOIN seats s ON s.user_id=u.id AND s.ends_at IS NULL AND s.status NOT IN ('on_leave','suspended')
+      WHERE u.status='active' AND u.last_seen_at IS NOT NULL AND u.role<>'hq_admin'
+      AND (SELECT COUNT(DISTINCT p.step_code) FROM onboarding_progress p WHERE p.user_id=u.id AND p.step_code IN ($in)) < ?
+      AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id=u.id AND n.url=?) GROUP BY u.id ORDER BY u.id", array_merge($req, [count($req), OB_FIXED_URL]));
+}
+route('GET', '/hq/onboarding/fixed-notice', function () { require_hq(); $w = ob_fixed_waiting();
+  return ['waiting' => count($w), 'by_network' => array_count_values(array_column($w, 'network')), 'by_lang' => array_count_values(array_map(fn($x) => $x['lang'] ?: 'en', $w)),
+    'sent' => (int) val('SELECT COUNT(DISTINCT user_id) FROM notifications WHERE url=?', [OB_FIXED_URL])]; });
+route('POST', '/hq/onboarding/fixed-notice', function () { $me = require_hq(); $n = 0;
+  foreach (ob_fixed_waiting() as $u) {
+    [$title, $body] = OB_FIXED[$u['lang'] ?? 'en'] ?? OB_FIXED['en'];
+    notify((int) $u['id'], 'reminder', $title, $body, OB_FIXED_URL);
+    if (!val('SELECT 1 FROM notifications WHERE user_id=? AND url=?', [(int) $u['id'], OB_FIXED_URL]))      // her in-app notices are off: keep the mark so she is told once
+      ins('INSERT INTO notifications (user_id,kind,title,body,url,created_at,read_at) VALUES (?,?,?,?,?,?,?)', [(int) $u['id'], 'reminder', $title, $body, OB_FIXED_URL, now(), now()]);
+    $n++;
+  }
+  log_activity((int) $me['id'], null, 'onboarding_fixed_notice', $n . ' leaders told');
+  after_response(function () { push_drain(60); if (function_exists('mail_drain')) mail_drain(30); });
+  return ['ok' => true, 'sent' => $n];
+});
