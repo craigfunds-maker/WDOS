@@ -73,6 +73,24 @@ route('GET', '/hq/activations/lead-invites', function () { require_hq(); $w = le
     'invited' => (int) val('SELECT COUNT(DISTINCT user_id) FROM notifications WHERE url=?', [LEAD_INVITE_URL])]; });
 route('POST', '/hq/activations/lead-invites', function () { $me = require_hq(); $n = lead_invite_send(); log_activity((int) $me['id'], null, 'lead_invites_sent', $n . ' women invited');
   after_response(function () { push_drain(60); mail_drain(30); }); return ['ok' => true, 'sent' => $n]; });
+/* v109.117 (Azeez, 17 Dec 2026): some leaders also have an older member account, and women joined through that account's link.
+ * HQ moves that link and the women it brought to the leader's seated account, so they count as hers and can be invited as leaders.
+ * Guard: same first and last name, the target holds a seat in the same network, the source holds none. Logged with both ids so it can be reversed. */
+route('POST', '/hq/referrals/move-to-leader', function () {
+  $me = require_hq(); $from = (int) (body()['from_user_id'] ?? 0); $to = (int) (body()['to_user_id'] ?? 0);
+  $a = row('SELECT * FROM users WHERE id=?', [$from]); $b = row('SELECT * FROM users WHERE id=?', [$to]);
+  if (!$a || !$b || $from === $to) fail(404, 'Choose two different accounts.', 'not_found');
+  $norm = fn($u) => mb_strtolower(preg_replace('/\s+/', ' ', trim($u['first_name'] . ' ' . $u['last_name'])));
+  if ($norm($a) !== $norm($b)) fail(422, 'The two accounts must carry the same name.', 'name');
+  $seat = current_seat($to); if (!$seat) fail(422, 'The leader account holds no seat.', 'no_seat');
+  if (current_seat($from)) fail(422, 'The other account holds a seat itself.', 'source_seated');
+  $links = array_map('intval', array_column(rows("SELECT id FROM referral_links WHERE owner_id=? AND kind='member' AND position_code='' AND network=?", [$from, $seat['network']]), 'id'));
+  $people = array_map('intval', array_column(rows("SELECT user_id FROM referrals WHERE referrer_id=? AND position_code=''", [$from]), 'user_id'));
+  if ($links) q('UPDATE referral_links SET owner_id=? WHERE id IN (' . implode(',', $links) . ')', [$to]);
+  if ($people) q('UPDATE referrals SET referrer_id=? WHERE referrer_id=? AND position_code=\'\' AND user_id IN (' . implode(',', $people) . ')', [$to, $from]);
+  log_activity((int) $me['id'], $to, 'referrals_moved', json_encode(['from' => $from, 'to' => $to, 'links' => $links, 'people' => $people]));
+  return ['ok' => true, 'links' => count($links), 'people' => count($people)];
+});
 route('GET', '/activation/offer', function () { $u = require_user(); return ['offer' => ref_lead_offer($u)]; });
 route('POST', '/activation/offer', function () {
   $u = require_user(); $o = ref_lead_offer($u); if (!$o) fail(409, 'There is no volunteer leadership invitation waiting for you.', 'none');

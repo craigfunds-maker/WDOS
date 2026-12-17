@@ -129,3 +129,21 @@ s5.post(B+'/activation/task/setup',json={'no_push':True}); s5.post(B+'/activatio
 r=s5.post(B+'/activation/task/orientation',json={'read':True}); chk('open7 orientation still needs all 10 answers', r.status_code==422 and r.json().get('error')=='quiz', r.text)
 
 print('FAILURES', bad)
+
+# ---- v109.117: a leader's second (member) account brought women in; HQ moves those referrals to her seated account
+bad_before=bad
+s9,r9,b9=reg(first_name='Twin',last_name='Leader'); twin=uid(b9['email'])
+s10,r10,b10=reg(first_name='Twin',last_name='Leader'); seatd=uid(b10['email'])
+sql(f"insert into seats (user_id,position_code,network,org_unit_id,area_label,status,starts_at,acceptance) values ({seatd},'district_coordinator','WGMN',{fct['id']},'Bwari','appointed',now(),'accepted')")
+tcode=s9.get(B+'/my/referrals').json()['referrals']['code']
+s11,r11,b11=reg(referral={'code':tcode}); m11=uid(b11['email'])
+chk('through the member twin: filed as member, no invitation yet', s11.get(B+'/activation/offer').json()['offer'] is None)
+s12,r12,b12=reg(first_name='Other',last_name='Person'); other=uid(b12['email'])
+r=hq.post(B+'/hq/referrals/move-to-leader',json={'from_user_id':twin,'to_user_id':other}); chk('names must match', r.status_code==422, r.text)
+r=hq.post(B+'/hq/referrals/move-to-leader',json={'from_user_id':seatd,'to_user_id':twin}); chk('the target must hold a seat', r.status_code==422, r.text)
+r=leader.post(B+'/hq/referrals/move-to-leader',json={'from_user_id':twin,'to_user_id':seatd}); chk('only HQ can move referrals', r.status_code==403, r.text)
+r=hq.post(B+'/hq/referrals/move-to-leader',json={'from_user_id':twin,'to_user_id':seatd}); chk('HQ moves them', r.ok and r.json()['people']==1 and r.json()['links']==1, r.text)
+chk('logged with both ids for reversal', sql(f"select count(*) from activity_log where action='referrals_moved' and subject_id={seatd}")=='1')
+chk('she now gets the leadership invitation', s11.get(B+'/activation/offer').json()['offer'] is not None)
+chk('and is on the HQ invitation list', m11 in [x['id'] for x in hq.get(B+'/hq/activations/lead-invites').json()['people']])
+print('FAILURES', bad)
