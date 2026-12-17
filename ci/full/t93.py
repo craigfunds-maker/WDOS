@@ -51,9 +51,9 @@ nl=S('newlead@test.local','coord-pass-1'); u=nl.get(B+'/me').json()['user']; chk
 chk('accept', nl.post(B+'/appointment',json={'accept':True}).ok)
 ob=nl.get(B+'/onboarding').json(); chk('onboarding steps', len(ob['steps'])==4 and ob['starter'], ob)
 r=nl.post(B+'/onboarding/leadership_manual',json={'seconds':30,'reached_end':True}); chk('order enforced', r.status_code==409, r.text)
-r=nl.post(B+'/onboarding/code_of_conduct',json={'seconds':30,'reached_end':False}); chk('must reach end', r.status_code==422)
-r=nl.post(B+'/onboarding/code_of_conduct',json={'seconds':3,'reached_end':True}); chk('min time', r.status_code==422)
-for c in ['code_of_conduct','leadership_manual','volunteer_agreement']: assert nl.post(B+'/onboarding/'+c,json={'seconds':30,'reached_end':True}).ok
+# v109.120: onboarding is done in one go, with no reading timer and no forced scrolling; one tap confirms each step
+r=nl.post(B+'/onboarding/code_of_conduct',json={'seconds':3,'reached_end':False}); chk('one tap confirms a step (no timer, no forced scrolling)', r.ok, r.text)
+for c in ['leadership_manual','volunteer_agreement']: assert nl.post(B+'/onboarding/'+c,json={'seconds':30,'reached_end':True}).ok
 r=nl.post(B+'/onboarding/conflict_of_interest',json={'note':''}); chk('declaration needed', r.status_code==422)
 r=nl.post(B+'/onboarding/conflict_of_interest',json={'note':'none'}); chk('onboarding done', r.ok and r.json()['left']==0, r.text)
 chk('hq reads record', hq.get(B+f'/onboarding?user={nid}').json()['read_only'])

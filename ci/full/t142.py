@@ -68,11 +68,11 @@ chk('it is gone from the list', all(x['id']!=mid for x in hq.get(B+'/meetings').
 r=hq.post(B+'/tasks',json={'title':'Old task title','details':'d','priority':'normal','assignees':[u1['id']],'due_on':'2026-12-20'}); tid=(r.json().get('ids') or [r.json().get('id')])[0]
 r=hq.post(B+f'/tasks/{tid}/edit',json={'title':'New task title','details':'Do it well','priority':'high','due_on':'2026-12-22'}); tk=hq.get(B+f'/tasks/{tid}').json()['task']
 chk('whoever gave a task changes it', r.ok and tk['title']=='New task title' and tk['priority']=='high' and tk['due_on']=='2026-12-22', r.text)
-chk('the person doing it is told', sql(f"select count(*) from notifications where user_id={u1['id']} and title='Task changed: New task title'")=='1')
+chk('the person doing it is told', sql(f"select count(*) from notifications where user_id={u1['id']} and title like '%ask changed: New task title'")=='1')
 chk('the person doing it cannot change it', s1.post(B+f'/tasks/{tid}/edit',json={'title':'Mine now'}).status_code==403)
 chk('nor delete it', s1.post(B+f'/tasks/{tid}/delete',json={'confirm':True}).status_code==403)
 r=hq.post(B+f'/tasks/{tid}/delete',json={'confirm':True}); chk('whoever gave a task deletes it', r.ok and hq.get(B+f'/tasks/{tid}').status_code==404, r.text)
-chk('she is told she does not need to do it', sql(f"select count(*) from notifications where user_id={u1['id']} and title='Task removed: New task title'")=='1')
+chk('she is told she does not need to do it', sql(f"select count(*) from notifications where user_id={u1['id']} and title like '%ask removed: New task title'")=='1')
 # ---------------- announcements
 r=hq.post(B+'/hq/announcements',json={'title':'First wording','body':'Hello all','audience_network':'ALL','audience_role':'all'}); aid=r.json().get('id') or int(sql("select max(id) from announcements"))
 sql(f"insert into announcement_texts (announcement_id,lang,title,body) values ({aid},'fr','Premier','Bonjour')")

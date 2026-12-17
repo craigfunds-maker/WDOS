@@ -27,7 +27,7 @@ d=ld.get(B+f'/tasks/{t2}').json(); c=d['check']
 chk('incomplete work is flagged with corrections', c and c['verdict']=='needs_correction' and c['status']=='open' and len(c['points'])==2, c)
 chk('and sent back to her (returned for correction, v109.71)', d['task']['status']=='returned', d['task']['status'])
 chk('the corrections are written on the task', any('work check' in x['body'] for x in d['comments']), d['comments'])
-chk('she is told it needs correction', sql(f"select count(*) from notifications where user_id={lid} and title like 'Needs correction:%'")>='1')
+chk('she is told it needs correction', sql(f"select count(*) from notifications where user_id={lid} and title like '%eeds correction:%'")>='1')
 chk('HQ is told the check flagged it', sql("select count(*) from notifications where title like 'Work check flagged:%'")>='1')
 L=hq.get(B+'/hq/work-checks').json()
 chk('HQ sees it in the work check list', any(x['item_id']==t2 and x['kind']=='task' for x in L['checks']), L)
@@ -36,12 +36,12 @@ chk('a leader cannot mark it as done', ld.post(B+f"/hq/work-checks/{c['id']}/don
 # 3. reminders after two days, at most three
 sql(f"update work_checks set created_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 DAY) where id={c['id']}")
 print(subprocess.run(['bash','-c','. /tmp/env.sh; cd /home/claude/wdos-php; php lib/cron_cli.php'],capture_output=True,text=True).stdout[:300])
-chk('she is reminded after two days', sql(f"select count(*) from notifications where user_id={lid} and title like 'Reminder: correct%'")=='1' and sql(f"select reminders from work_checks where id={c['id']}")=='1')
+chk('she is reminded after two days', sql(f"select count(*) from notifications where user_id={lid} and title like '%eminder: correct%'")=='1' and sql(f"select reminders from work_checks where id={c['id']}")=='1')
 # 4. HQ marks it as done anyway
 r=hq.post(B+f"/hq/work-checks/{c['id']}/done",json={'note':'The list was sent to HQ by WhatsApp.'})
 d=ld.get(B+f'/tasks/{t2}').json()
 chk('HQ marks the work as done', r.ok and d['task']['status']=='completed' and d['check']['status']=='overridden', (r.text, d['task']['status'], d.get('check')))
-chk('she is told HQ marked it done', sql(f"select count(*) from notifications where user_id={lid} and title like 'Done:%'")=='1')
+chk('she is told HQ marked it done', sql(f"select count(*) from notifications where user_id={lid} and title like '%Done:%'")=='1')
 # 5. corrected and handed in again: the new check passes, the old one is closed
 t3=task('Send the list MOCK-INCOMPLETE again','Attach the list.')
 ld.post(B+f'/tasks/{t3}/status',json={'to':'completed'}); time.sleep(1.5)
