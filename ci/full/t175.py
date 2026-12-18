@@ -85,7 +85,10 @@ try:
       if A.locator('button:has-text("Not now")').count(): A.click('button:has-text("Not now")'); A.wait_for_timeout(400)
     t=A.inner_text('body'); chk('HQ is now inside Mfon\'s demo dashboard, with the demo banner', 'you are using WDOS as Mfon' in t and A.locator('button:has-text("Back to HQ")').count()==1, t[:400])
     A.screenshot(path=SHOTS+'/8-demo-dashboard.png')
-    A.click('button:has-text("Back to HQ")'); A.wait_for_selector('text=WDOS demo', timeout=10000); A.wait_for_timeout(1500)
+    # the demo banner itself says "WDOS demo", so wait for the HQ demo page's own list, not for that text
+    A.click('button:has-text("Back to HQ")')
+    try: A.wait_for_selector('button:has-text("Open Mfon")', timeout=15000)
+    except Exception: pass
     chk('Back to HQ returns to the HQ account on the demo page', 'Open Mfon' in A.inner_text('body') and A.locator('button:has-text("Back to HQ")').count()==0)
     A.click('button:has-text("Make logins for all testers")'); A.wait_for_selector('text=Logins to send to the testers', timeout=10000); A.wait_for_timeout(600)
     cards=A.locator('a:has-text("Send on WhatsApp")'); href=cards.first.get_attribute('href') or ''
