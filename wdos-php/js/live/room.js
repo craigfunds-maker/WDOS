@@ -474,14 +474,16 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
         h('div', { style: 'height:8px;border-radius:4px;background:#2a2a32;overflow:hidden' }, h('i', { style: 'display:block;height:100%;width:' + pc + '%;background:#D4006A' })),
         p.who && p.who[i] && p.who[i].length ? h('small', { style: 'color:#9a9aa5', text: p.who[i].join(', ') }) : null); }));
   }
+  // the panel repaints whenever the polls reload; the host's unfinished poll and a participant's unsent choice live here so a repaint keeps them
+  let pollForm = null; const pollPick = {};
   function paintPolls(head) {
     pollDot.hidden = true;
     const list = pollsCache.map((p) => {
       const card = h('div', { style: 'border:1px solid #2c2c35;border-radius:10px;padding:10px;margin-bottom:10px' }, h('b', { text: p.question }),
         h('small', { style: 'display:block;color:#9a9aa5', text: [t(p.status === 'open' ? 'Open' : p.status === 'draft' ? 'Not launched' : 'Ended'), p.multi ? t('Choose any') : t('Choose one'), p.anonymous ? t('Anonymous') : '', tf('{1} answered', p.voted)].filter(Boolean).join(' · ') }));
       if (!host() && p.status === 'open') {
-        const picks = p.options.map((o, i) => { const inp = h('input', { type: p.multi ? 'checkbox' : 'radio', name: 'poll' + p.id, value: String(i) }); if (p.mine && p.mine.includes(i)) inp.checked = true; return h('label', { style: 'display:flex;gap:8px;align-items:center;margin:6px 0' }, inp, h('span', { text: o })); });
-        card.append(...picks, h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: async () => { const ch = picks.map((l, i) => l.firstChild.checked ? i : -1).filter((i) => i >= 0); try { await api('/polls/' + p.id + '/vote', { choice: ch }); toast(t('Thank you. Your answer is in.'), '', 'ok'); loadPolls(); } catch (x) { toast(t(x.message), '', 'error'); } } }, t(p.mine ? 'Change my answer' : 'Submit')));
+        const picks = p.options.map((o, i) => { const inp = h('input', { type: p.multi ? 'checkbox' : 'radio', name: 'poll' + p.id, value: String(i), onchange: () => { pollPick[p.id] = picks.map((l, j) => l.firstChild.checked ? j : -1).filter((j) => j >= 0); } }); if ((pollPick[p.id] || p.mine || []).includes(i)) inp.checked = true; return h('label', { style: 'display:flex;gap:8px;align-items:center;margin:6px 0' }, inp, h('span', { text: o })); });
+        card.append(...picks, h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: async () => { const ch = picks.map((l, i) => l.firstChild.checked ? i : -1).filter((i) => i >= 0); try { await api('/polls/' + p.id + '/vote', { choice: ch }); delete pollPick[p.id]; toast(t('Thank you. Your answer is in.'), '', 'ok'); loadPolls(); } catch (x) { toast(t(x.message), '', 'error'); } } }, t(p.mine ? 'Change my answer' : 'Submit')));
       }
       if (p.results) card.append(bars(p));
       if (host()) {
@@ -492,18 +494,22 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       return card;
     });
     let form = null;
-    if (host()) {
+    if (host() && pollForm) form = pollForm;
+    else if (host()) {
       const qn = h('input', { class: 'lv__in', placeholder: t('Question'), maxlength: 400 });
       const opts = h('div', { style: 'display:grid;gap:6px' }); const addOpt = (v = '') => opts.append(h('input', { class: 'lv__in', placeholder: tf('Answer {1}', opts.children.length + 1), maxlength: 120, value: v }));
       addOpt(); addOpt();
       const multi = h('input', { type: 'checkbox' }), anon = h('input', { type: 'checkbox' });
-      const make = async (launch) => { try { await api('/polls', { action: 'create', question: qn.value, options: [...opts.children].map((x) => x.value), multi: multi.checked ? 1 : 0, anonymous: anon.checked ? 1 : 0, launch: launch ? 1 : 0 }); qn.value = ''; loadPolls(); } catch (x) { toast(t(x.message), '', 'error'); } };
+      const make = async (launch) => { try { await api('/polls', { action: 'create', question: qn.value, options: [...opts.children].map((x) => x.value), multi: multi.checked ? 1 : 0, anonymous: anon.checked ? 1 : 0, launch: launch ? 1 : 0 }); pollForm = null; loadPolls(); } catch (x) { toast(t(x.message), '', 'error'); } };
       form = h('details', { open: !pollsCache.length, style: 'margin-top:6px' }, h('summary', { text: t('New poll'), style: 'cursor:pointer;margin-bottom:8px' }), h('div', { style: 'display:grid;gap:8px' }, qn, opts,
         h('button', { class: 'lv__sbtn', type: 'button', onclick: () => addOpt() }, '+ ' + t('Add an answer')),
         h('label', { style: 'display:flex;gap:8px;align-items:center' }, multi, t('People may choose more than one answer')), h('label', { style: 'display:flex;gap:8px;align-items:center' }, anon, t('Anonymous (names are not shown)')),
         h('div', { style: 'display:flex;gap:6px' }, h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: () => make(true) }, t('Launch now')), h('button', { class: 'lv__sbtn', type: 'button', onclick: () => make(false) }, t('Save for later')))));
+      pollForm = form;
     }
+    const ae = document.activeElement, keep = form && form.contains(ae) ? ae : null, sel = keep && typeof keep.selectionStart === 'number' ? [keep.selectionStart, keep.selectionEnd] : null;
     pnl.replaceChildren(head(t('Polls')), h('div', { class: 'lv__pbody' }, ...(list.length ? list : [h('p', { style: 'color:#9a9aa5', text: t(host() ? 'No poll yet. Write one below.' : 'No poll is open.') })]), form));
+    if (keep) { keep.focus(); if (sel) try { keep.setSelectionRange(sel[0], sel[1]); } catch { /* not a text box */ } }
   }
   /* ---- breakout rooms (v109.122) ---- */
   let boData = null;
