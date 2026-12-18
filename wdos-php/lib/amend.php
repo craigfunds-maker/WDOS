@@ -566,7 +566,7 @@ route('GET', '/leadership/architecture', function () {
     'wnnn_country_title' => policy('wnnn_country_title'), 'wnnn_title_decision' => (string) (val("SELECT decision FROM decisions WHERE code='D01' ORDER BY version DESC LIMIT 1") ?? ''),
     'extra' => [['He-for-She Champion', 'Deputy or Administrative Secretary, where approved', 'Scoped'], ['WNNN Campus Ambassador', 'Outreach role linked to a tertiary institution; not an added geographic tier', 'Functional'], ['Acting or delegated officer', 'Effective dates and explicit permissions', 'Conditional']],
     'example' => ['USA Country Representative', 'Texas State Coordinator / Lead', 'Houston City Coordinator / Lead', 'Houston Chapter Coordinator / Lead', 'Individual members'],
-    'counts' => ['seats' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL'), 'he_for_she' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND he_for_she=1'), 'acting' => (int) val("SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND status='acting'"), 'campus' => (int) val("SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND position_code='campus_ambassador'")]];
+    'counts' => ['seats' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND user_id NOT IN (SELECT id FROM users WHERE is_demo=1)'), 'he_for_she' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND he_for_she=1'), 'acting' => (int) val("SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND status='acting'"), 'campus' => (int) val("SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND position_code='campus_ambassador'")]];
 });
 
 /* Placement check: where would the next member from this place go? Nothing is changed. */

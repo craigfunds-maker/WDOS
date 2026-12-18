@@ -113,7 +113,8 @@ try:
   chk('they live in the demo country', sql("select group_concat(distinct country_code) from users where is_demo=1")=='ZZ' and sql("select name from org_units where country_code='ZZ' and level='country'")=='WODDI Demo Country')
   chk('their seats are not counted', sql("select count(*) from seats s join users u on u.id=s.user_id where u.is_demo=1 and s.ends_at is null and s.dashboard_hidden=1")=='5')
   after=hq.get(B+'/hq/dashboard').json()['kpis']; glance2=hq.get(B+'/hq/leaders-glance').json()
-  chk('the HQ dashboard figures do not change', after['members']==before['members'] and after.get('countries')==before.get('countries'), (before, after))
+  fixed=['members','wgmn','wnnn','countries','leaders','leaders_wgmn','leaders_wnnn','awaiting_profile']
+  chk('the HQ dashboard figures do not change (members, countries, leaders by network)', all(after.get(k)==before.get(k) for k in fixed), [(k,before.get(k),after.get(k)) for k in fixed if after.get(k)!=before.get(k)])
   keys=['total','by_network','networks','envoys','countries','presence','by_country']
   chk('the leaders-at-a-glance figures do not change (totals, networks, envoys, countries, presence)', all(k in glance for k in keys) and all(json.dumps(glance[k],sort_keys=True)==json.dumps(glance2[k],sort_keys=True) for k in keys), [(k, glance.get(k), glance2.get(k)) for k in keys if json.dumps(glance.get(k),sort_keys=True)!=json.dumps(glance2.get(k),sort_keys=True)])
   cl=S().get(B+'/geo/countries').json()['countries']; chk('the demo country is never offered to people registering', not any(c['code']=='ZZ' for c in cl))

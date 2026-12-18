@@ -40,8 +40,8 @@ route('GET', '/hq/dashboard', function () {
     'days' => $days,
     'kpis' => ['members' => (int) $t['total'], 'wgmn' => (int) $t['wgmn'], 'wnnn' => (int) $t['wnnn'], 'new_now' => (int) $t['new_now'], 'new_prev' => (int) $t['new_prev'],
       'countries' => (int) $t['countries'], 'active_7d' => (int) $t['active_7d'],
-      'leaders' => (int) val('SELECT COUNT(DISTINCT user_id) FROM seats WHERE ends_at IS NULL'),
-      'leaders_wgmn' => (int) val("SELECT COUNT(DISTINCT user_id) FROM seats WHERE ends_at IS NULL AND network='WGMN'"), 'leaders_wnnn' => (int) val("SELECT COUNT(DISTINCT user_id) FROM seats WHERE ends_at IS NULL AND network='WNNN'"),
+      'leaders' => (int) val('SELECT COUNT(DISTINCT user_id) FROM seats WHERE ends_at IS NULL AND user_id NOT IN (SELECT id FROM users WHERE is_demo=1)'),      // v109.122: demo seats are not counted
+      'leaders_wgmn' => (int) val("SELECT COUNT(DISTINCT user_id) FROM seats WHERE ends_at IS NULL AND network='WGMN' AND user_id NOT IN (SELECT id FROM users WHERE is_demo=1)"), 'leaders_wnnn' => (int) val("SELECT COUNT(DISTINCT user_id) FROM seats WHERE ends_at IS NULL AND network='WNNN' AND user_id NOT IN (SELECT id FROM users WHERE is_demo=1)"),
       'push_devices' => (int) val('SELECT COUNT(*) FROM push_subscriptions'),
       'awaiting_profile' => (int) val("SELECT COUNT(*) FROM users WHERE status='pending_profile'")],
     'series' => day_series('1=1', [], $days),

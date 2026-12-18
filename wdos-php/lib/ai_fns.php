@@ -193,7 +193,7 @@ function ai_report_digest(string $cc, string $period, string $lang, ?int $by): a
 
 /* ---- 3. Weekly brief: one page from live counts. Counts only, so any lane may carry it. ---------------------------- */
 function ai_brief_facts(): array {
-  $d7 = gmdate('Y-m-d H:i:s', time() - 7 * 86400); $d14 = gmdate('Y-m-d H:i:s', time() - 14 * 86400); $m = "role NOT IN ('hq_admin','super_admin') AND network IS NOT NULL";
+  $d7 = gmdate('Y-m-d H:i:s', time() - 7 * 86400); $d14 = gmdate('Y-m-d H:i:s', time() - 14 * 86400); $m = "role NOT IN ('hq_admin','super_admin') AND network IS NOT NULL AND is_demo=0";      // v109.122: never the demo
   $top = []; try { $top = rows("SELECT country_code, COUNT(*) n FROM users WHERE $m AND created_at>=? AND country_code IS NOT NULL GROUP BY country_code ORDER BY n DESC LIMIT 5", [$d7]); } catch (Throwable $e) { $top = []; }
   return ['week_ending' => gmdate('Y-m-d'),
     'growth' => ['members_total' => ai_n("SELECT COUNT(*) FROM users WHERE $m"), 'joined_last_7_days' => ai_n("SELECT COUNT(*) FROM users WHERE $m AND created_at>=?", [$d7]), 'joined_previous_7_days' => ai_n("SELECT COUNT(*) FROM users WHERE $m AND created_at>=? AND created_at<?", [$d14, $d7]),
@@ -202,7 +202,7 @@ function ai_brief_facts(): array {
     'activity' => ['members_active_last_7_days' => ai_n("SELECT COUNT(*) FROM users WHERE $m AND last_seen_at>=?", [$d7]), 'chapters_total' => ai_n("SELECT COUNT(*) FROM chapters WHERE closed_at IS NULL"), 'chapters_opened_last_7_days' => ai_n('SELECT COUNT(*) FROM chapters WHERE created_at>=?', [$d7]),
       'chapters_at_capacity' => ai_n("SELECT COUNT(*) FROM chapters WHERE status='at_capacity'"), 'meetings_held_last_7_days' => ai_n("SELECT COUNT(*) FROM meetings WHERE status='closed' AND closed_at>=?", [$d7]),
       'reports_submitted_last_7_days' => ai_n('SELECT COUNT(*) FROM report_instances WHERE submitted_at>=?', [$d7]), 'reports_approved_last_7_days' => ai_n('SELECT COUNT(*) FROM report_instances WHERE approved_at>=?', [$d7]),
-      'leaders_seated' => ai_n("SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND user_id IS NOT NULL"), 'leaders_appointed_last_7_days' => ai_n('SELECT COUNT(*) FROM seats WHERE starts_at>=?', [$d7])],
+      'leaders_seated' => ai_n("SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND user_id IS NOT NULL AND user_id NOT IN (SELECT id FROM users WHERE is_demo=1)"), 'leaders_appointed_last_7_days' => ai_n('SELECT COUNT(*) FROM seats WHERE starts_at>=? AND user_id NOT IN (SELECT id FROM users WHERE is_demo=1)', [$d7])],
     'concerns' => ['reports_overdue' => ai_n("SELECT COUNT(*) FROM report_instances WHERE status IN ('draft','returned') AND due_on IS NOT NULL AND due_on<?", [gmdate('Y-m-d')]), 'issues_open' => ai_n("SELECT COUNT(*) FROM issues WHERE status NOT IN ('resolved','closed')"),
       'issues_open_red_or_critical' => ai_n("SELECT COUNT(*) FROM issues WHERE status NOT IN ('resolved','closed') AND severity IN ('red','critical')"), 'private_reports_open' => ai_n("SELECT COUNT(*) FROM cases WHERE status IN ('received','in_review')"),
       'members_waiting_for_a_chapter' => ai_n("SELECT COUNT(*) FROM users WHERE $m AND status='active' AND chapter_id IS NULL"), 'chapters_with_no_leader' => ai_n("SELECT COUNT(*) FROM chapters c WHERE c.closed_at IS NULL AND NOT EXISTS (SELECT 1 FROM seats s WHERE s.chapter_id=c.id AND s.ends_at IS NULL)"),
@@ -219,10 +219,10 @@ function ai_brief(string $lang, ?int $by): array {
 
 /* ---- 6. Coverage gap finder: arithmetic, not a model. Where there are members but thin structure. ------------------ */
 function ai_coverage_gaps(): array {
-  $m = "u.role NOT IN ('hq_admin','super_admin') AND u.network IS NOT NULL AND u.country_code IS NOT NULL AND u.status NOT IN ('withdrawn','closed')";
+  $m = "u.role NOT IN ('hq_admin','super_admin') AND u.network IS NOT NULL AND u.country_code IS NOT NULL AND u.status NOT IN ('withdrawn','closed') AND u.is_demo=0";
   $st = rows("SELECT u.country_code cc, COALESCE(NULLIF(u.state_region,''),'(not recorded)') area, COUNT(*) members, SUM(u.chapter_id IS NULL) unplaced, SUM(u.created_at>=?) joined_30 FROM users u WHERE $m GROUP BY u.country_code, area", [gmdate('Y-m-d H:i:s', time() - 30 * 86400)]);
   $ch = []; foreach (rows("SELECT country_code cc, COALESCE(NULLIF(state_region,''),'(not recorded)') area, COUNT(*) n FROM chapters WHERE closed_at IS NULL GROUP BY country_code, area") as $r) $ch[$r['cc'] . '|' . mb_strtolower($r['area'])] = (int) $r['n'];
-  $ld = []; foreach (rows("SELECT ou.country_code cc, ou.name area, p.level lvl, COUNT(*) n FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units ou ON ou.id=s.org_unit_id WHERE s.ends_at IS NULL AND s.user_id IS NOT NULL GROUP BY ou.country_code, ou.name, p.level") as $r) { if ($r['lvl'] === 'country') $ld[$r['cc']] = ($ld[$r['cc']] ?? 0) + (int) $r['n']; else $ld[$r['cc'] . '|' . mb_strtolower($r['area'])] = ($ld[$r['cc'] . '|' . mb_strtolower($r['area'])] ?? 0) + (int) $r['n']; }
+  $ld = []; foreach (rows("SELECT ou.country_code cc, ou.name area, p.level lvl, COUNT(*) n FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units ou ON ou.id=s.org_unit_id WHERE s.ends_at IS NULL AND s.user_id IS NOT NULL AND ou.country_code<>'ZZ' GROUP BY ou.country_code, ou.name, p.level") as $r) { if ($r['lvl'] === 'country') $ld[$r['cc']] = ($ld[$r['cc']] ?? 0) + (int) $r['n']; else $ld[$r['cc'] . '|' . mb_strtolower($r['area'])] = ($ld[$r['cc'] . '|' . mb_strtolower($r['area'])] ?? 0) + (int) $r['n']; }
   $rowsOut = []; $byCountry = [];
   foreach ($st as $r) {
     $k = $r['cc'] . '|' . mb_strtolower($r['area']); $members = (int) $r['members']; $chapters = $ch[$k] ?? 0; $leaders = $ld[$k] ?? 0; $unplaced = (int) $r['unplaced'];

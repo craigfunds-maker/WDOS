@@ -8,7 +8,7 @@ route('GET', '/hq/terms', function () {
     'area' => $s['area_label'] !== '' ? $s['area_label'] : (string) $s['unit_name'], 'term_ends_on' => $s['term_ends_on'], 'days_left' => $s['term_ends_on'] ? (int) floor((strtotime($s['term_ends_on']) - strtotime($today)) / 86400) : null, 'ended_at' => $s['ends_at']];
   $sel = 'SELECT s.*, u.first_name, u.last_name, ou.name unit_name FROM seats s JOIN users u ON u.id=s.user_id JOIN org_units ou ON ou.id=s.org_unit_id';
   return ['as_of' => now(), 'rule' => policy('seat_term_expiry'),
-    'open_seats' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL'), 'with_end_date' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND term_ends_on IS NOT NULL'),
+    'open_seats' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND user_id NOT IN (SELECT id FROM users WHERE is_demo=1)'), 'with_end_date' => (int) val('SELECT COUNT(*) FROM seats WHERE ends_at IS NULL AND term_ends_on IS NOT NULL AND user_id NOT IN (SELECT id FROM users WHERE is_demo=1)'),
     'due' => array_map($shape, rows("$sel WHERE s.ends_at IS NULL AND s.term_ends_on IS NOT NULL AND s.term_ends_on<=? ORDER BY s.term_ends_on LIMIT 200", [gmdate('Y-m-d', time() + 60 * 86400)])),
     'ended' => array_map($shape, rows("$sel WHERE s.end_reason='term_expired' AND s.ends_at>=? ORDER BY s.ends_at DESC LIMIT 100", [gmdate('Y-m-d H:i:s', time() - 90 * 86400)]))];
 });
