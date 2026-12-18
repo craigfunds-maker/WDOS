@@ -67,7 +67,7 @@ async function startNow() {
   const aud = await pickAudience(t('Start a meeting now'), t('Who should be called in now?'));
   if (!aud) return;
   try { const r = await api('/hq/live/instant', aud); location.hash = r.meeting.join_url; }
-  catch (e) { toast(e.message, '', 'error'); }
+  catch (e) { toast(t(e.message), '', 'error'); }
 }
 function pickAudience(title, q) {
   return new Promise((res) => {
@@ -108,7 +108,7 @@ async function form(root, id) {
   api('/geo/countries').then((r) => { r.countries.forEach((c) => country.append(h('option', { value: c.code, text: c.name }))); if (m) country.value = m.country_code || ''; }).catch(() => {});
   const guests = h('textarea', { class: 'input', rows: 3, placeholder: t('partner@example.org, speaker@example.org') }); guests.value = m ? (m.guests || []).join(', ') : ''; guests.addEventListener('change', check);
   let flier = ''; const flierImg = h('img', { style: 'max-width:240px;border-radius:10px;display:' + (m && m.flier ? 'block' : 'none'), src: m && m.flier ? m.flier : '', alt: '' });
-  const flierIn = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', onchange: async (e) => { const f = e.target.files[0]; if (!f) return; try { flier = await shrink(f); flierImg.src = flier; flierImg.style.display = 'block'; } catch (x) { toast(x.message, '', 'error'); } } });
+  const flierIn = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', onchange: async (e) => { const f = e.target.files[0]; if (!f) return; try { flier = await shrink(f); flierImg.src = flier; flierImg.style.display = 'block'; } catch (x) { toast(t(x.message), '', 'error'); } } });
   const opt = (k, label, on) => { const c = h('input', { type: 'checkbox' }); c.checked = m ? !!m[k] : on; return [k, c, h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin:8px 0' }, c, h('span', { text: t(label) }))]; };
   const opts = [opt('waiting_room', 'Waiting room for guests without a WDOS account (the host lets them in)', true), opt('allow_guests', 'People without a WDOS account can join with the link and passcode', true),
     opt('mute_on_entry', 'Participants join muted', true), opt('ai_minutes', 'Transcribe the meeting and send AI minutes to everyone invited when it ends', true)];
@@ -135,7 +135,7 @@ async function form(root, id) {
     } catch (e) {
       save.disabled = false;
       if (e.code === 'clash') status.replaceChildren(clashBox(e.data.clashes || []), h('button', { class: 'btn btn--quiet', type: 'button', onclick: () => submit(true) }, t('Schedule anyway')));
-      else toast(e.message, '', 'error');
+      else toast(t(e.message), '', 'error');
     }
   }
   const fld = (label, node, hint) => h('label', { class: 'field' }, h('span', { text: t(label) }), node, hint ? h('small', { text: hint }) : null);
@@ -143,9 +143,9 @@ async function form(root, id) {
     h('div', { class: 'row row--2-1' },
       h('div', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:12px' }, fld('Title', title), fld('Type', kind),
         h('div', { class: 'row row--2' }, fld('Starts', start, tf('Your time ({1}). Everyone sees it in her own time.', zone())), fld('Length', dur)), fld('Agenda', agenda),
-        h('fieldset', { style: 'border:1px solid var(--line);border-radius:12px;padding:10px 14px' }, h('legend', { text: t('Who is invited') }), ...checks.map((c) => c[1]), fld('Only leaders and members in', country),
+        h('fieldset', { style: 'border:1px solid var(--line);border-radius:12px;padding:10px 14px' }, h('legend', { text: t('Who is invited') }), ...checks.map((c) => c[1]), fld('Call one country only', country), h('small', { class: 'muted', style: 'display:block;margin-top:4px', text: t('Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.') }),
           fld('Guests by email (no WDOS account needed)', guests, t('They get the link and passcode by email, and the minutes if they attend.'))),
-        status, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, save, m ? h('button', { class: 'btn btn--ghost', type: 'button', onclick: async () => { try { await api('/hq/live/' + m.id + '/cancel', { reason: '' }); toast(t('Cancelled. Everyone invited has been told.'), '', 'ok'); go('#/live'); } catch (e) { toast(e.message, '', 'error'); } } }, t('Cancel the meeting')) : null, h('a', { class: 'btn btn--quiet', href: m ? '#/live/' + m.id : '#/live' }, t('Back'))))),
+        status, h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, save, m ? h('button', { class: 'btn btn--ghost', type: 'button', onclick: async () => { try { await api('/hq/live/' + m.id + '/cancel', { reason: '' }); toast(t('Cancelled. Everyone invited has been told.'), '', 'ok'); go('#/live'); } catch (e) { toast(t(e.message), '', 'error'); } } }, t('Cancel the meeting')) : null, h('a', { class: 'btn btn--quiet', href: m ? '#/live/' + m.id : '#/live' }, t('Back'))))),
       h('div', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:10px' }, h('b', { text: t('Meeting flier') }), flierImg, flierIn, h('small', { class: 'muted', text: t('It shows on dashboards, in the reminders and in the emails.') }), h('hr'), h('b', { text: t('Options') }), ...opts.map((o) => o[2])))));
   check();
 }
@@ -171,7 +171,17 @@ function mdHtml(md) {
 const mdNode = (md) => { const d = h('div', { class: 'lvmd' }); d.innerHTML = mdHtml(md); return d; };
 const mins = (s) => { const m = Math.round(s / 60); return m < 1 ? t('under a minute') : m === 1 ? t('1 minute') : tf('{1} minutes', m); };
 
+/** A delete button that asks for a second tap instead of a pop-up. */
+function twice(label, fn, hint) {
+  let armed = false, tm = null;
+  const b = h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: async () => {
+    if (!armed) { armed = true; b.textContent = t('Tap again to delete for good'); b.classList.add('btn--danger'); tm = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove('btn--danger'); }, 5000); return; }
+    clearTimeout(tm); b.disabled = true; try { await fn(); } catch (x) { toast(t(x.message), '', 'error'); b.disabled = false; armed = false; b.textContent = label; } } }, label);
+  return hint ? h('span', { style: 'display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap' }, b, h('small', { class: 'muted', text: hint })) : b;
+}
+let detailReload = () => {};
 async function detail(root, id) {
+  detailReload = () => { root.replaceChildren(); detail(root, id); };
   const hq = app.user.is_hq; let d;
   try { d = hq ? await api('/hq/live/' + id) : await api('/live/' + id); }
   catch (e) { if (hq && e.status === 403) { try { d = await api('/live/' + id); } catch (x) { root.append(h('div', { class: 'card' }, empty('x', t('This page did not load'), x.message))); return; } } else { root.append(h('div', { class: 'card' }, empty('x', t('This page did not load'), e.message))); return; } }
@@ -193,14 +203,30 @@ async function detail(root, id) {
         const ed = h('textarea', { class: 'input', rows: 18, style: 'font-family:ui-monospace,monospace;font-size:13px;display:none' }); ed.value = md || '';
         mc.append(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:14px' },
           h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: () => { ed.style.display = ed.style.display === 'none' ? 'block' : 'none'; } }, t('Correct the minutes')),
-          h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async (e) => { e.target.disabled = true; try { const r = await api('/hq/live/' + m.id + '/minutes', { redo: 1 }); paintMin(r.minutes); toast(t('The AI wrote the minutes again and they were sent.'), '', 'ok'); } catch (x) { toast(x.message, '', 'error'); } e.target.disabled = false; } }, t('Write again with AI and send')),
+          h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async (e) => { e.target.disabled = true; try { const r = await api('/hq/live/' + m.id + '/minutes', { redo: 1 }); paintMin(r.minutes); toast(t('The AI wrote the minutes again and they were sent.'), '', 'ok'); } catch (x) { toast(t(x.message), '', 'error'); } e.target.disabled = false; } }, t('Write again with AI and send')),
           d.minutes_note ? h('small', { class: 'muted', text: t(d.minutes_note) }) : null), ed,
-          h('button', { class: 'btn btn--s', type: 'button', style: 'margin-top:8px', onclick: async () => { try { await api('/hq/live/' + m.id + '/minutes', { md: ed.value, send: 1 }); toast(t('Corrected minutes sent to everyone invited.'), '', 'ok'); paintMin(ed.value); } catch (x) { toast(x.message, '', 'error'); } } }, t('Save and send again')));
+          h('button', { class: 'btn btn--s', type: 'button', style: 'margin-top:8px', onclick: async () => { try { await api('/hq/live/' + m.id + '/minutes', { md: ed.value, send: 1 }); toast(t('Corrected minutes sent to everyone invited.'), '', 'ok'); paintMin(ed.value); } catch (x) { toast(t(x.message), '', 'error'); } } }, t('Save and send again')));
       }
     };
     root.append(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: t('Minutes') }), hq && d.minutes_sent ? h('small', { class: 'muted', text: tf('Sent to {1} people', fmt(d.minutes_sent)) }) : null), mc));
     paintMin(minutesMd);
   }
+  // v109.122: recordings and poll results
+  const extra = h('div'); root.append(extra);
+  api('/live/' + m.id + '/recordings').then((x) => {
+    const out = [];
+    if (x.recordings.length) out.push(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: tf('Recordings ({1})', x.recordings.length) })),
+      h('div', { class: 'card__body', style: 'display:grid;gap:14px' }, x.recordings.map((r) => h('div', {}, h('video', { controls: true, preload: 'metadata', src: r.url, style: 'width:100%;max-width:820px;border-radius:12px;background:#000' }),
+        h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px' }, h('small', { class: 'muted', text: when(r.started_at) + ' · ' + mins(r.seconds) + ' · ' + r.mb + ' MB' }),
+          h('a', { class: 'btn btn--quiet btn--s', href: r.url + '?download=1' }, icon('download', 15), ' ', t('Download')),
+          x.can_delete && hq ? twice(t('Delete the recording'), async () => { await api('/hq/live/recording/' + r.id + '/delete', {}); toast(t('Recording deleted.'), '', 'ok'); detailReload(); }) : null))))));
+    if (x.polls.length) out.push(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: tf('Polls ({1})', x.polls.length) })),
+      h('div', { class: 'card__body', style: 'display:grid;gap:16px' }, x.polls.map((p) => h('div', {}, h('b', { text: p.question }), h('small', { class: 'muted', style: 'display:block', text: tf('{1} answered', p.voted) }),
+        ...p.options.map((o, i) => { const c = (p.results || [])[i] || 0, pc = p.voted ? Math.round(c * 100 / p.voted) : 0;
+          return h('div', { style: 'margin-top:6px' }, h('div', { style: 'display:flex;justify-content:space-between' }, h('span', { text: o }), h('b', { text: c + ' (' + pc + '%)' })), h('div', { style: 'height:8px;border-radius:4px;background:var(--sunken);overflow:hidden' }, h('i', { style: 'display:block;height:100%;width:' + pc + '%;background:var(--brand)' }))); }))))));
+    extra.replaceChildren(...out);
+  }).catch(() => {});
+  if (hq && m.can_manage && m.status !== 'live') root.append(h('div', { style: 'margin:6px 0 18px' }, twice(t('Delete this meeting'), async () => { await api('/hq/live/' + m.id + '/delete', {}); toast(t('The meeting and everything in it was deleted.'), '', 'ok'); go('#/live'); }, t('Deletes the meeting, its attendance, chat, transcript, minutes, polls and recordings. For test meetings and mistakes.'))));
   if (!hq || !d.attendance) return;
   // attendance against the invitation list
   const att = d.attendance, absent = (d.invited || []).filter((p) => !p.attended);

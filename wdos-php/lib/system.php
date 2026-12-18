@@ -75,10 +75,10 @@ route('POST', '/hq/system/email-retry', function () {
  * to the Members list filtered to those leaders (Azeez, 20 Nov 2026). Counts people, not seats: one person with one open seat. */
 /** v109.62: WODDI Envoys at a glance, for the HQ dashboard. */
 function envoy_figures(): array {
-  $b = "FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active'";
+  $b = "FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND u.is_demo=0";
   $n = fn(string $sql, array $p = []) => (int) (val($sql, $p) ?? 0);
-  $acc = 0; try { $acc = $n("SELECT COUNT(*) FROM envoy_acceptances a JOIN users u ON u.id=a.user_id WHERE u.role='envoy' AND u.status='active'"); } catch (PDOException $e) { }
-  $ref = 0; try { $ref = $n("SELECT COUNT(*) FROM referrals r JOIN users x ON x.id=r.referrer_id WHERE x.role='envoy' AND x.status='active'"); } catch (PDOException $e) { }
+  $acc = 0; try { $acc = $n("SELECT COUNT(*) FROM envoy_acceptances a JOIN users u ON u.id=a.user_id WHERE u.role='envoy' AND u.status='active' AND u.is_demo=0"); } catch (PDOException $e) { }
+  $ref = 0; try { $ref = $n("SELECT COUNT(*) FROM referrals r JOIN users x ON x.id=r.referrer_id WHERE x.role='envoy' AND x.status='active' AND x.is_demo=0"); } catch (PDOException $e) { }
   return ['total' => $n("SELECT COUNT(*) $b"), 'active_7d' => $n("SELECT COUNT(*) $b AND u.last_seen_at>=?", [gmdate('Y-m-d H:i:s', time() - 7 * 86400)]),
     'never' => $n("SELECT COUNT(*) $b AND u.last_seen_at IS NULL"), 'accepted' => $acc, 'referred' => $ref,
     'countries' => $n("SELECT COUNT(DISTINCT COALESCE(e.country_code,u.country_code)) $b"),
@@ -110,7 +110,7 @@ route('GET', '/hq/leaders-glance', function () {
   $extra = ['never_signed_in' => $n("SELECT COUNT(DISTINCT s.user_id) $base AND u.last_seen_at IS NULL"),
     'active_7d' => $n("SELECT COUNT(DISTINCT s.user_id) $base AND u.last_seen_at>=?", [gmdate('Y-m-d H:i:s', time() - 7 * 86400)]),
     'agreement_pending' => $n("SELECT COUNT(DISTINCT s.user_id) $base AND s.acceptance='pending'"),
-    'envoys' => $n("SELECT COUNT(*) FROM users WHERE role='envoy' AND status='active'")];
+    'envoys' => $n("SELECT COUNT(*) FROM users WHERE role='envoy' AND status='active' AND is_demo=0")];
   // by network and level group: country level and below it
   $split = []; foreach (rows("SELECT s.network, p.level='country' AS top, COUNT(DISTINCT s.user_id) n $base GROUP BY s.network, top") as $r) $split[$r['network']][(int) $r['top'] ? 'country' : 'below'] = (int) $r['n'];
   $seen = []; foreach (rows("SELECT s.network, COUNT(DISTINCT CASE WHEN u.last_seen_at>=? THEN s.user_id END) wk, COUNT(DISTINCT CASE WHEN u.last_seen_at IS NULL THEN s.user_id END) never $base GROUP BY s.network", [gmdate('Y-m-d H:i:s', time() - 7 * 86400)]) as $r) $seen[$r['network']] = ['week' => (int) $r['wk'], 'never' => (int) $r['never']];

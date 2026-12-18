@@ -15,6 +15,7 @@ function live_clashes(array $f, int $hostId, int $exceptId = 0): array {
   $out = [];
   foreach (rows("SELECT * FROM live_meetings WHERE status IN ('scheduled','live') AND id<>? AND starts_at<? AND ends_at>?", [$exceptId, $f['ends_at'], $f['starts_at']]) as $o) {
     $theirs = live_aud($o); $common = array_values(array_intersect($mine, $theirs));
+    if (($f['country_code'] ?? '') !== '' && $o['country_code'] !== '' && $f['country_code'] !== $o['country_code']) $common = array_values(array_intersect($common, ['hq']));      // v109.122: two countries' meetings share no leaders
     if ((int) $o['host_id'] === $hostId || $common)
       $out[] = ['id' => (int) $o['id'], 'title' => $o['title'], 'starts_at' => $o['starts_at'] . 'Z', 'ends_at' => $o['ends_at'] . 'Z',
         'why' => $common ? 'Same people invited: ' . implode(', ', array_map(fn($k) => LIVE_AUD[$k], $common)) : 'Same host'];
@@ -225,12 +226,16 @@ route('GET', '/live/r/([a-z0-9-]{6,16})/poll', function ($code) {
   live_sweep($mid);
   if ($p['state'] === 'waiting') return ['status' => 'waiting', 'title' => $m['title']];
   $after = max(0, (int) ($_GET['after'] ?? 0)); $pid = (int) $p['id']; $host = live_is_host($p);
-  $ev = array_map(function ($e) { $b = json_decode((string) $e['body'], true) ?: [];
+  live_bo_tick($m);      // v109.122: breakout rooms close by themselves when their minute is up
+  $myRoom = (int) val('SELECT room FROM live_participants WHERE id=?', [$pid]);
+  $ev = array_values(array_filter(array_map(function ($e) { $b = json_decode((string) $e['body'], true) ?: [];
       return ['id' => (int) $e['id'], 'k' => $e['kind'], 'from' => $e['from_pid'] ? (int) $e['from_pid'] : null, 'to' => $e['to_pid'] ? (int) $e['to_pid'] : null, 'at' => $e['created_at'] . 'Z'] + $b; },
-    rows("SELECT * FROM live_events WHERE meeting_id=? AND id>? AND kind IN ('chat','react','sys','cmd','cap') AND (to_pid IS NULL OR to_pid=? OR from_pid=?) ORDER BY id LIMIT 300", [$mid, $after, $pid, $pid]));
+    rows("SELECT * FROM live_events WHERE meeting_id=? AND id>? AND kind IN ('chat','react','sys','cmd','cap','poll') AND (to_pid IS NULL OR to_pid=? OR from_pid=?) ORDER BY id LIMIT 300", [$mid, $after, $pid, $pid])),
+    // in a breakout room she sees the chat, captions and reactions of her own room (and private ones to her); the host's broadcasts reach every room
+    fn($e) => !in_array($e['k'], ['chat', 'cap', 'react'], true) || $e['to'] === $pid || $e['from'] === $pid || (int) ($e['room'] ?? 0) === $myRoom));
   $people = array_map(fn($r) => live_person($r, $host), rows("SELECT * FROM live_participants WHERE meeting_id=? AND state='in' ORDER BY (role='host') DESC, first_joined_at, id", [$mid]));
   $out = ['status' => 'in', 'me' => live_person(row('SELECT * FROM live_participants WHERE id=?', [$pid]), $host), 'people' => $people, 'events' => $ev,
-    'settings' => live_settings($m), 'locked' => (int) $m['locked'] === 1, 'started_at' => $m['started_at'] ? $m['started_at'] . 'Z' : null, 'server_now' => now() . 'Z'];
+    'settings' => live_settings($m), 'locked' => (int) $m['locked'] === 1, 'rec' => live_rec_state($m), 'started_at' => $m['started_at'] ? $m['started_at'] . 'Z' : null, 'server_now' => now() . 'Z'];
   if ($host) $out['waiting'] = array_map(fn($r) => live_person($r, true), rows("SELECT * FROM live_participants WHERE meeting_id=? AND state='waiting' ORDER BY created_at", [$mid]));
   return $out;
 });
@@ -256,12 +261,12 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/chat', function ($code) {
   }
   if ($to && !val("SELECT 1 FROM live_participants WHERE id=? AND meeting_id=? AND state='in'", [$to, (int) $m['id']])) fail(404, 'That person has left.', 'gone');
   throttle('live_chat:' . $p['id'], 20, 30); q('INSERT INTO login_attempts (bucket,created_at) VALUES (?,?)', ['live_chat:' . $p['id'], now()]);
-  $id = live_event((int) $m['id'], 'chat', (int) $p['id'], $to, ['text' => $text, 'name' => $p['name'], 'to_name' => $to ? (string) val('SELECT name FROM live_participants WHERE id=?', [$to]) : '']);
+  $id = live_event((int) $m['id'], 'chat', (int) $p['id'], $to, ['text' => $text, 'name' => $p['name'], 'room' => (int) $p['room'], 'to_name' => $to ? (string) val('SELECT name FROM live_participants WHERE id=?', [$to]) : '']);
   return ['id' => $id];
 });
 route('POST', '/live/r/([a-z0-9-]{6,16})/react', function ($code) {
   [$m, $p] = live_ctx($code); $e = (string) (body()['e'] ?? ''); if (!in_array($e, LIVE_REACTIONS, true)) fail(422, 'Pick a reaction.', 'react');
-  live_event((int) $m['id'], 'react', (int) $p['id'], null, ['e' => $e, 'name' => $p['name']]); return ['ok' => true];
+  live_event((int) $m['id'], 'react', (int) $p['id'], null, ['e' => $e, 'name' => $p['name'], 'room' => (int) $p['room']]); return ['ok' => true];
 });
 route('POST', '/live/r/([a-z0-9-]{6,16})/hand', function ($code) {
   [$m, $p] = live_ctx($code); $up = !empty(body()['up']);
@@ -348,6 +353,7 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/relay/pull', function ($code) {
   foreach ($want as [$pid, $name]) {
     $o = row("SELECT id, pub_session, tracks FROM live_participants WHERE id=? AND meeting_id=? AND state='in' AND pub_session<>''", [$pid, (int) $m['id']]);
     if (!$o || $pid === (int) $p['id'] || !in_array($name, explode(',', (string) $o['tracks']), true)) continue;
+    if ((int) val('SELECT room FROM live_participants WHERE id=?', [$pid]) !== (int) $p['room']) continue;      // v109.122: you hear and see your own breakout room only
     $remote[] = ['location' => 'remote', 'sessionId' => (string) $o['pub_session'], 'trackName' => $name]; $back[] = [$pid, $name, (string) $o['pub_session']];
   }
   if (!$remote) return ['tracks' => [], 'offer' => null];
@@ -392,7 +398,8 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/speech', function ($code) {
   // Whisper hears words in silence and noise ("Thank you.", "you"): very short lines alone are dropped
   if (!($r['ok'] ?? false) || $txt === '' || preg_match('/^(thank you\.?|thanks for watching!?|you|\.+|bye\.?)$/i', $txt)) return ['ok' => false, 'reason' => $r['reason'] ?? 'nothing'];
   $at = $m['started_at'] ? max(0, (time() - strtotime($m['started_at'] . ' UTC')) * 1000 - (int) min(60000, max(0, (int) (body()['dur_ms'] ?? 0)))) : 0;
-  q('INSERT INTO live_transcript (meeting_id,participant_id,name,at_ms,text,created_at) VALUES (?,?,?,?,?,?)', [(int) $m['id'], (int) $p['id'], $p['name'], $at, mb_substr($txt, 0, 4000), now()]);
-  live_event((int) $m['id'], 'cap', (int) $p['id'], null, ['name' => $p['name'], 'text' => mb_substr($txt, 0, 600)]);
+  $room = (int) $p['room']; $label = $p['name'] . ($room ? ' (' . live_bo_name($m, $room) . ')' : '');      // v109.122: the minutes say which breakout room
+  q('INSERT INTO live_transcript (meeting_id,participant_id,name,at_ms,text,created_at) VALUES (?,?,?,?,?,?)', [(int) $m['id'], (int) $p['id'], $label, $at, mb_substr($txt, 0, 4000), now()]);
+  live_event((int) $m['id'], 'cap', (int) $p['id'], null, ['name' => $p['name'], 'text' => mb_substr($txt, 0, 600), 'room' => $room]);
   return ['ok' => true, 'text' => $txt];
 });

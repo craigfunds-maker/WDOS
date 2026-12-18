@@ -393,7 +393,7 @@ function ofw_register_state(): array {
 function ofw_command(): array {
   $today = ofw_today(); $since30 = gmdate('Y-m-d H:i:s', time() - 30 * 86400); $yr = (int) gmdate('Y');
   $pres = rows("SELECT DISTINCT o.country_code c FROM seats s JOIN org_units o ON o.id=s.org_unit_id JOIN users u ON u.id=s.user_id WHERE s.ends_at IS NULL AND u.status='active' AND s.dashboard_hidden=0 AND o.country_code<>''
-    UNION SELECT COALESCE(e.country_code,u.country_code) FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND COALESCE(e.country_code,u.country_code)<>''");
+    UNION SELECT COALESCE(e.country_code,u.country_code) FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND u.is_demo=0 AND COALESCE(e.country_code,u.country_code)<>''");
   $world = 197;      // the Founder's own measure of the world (review of 2 Dec 2026: "28 / 197")
   $cs = ofw_seat_count('africa', 'country', ''); $ss = ofw_seat_count('africa', 'state_region', '');
   $cov = ofw_pct($cs['filled'] + $ss['filled'], $cs['seats'] + $ss['seats']) ?? 0;

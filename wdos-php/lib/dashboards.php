@@ -30,10 +30,10 @@ route('GET', '/hq/dashboard', function () {
   $t = row("SELECT COUNT(*) total, COALESCE(SUM(network='WGMN'),0) wgmn, COALESCE(SUM(network='WNNN'),0) wnnn,
                    COALESCE(SUM(created_at>=?),0) new_now, COALESCE(SUM(created_at>=? AND created_at<?),0) new_prev,
                    COUNT(DISTINCT country_code) countries, COALESCE(SUM(last_seen_at>=?),0) active_7d
-            FROM users WHERE status<>'pending_profile' AND network IS NOT NULL", [$from, $prev, $from, gmdate('Y-m-d H:i:s', time() - 7 * 86400)]);
+            FROM users WHERE status<>'pending_profile' AND network IS NOT NULL AND is_demo=0", [$from, $prev, $from, gmdate('Y-m-d H:i:s', time() - 7 * 86400)]);
   $labels = ['country' => 'Country', 'state_region' => 'State or region', 'lga' => 'LGA or district', 'community_cluster' => 'Community cluster', 'chapter' => 'Chapter'];
   $byLevel = [];
-  foreach (rows('SELECT p.level, s.network, COUNT(*) c FROM seats s JOIN positions p ON p.code=s.position_code WHERE s.ends_at IS NULL GROUP BY p.level, s.network') as $r) $byLevel[$r['level']][$r['network']] = (int) $r['c'];
+  foreach (rows('SELECT p.level, s.network, COUNT(*) c FROM seats s JOIN positions p ON p.code=s.position_code JOIN users du ON du.id=s.user_id WHERE s.ends_at IS NULL AND du.is_demo=0 GROUP BY p.level, s.network') as $r) $byLevel[$r['level']][$r['network']] = (int) $r['c'];
   $levels = [];
   foreach ($labels as $k => $l) $levels[] = ['level' => $k, 'label' => $l, 'WGMN' => $byLevel[$k]['WGMN'] ?? 0, 'WNNN' => $byLevel[$k]['WNNN'] ?? 0];
   return [

@@ -27,7 +27,9 @@ require __DIR__ . '/../lib/journey_fns.php';
 require __DIR__ . '/../lib/amend_fns.php';
 require __DIR__ . '/../lib/annmedia_fns.php';     // v109.111: files on messages to the networks, read tracking
 require __DIR__ . '/../lib/v120_fns.php';
-require __DIR__ . '/../lib/live_fns.php';        // v109.121: WDOS Live video meetings and voice calls (separate from meetings and calls)        // v109.120: leaders' repository, reminders, HQ search, staff log, personal notices
+require __DIR__ . '/../lib/demo_fns.php';        // v109.122: the WDOS demo (HQ staff test every feature as volunteers)
+require __DIR__ . '/../lib/live_fns.php';
+require __DIR__ . '/../lib/live_extra_fns.php';  // v109.122: breakout rooms, polls, recording (shared functions)        // v109.121: WDOS Live video meetings and voice calls (separate from meetings and calls)        // v109.120: leaders' repository, reminders, HQ search, staff log, personal notices
 require __DIR__ . '/../lib/handoff_fns.php';
 require __DIR__ . '/../lib/ops_fns.php';
 require __DIR__ . '/../lib/ai_fns.php';
@@ -91,8 +93,11 @@ route('GET', '/config', function () { require_once __DIR__ . '/../lib/migrate.ph
   'mail' => mail_configured(),
 ]; });
 
-route('GET', '/geo/countries', fn() => ['countries' => array_map(fn($c) => $c + ['levels' => world_level_names((string) $c['code'])], rows("SELECT id, name, country_code AS code,
-  (SELECT COUNT(*) FROM org_units c WHERE c.parent_id=ou.id) AS children FROM org_units ou WHERE level='country' ORDER BY name"))]);
+route('GET', '/geo/countries', function () {      // v109.122: the WDOS demo country is shown to HQ and demo accounts only
+  $cu = current_user(); $demo = $cu && (is_hq($cu) || is_demo_user($cu));
+  return ['countries' => array_map(fn($c) => $c + ['levels' => world_level_names((string) $c['code'])], rows("SELECT id, name, country_code AS code,
+  (SELECT COUNT(*) FROM org_units c WHERE c.parent_id=ou.id) AS children FROM org_units ou WHERE level='country'" . ($demo ? '' : " AND country_code<>'" . DEMO_CC . "'") . " ORDER BY name"))];
+});
 route('GET', '/geo/children/(\d+)', fn($id) => ['units' => rows('SELECT id, name, level FROM org_units WHERE parent_id=? ORDER BY name', [(int) $id])]);
 
 /* ----------------------------------------------------------------- auth -- */
@@ -484,6 +489,8 @@ require __DIR__ . '/../lib/inspire.php';
 require __DIR__ . '/../lib/annmedia.php';
 require __DIR__ . '/../lib/v120.php';
 require __DIR__ . '/../lib/live.php';            // v109.121: WDOS Live routes
+require __DIR__ . '/../lib/live_extra.php';
+require __DIR__ . '/../lib/demo.php';             // v109.122: the WDOS demo, HQ side      // v109.122: breakout rooms, polls, recording, deleting a meeting
 require __DIR__ . '/../lib/dashboards.php';
 require __DIR__ . '/../lib/reporting.php';
 require __DIR__ . '/../lib/work.php';

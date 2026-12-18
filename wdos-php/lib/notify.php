@@ -165,6 +165,8 @@ function mail_wrap(string $heading, string $bodyHtml, string $buttonText = '', s
     . '<p style="color:#7a6a72;font-size:12.5px;margin-top:26px">WODDI Digital Operating System. You receive this because you hold a WDOS account.</p></div></div>';
 }
 function mail_queue(string $to, string $name, string $subject, string $html): bool {
+  // v109.122: a demo account's email goes to the inbox HQ chose for it, marked as the demo, or nowhere
+  if (function_exists('demo_mail_target') && ($dt = demo_mail_target($to)) !== null) { if ($dt === '') return false; $to = $dt; $subject = '[WDOS demo] ' . $subject; }
   if (!mail_configured() || !filter_var($to, FILTER_VALIDATE_EMAIL) || preg_match('/\.(invalid|test|example|local)$/i', $to)) return false;
   try { if (val('SELECT 1 FROM app_settings WHERE k=?', ['mail_dead_' . sha1(strtolower(trim($to)))])) return false; } catch (PDOException $e) { /* send as before */ }      // v109.98: her provider said this address does not exist (set by the meeting delivery check)
   q('INSERT INTO mail_outbox (to_email,to_name,subject,html,created_at) VALUES (?,?,?,?,?)', [$to, mb_substr($name, 0, 160), mb_substr($subject, 0, 190), $html, now()]);

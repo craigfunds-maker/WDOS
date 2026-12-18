@@ -1,0 +1,156 @@
+<?php
+declare(strict_types=1);
+/* v109.122 (Azeez, 18 Dec 2026: "include break out room, polls and recording"): the rest of the Zoom tools in WDOS Live.
+ *  - Breakout rooms: the host makes rooms, puts people in them (by hand, at random, or lets them choose), opens them, sends a
+ *    message to every room, visits any room, and closes them (everyone is brought back after a one-minute countdown). In a room
+ *    you hear, see and chat with the people of that room only; captions and the transcript say which room.
+ *  - Polls: the host writes a question with answers (one or several may be ticked, names shown or anonymous), launches it, ends
+ *    it and shares the results; the results go into the minutes.
+ *  - Recording: the host (or a co-host) records; everyone sees "Recording" and is told. Her browser films what the meeting shows
+ *    and sends it to WDOS every few seconds, so nothing is lost if her connection drops. The file is kept in the private storage
+ *    folder and plays on the meeting page for HQ and the people invited.
+ *  - HQ can delete a meeting (a test, or one made by mistake) with everything that belongs to it. */
+
+route('POST', '/live/r/([a-z0-9-]{6,16})/breakout', function ($code) {
+  [$m, $p] = live_ctx($code); $b = body(); $a = (string) ($b['action'] ?? ''); $mid = (int) $m['id']; $bo = live_bo($m);
+  if ($a === 'choose') {      // a participant picks her room, when the host allows it
+    if (!$bo['open'] || !$bo['choose']) fail(403, 'The host has not let participants choose a room.', 'no_choose');
+    $room = (int) ($b['room'] ?? 0); if ($room && !in_array($room, array_map(fn($r) => (int) $r['id'], $bo['rooms']), true)) fail(404, 'That room is not open.', 'room');
+    q('UPDATE live_participants SET room=? WHERE id=?', [$room, (int) $p['id']]); return ['ok' => true];
+  }
+  live_host_only($p);
+  switch ($a) {
+    case 'setup':      // make the rooms and, unless she assigns by hand, share people out
+      $n = max(1, min(50, (int) ($b['count'] ?? 2))); $mode = in_array($b['mode'] ?? '', ['auto', 'manual', 'choose'], true) ? $b['mode'] : 'auto';
+      $names = is_array($b['names'] ?? null) ? $b['names'] : [];
+      $rooms = []; for ($i = 1; $i <= $n; $i++) $rooms[] = ['id' => $i, 'name' => trim(mb_substr((string) ($names[$i - 1] ?? ''), 0, 60)) ?: 'Room ' . $i];
+      $plan = [];
+      if ($mode === 'auto') { $people = array_map('intval', array_column(rows("SELECT id FROM live_participants WHERE meeting_id=? AND state='in' AND role='attendee' ORDER BY RAND()", [$mid]), 'id'));
+        foreach ($people as $i => $pid) $plan[(string) $pid] = $i % $n + 1; }
+      $m = live_bo_set($m, ['rooms' => $rooms, 'open' => 0, 'choose' => $mode === 'choose' ? 1 : 0, 'closing_at' => null, 'plan' => $plan]);
+      return ['ok' => true, 'bo' => live_bo($m)];
+    case 'assign':      // put one person in a room (0: stays in the main room)
+      $pid = (int) ($b['pid'] ?? 0); $room = (int) ($b['room'] ?? 0); $plan = $bo['plan']; $plan[(string) $pid] = $room; $m = live_bo_set($m, ['plan' => $plan]);
+      if ($bo['open']) { q('UPDATE live_participants SET room=? WHERE id=? AND meeting_id=?', [$room, $pid, $mid]); live_event($mid, 'cmd', (int) $p['id'], $pid, ['t' => 'bo_moved', 'room' => $room, 'name' => $room ? live_bo_name($m, $room) : 'the main room']); }
+      return ['ok' => true, 'bo' => live_bo($m)];
+    case 'open':
+      if (!$bo['rooms']) fail(422, 'Make the rooms first.', 'no_rooms');
+      foreach ($bo['plan'] as $pid => $room) q("UPDATE live_participants SET room=? WHERE id=? AND meeting_id=? AND role<>'host'", [(int) $room, (int) $pid, $mid]);
+      $m = live_bo_set($m, ['open' => 1, 'closing_at' => null]);
+      live_event($mid, 'cmd', (int) $p['id'], null, ['t' => 'bo_open', 'rooms' => $bo['rooms'], 'choose' => $bo['choose']]);
+      return ['ok' => true, 'bo' => live_bo($m)];
+    case 'message':
+      $text = trim(mb_substr((string) ($b['text'] ?? ''), 0, 500)); if ($text === '') fail(422, 'Write the message.', 'empty');
+      live_event($mid, 'cmd', (int) $p['id'], null, ['t' => 'bo_msg', 'text' => $text, 'name' => $p['name']]); return ['ok' => true];
+    case 'join':      // the host (or a co-host) goes into a room, or back to the main room
+      q('UPDATE live_participants SET room=? WHERE id=?', [(int) ($b['room'] ?? 0), (int) $p['id']]); return ['ok' => true];
+    case 'close':
+      $secs = max(0, min(120, (int) ($b['seconds'] ?? 60)));
+      $m = live_bo_set($m, ['closing_at' => gmdate('c', time() + $secs)]);
+      live_event($mid, 'cmd', (int) $p['id'], null, ['t' => 'bo_closing', 'seconds' => $secs]);
+      if ($secs === 0) live_bo_tick(live_get($mid));
+      return ['ok' => true, 'bo' => live_bo(live_get($mid))];
+    default: fail(422, 'Unknown action.', 'action');
+  }
+});
+route('GET', '/live/r/([a-z0-9-]{6,16})/breakout', function ($code) {
+  [$m, $p] = live_ctx($code); $bo = live_bo($m); $host = live_is_host($p);
+  return ['bo' => ['rooms' => $bo['rooms'], 'open' => (int) $bo['open'], 'choose' => (int) $bo['choose'], 'closing_at' => $bo['closing_at']] + ($host ? ['plan' => $bo['plan']] : []),
+    'me' => (int) $p['room'], 'people' => array_map(fn($r) => ['pid' => (int) $r['id'], 'name' => $r['name'], 'room' => (int) $r['room'], 'role' => $r['role']], rows("SELECT id, name, room, role FROM live_participants WHERE meeting_id=? AND state='in' ORDER BY name", [(int) $m['id']]))];
+});
+
+route('GET', '/live/r/([a-z0-9-]{6,16})/polls', function ($code) {
+  [$m, $p] = live_ctx($code); $host = live_is_host($p);
+  $w = $host ? '' : " AND (status='open' OR shared=1)";
+  return ['polls' => array_map(fn($pl) => live_poll_shape($pl, $host, (int) $p['id']), rows("SELECT * FROM live_polls WHERE meeting_id=?$w ORDER BY id", [(int) $m['id']]))];
+});
+route('POST', '/live/r/([a-z0-9-]{6,16})/polls', function ($code) {
+  [$m, $p] = live_ctx($code); live_host_only($p); $b = body(); $a = (string) ($b['action'] ?? ''); $mid = (int) $m['id'];
+  if ($a === 'create') {
+    $qn = trim(mb_substr((string) ($b['question'] ?? ''), 0, 400)); if (mb_strlen($qn) < 3) fail(422, 'Write the question.', 'question');
+    $opts = array_values(array_filter(array_map(fn($o) => trim(mb_substr((string) $o, 0, 120)), is_array($b['options'] ?? null) ? $b['options'] : []), fn($o) => $o !== ''));
+    if (count($opts) < 2) fail(422, 'Give at least two answers.', 'options'); if (count($opts) > 10) fail(422, 'Give ten answers at most.', 'options');
+    $id = ins('INSERT INTO live_polls (meeting_id,question,options,multi,anonymous,status,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)', [$mid, $qn, json_encode($opts, JSON_UNESCAPED_UNICODE), !empty($b['multi']) ? 1 : 0, !empty($b['anonymous']) ? 1 : 0, 'draft', (int) $p['id'], now()]);
+    if (!empty($b['launch'])) { q("UPDATE live_polls SET status='open', opened_at=? WHERE id=?", [now(), $id]); live_event($mid, 'poll', (int) $p['id'], null, ['t' => 'open', 'id' => $id, 'question' => $qn]); }
+    return ['ok' => true, 'id' => $id];
+  }
+  $pl = row('SELECT * FROM live_polls WHERE id=? AND meeting_id=?', [(int) ($b['id'] ?? 0), $mid]); if (!$pl) fail(404, 'That poll was not found.', 'not_found');
+  switch ($a) {
+    case 'launch': if ($pl['status'] === 'open') break; q("UPDATE live_polls SET status='open', opened_at=?, closed_at=NULL WHERE id=?", [now(), (int) $pl['id']]); live_event($mid, 'poll', (int) $p['id'], null, ['t' => 'open', 'id' => (int) $pl['id'], 'question' => $pl['question']]); break;
+    case 'end': q("UPDATE live_polls SET status='closed', closed_at=? WHERE id=?", [now(), (int) $pl['id']]); live_event($mid, 'poll', (int) $p['id'], null, ['t' => 'closed', 'id' => (int) $pl['id']]); break;
+    case 'share': case 'unshare': q('UPDATE live_polls SET shared=? WHERE id=?', [$a === 'share' ? 1 : 0, (int) $pl['id']]); live_event($mid, 'poll', (int) $p['id'], null, ['t' => $a === 'share' ? 'shared' : 'unshared', 'id' => (int) $pl['id']]); break;
+    case 'delete': q('DELETE FROM live_poll_votes WHERE poll_id=?', [(int) $pl['id']]); q('DELETE FROM live_polls WHERE id=?', [(int) $pl['id']]); live_event($mid, 'poll', (int) $p['id'], null, ['t' => 'deleted', 'id' => (int) $pl['id']]); break;
+    default: fail(422, 'Unknown action.', 'action');
+  }
+  return ['ok' => true];
+});
+route('POST', '/live/r/([a-z0-9-]{6,16})/polls/(\d+)/vote', function ($code, $id) {
+  [$m, $p] = live_ctx($code);
+  $pl = row('SELECT * FROM live_polls WHERE id=? AND meeting_id=?', [(int) $id, (int) $m['id']]); if (!$pl) fail(404, 'That poll was not found.', 'not_found');
+  if ($pl['status'] !== 'open') fail(409, 'This poll has ended.', 'closed');
+  $n = count(json_decode((string) $pl['options'], true) ?: []);
+  $ch = array_values(array_unique(array_filter(array_map('intval', is_array(body()['choice'] ?? null) ? body()['choice'] : []), fn($i) => $i >= 0 && $i < $n)));
+  if (!$ch) fail(422, 'Choose an answer.', 'choice'); if (!(int) $pl['multi'] && count($ch) > 1) fail(422, 'Choose one answer.', 'choice');
+  q('REPLACE INTO live_poll_votes (poll_id,participant_id,choice,created_at) VALUES (?,?,?,?)', [(int) $id, (int) $p['id'], implode(',', $ch), now()]);
+  return ['ok' => true, 'poll' => live_poll_shape(row('SELECT * FROM live_polls WHERE id=?', [(int) $id]), live_is_host($p), (int) $p['id'])];
+});
+route('POST', '/live/r/([a-z0-9-]{6,16})/record', function ($code) {
+  [$m, $p] = live_ctx($code); live_host_only($p); $on = !empty(body()['on']); $mid = (int) $m['id']; $cur = live_rec_state($m);
+  if ($on) {
+    if ($cur) fail(409, 'The meeting is already being recorded.', 'already');
+    $mime = preg_match('#^(video|audio)/(webm|mp4)(;[a-z0-9=.,\s-]+)?$#i', (string) (body()['mime'] ?? '')) ? (string) body()['mime'] : 'video/webm';
+    $rid = ins('INSERT INTO live_recordings (meeting_id,started_by,mime,status,started_at) VALUES (?,?,?,?,?)', [$mid, $p['user_id'] ? (int) $p['user_id'] : null, mb_substr($mime, 0, 60), 'recording', now()]);
+    @file_put_contents(live_rec_file($rid), '');
+    live_set($m, ['rec' => ['id' => $rid, 'by' => $p['name'], 'at' => now() . 'Z', 'pid' => (int) $p['id']]]);
+    live_event($mid, 'cmd', (int) $p['id'], null, ['t' => 'rec', 'on' => 1, 'by' => $p['name']]);
+    return ['ok' => true, 'id' => $rid];
+  }
+  if ($cur) {
+    q("UPDATE live_recordings SET status='done', ended_at=?, seconds=TIMESTAMPDIFF(SECOND, started_at, ?) WHERE id=?", [now(), now(), $cur['id']]);
+    live_set($m, ['rec' => null]); live_event($mid, 'cmd', (int) $p['id'], null, ['t' => 'rec', 'on' => 0, 'by' => $p['name']]);
+  }
+  return ['ok' => true];
+});
+route('POST', '/live/r/([a-z0-9-]{6,16})/record/(\d+)/piece', function ($code, $rid) {
+  $m = live_by_code($code); $p = live_me($m); live_host_only($p);
+  $r = row('SELECT * FROM live_recordings WHERE id=? AND meeting_id=?', [(int) $rid, (int) $m['id']]); if (!$r) fail(404, 'That recording was not found.', 'not_found');
+  $seq = (int) ($_GET['seq'] ?? -1); if ($seq !== (int) $r['pieces']) return ['ok' => true, 'skipped' => true, 'next' => (int) $r['pieces']];
+  $bin = file_get_contents('php://input') ?: '';
+  if ($bin === '' || strlen($bin) > 20 * 1048576) fail(422, 'That piece could not be read.', 'piece');
+  if ((int) $r['bytes'] + strlen($bin) > LIVE_REC_MAX_MB * 1048576) fail(413, 'The recording has reached its size limit.', 'too_big');
+  if (@file_put_contents(live_rec_file((int) $rid), $bin, FILE_APPEND | LOCK_EX) !== strlen($bin)) fail(507, 'WDOS could not save the recording. The server may be full.', 'disk');
+  q('UPDATE live_recordings SET bytes=bytes+?, pieces=pieces+1, seconds=TIMESTAMPDIFF(SECOND, started_at, ?) WHERE id=? AND pieces=?', [strlen($bin), now(), (int) $rid, $seq]);
+  return ['ok' => true, 'next' => $seq + 1];
+});
+route('GET', '/live/recording/(\d+)', function ($rid) {
+  $u = require_user(); $r = row('SELECT * FROM live_recordings WHERE id=?', [(int) $rid]); if (!$r) fail(404, 'That recording was not found.', 'not_found');
+  $m = live_get((int) $r['meeting_id']); if (!live_can_watch($u, $m)) fail(403, 'This recording is not one you may watch.', 'forbidden');
+  $f = live_rec_file((int) $rid); if (!is_file($f)) fail(404, 'The recording file is missing.', 'missing');
+  $size = filesize($f); $mime = preg_replace('/;.*$/', '', (string) $r['mime']) ?: 'video/webm'; $start = 0; $end = $size - 1;
+  if (preg_match('/bytes=(\d*)-(\d*)/', (string) ($_SERVER['HTTP_RANGE'] ?? ''), $x)) {
+    if ($x[1] !== '') $start = (int) $x[1]; if ($x[2] !== '') $end = min($end, (int) $x[2]); if ($x[1] === '' && $x[2] !== '') { $start = max(0, $size - (int) $x[2]); $end = $size - 1; }
+    if ($start > $end || $start >= $size) { http_response_code(416); header('Content-Range: bytes */' . $size); exit; }
+    http_response_code(206); header('Content-Range: bytes ' . $start . '-' . $end . '/' . $size);
+  }
+  header('Content-Type: ' . $mime); header('Accept-Ranges: bytes'); header('Content-Length: ' . ($end - $start + 1)); header('Cache-Control: private, max-age=3600');
+  if (!empty($_GET['download'])) header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9 _-]+/', '', $m['title']) . ' recording ' . (int) $rid . (str_contains($mime, 'mp4') ? '.mp4' : '.webm') . '"');
+  $h = fopen($f, 'rb'); fseek($h, $start); $left = $end - $start + 1;
+  while ($left > 0 && !feof($h)) { $chunk = fread($h, (int) min(1048576, $left)); echo $chunk; $left -= strlen($chunk); flush(); }
+  fclose($h); exit;
+});
+route('GET', '/live/(\d+)/recordings', function ($id) {
+  $u = require_user(); $m = live_get((int) $id); if (!live_can_watch($u, $m)) fail(403, 'This meeting is not one you were invited to.', 'forbidden');
+  return ['recordings' => live_recordings((int) $id), 'can_delete' => live_can_manage($u, $m), 'polls' => array_map(fn($pl) => live_poll_shape($pl, true, null), rows("SELECT * FROM live_polls WHERE meeting_id=? AND status<>'draft' ORDER BY id", [(int) $id]))];
+});
+route('POST', '/hq/live/recording/(\d+)/delete', function ($rid) {
+  $u = live_hq(); $r = row('SELECT * FROM live_recordings WHERE id=?', [(int) $rid]); if (!$r) fail(404, 'That recording was not found.', 'not_found');
+  @unlink(live_rec_file((int) $rid)); q('DELETE FROM live_recordings WHERE id=?', [(int) $rid]); log_activity((int) $u['id'], null, 'live_recording_deleted', (string) $r['meeting_id']);
+  return ['ok' => true];
+});
+
+route('POST', '/hq/live/(\d+)/delete', function ($id) {
+  $u = live_hq(); $m = live_get((int) $id);
+  if ($m['status'] === 'live' && live_in_room((int) $id)) fail(409, 'People are in this meeting now. End it first.', 'live');
+  live_delete_meeting((int) $id); log_activity((int) $u['id'], null, 'live_deleted', $m['title']);
+  return ['ok' => true];
+});

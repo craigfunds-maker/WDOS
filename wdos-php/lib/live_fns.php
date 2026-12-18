@@ -87,15 +87,19 @@ function live_aud_label(array $m): string {
 }
 /** WHERE on users u for everyone invited (the host is added by the callers). */
 function live_aud_where(array $m): array {
-  $ws = []; $ps = []; $hq = false;
+  // v109.122: one country's meeting reaches the leaders whose seat is in that country (wherever they live), and the envoys and
+  // members who live there
+  $ws = []; $ps = []; $hq = false; $cc = (string) $m['country_code'];
   foreach (live_aud($m) as $k) {
     if ($k === 'hq') { $hq = true; continue; }
-    if (str_starts_with($k, 'leaders:')) { $ws[] = 'EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL AND s.network=?)'; $ps[] = substr($k, 8); }
-    elseif ($k === 'envoys') $ws[] = "u.role='envoy'";
-    elseif (str_starts_with($k, 'members:')) { $ws[] = "(u.role='member' AND u.network=? AND NOT EXISTS (SELECT 1 FROM seats s2 WHERE s2.user_id=u.id AND s2.ends_at IS NULL))"; $ps[] = substr($k, 8); }
+    if (str_starts_with($k, 'leaders:')) {
+      if ($cc !== '') { $ws[] = 'EXISTS (SELECT 1 FROM seats s JOIN org_units so ON so.id=s.org_unit_id WHERE s.user_id=u.id AND s.ends_at IS NULL AND s.network=? AND so.country_code=?)'; array_push($ps, substr($k, 8), $cc); }
+      else { $ws[] = 'EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL AND s.network=?)'; $ps[] = substr($k, 8); }
+    }
+    elseif ($k === 'envoys') { $ws[] = $cc !== '' ? "(u.role='envoy' AND u.country_code=?)" : "u.role='envoy'"; if ($cc !== '') $ps[] = $cc; }
+    elseif (str_starts_with($k, 'members:')) { $ws[] = "(u.role='member' AND u.network=? AND NOT EXISTS (SELECT 1 FROM seats s2 WHERE s2.user_id=u.id AND s2.ends_at IS NULL)" . ($cc !== '' ? ' AND u.country_code=?' : '') . ')'; $ps[] = substr($k, 8); if ($cc !== '') $ps[] = $cc; }
   }
   $w = $ws ? '(' . implode(' OR ', $ws) . ')' : '';
-  if ($w !== '' && $m['country_code'] !== '') { $w .= ' AND u.country_code=?'; $ps[] = $m['country_code']; }
   if ($hq) $w = ($w !== '' ? "($w) OR " : '') . "u.role IN ('hq_admin','super_admin')";
   return [$w !== '' ? "($w)" : '0=1', $ps];
 }
@@ -231,7 +235,7 @@ function live_person(array $p, bool $forHost): array {
   $t = array_filter(explode(',', (string) $p['tracks']));
   return ['pid' => (int) $p['id'], 'uid' => $p['user_id'] ? (int) $p['user_id'] : null, 'name' => $p['name'], 'role' => $p['role'], 'state' => $p['state'], 'guest' => !$p['user_id'],
     'a' => (int) $p['audio_on'] === 1, 'v' => (int) $p['video_on'] === 1, 's' => (int) $p['sharing'] === 1, 'h' => $p['hand_at'] ? $p['hand_at'] . 'Z' : null, 'tracks' => array_values($t),
-    'since' => $p['joined_at'] ? $p['joined_at'] . 'Z' : null] + ($forHost && $p['email'] !== '' ? ['email' => $p['email']] : []);
+    'since' => $p['joined_at'] ? $p['joined_at'] . 'Z' : null, 'room' => (int) ($p['room'] ?? 0)] + ($forHost && $p['email'] !== '' ? ['email' => $p['email']] : []);
 }
 
 /* ---- the end, and the minutes -------------------------------------------------------------------------------------------- */
@@ -239,6 +243,9 @@ function live_end(array $m, ?int $byPid = null): bool {
   if (q("UPDATE live_meetings SET status='ended', ended_at=? WHERE id=? AND status IN ('live','scheduled')", [now(), (int) $m['id']])->rowCount() === 0) return false;
   foreach (rows("SELECT * FROM live_participants WHERE meeting_id=? AND state IN ('in','waiting')", [(int) $m['id']]) as $p) live_leave($p);
   live_event((int) $m['id'], 'cmd', $byPid, null, ['t' => 'end']);
+  q("UPDATE live_recordings SET status='done', ended_at=COALESCE(ended_at,?) WHERE meeting_id=? AND status='recording'", [now(), (int) $m['id']]);
+  q("UPDATE live_polls SET status='closed', closed_at=COALESCE(closed_at,?) WHERE meeting_id=? AND status='open'", [now(), (int) $m['id']]);
+  q('UPDATE live_participants SET room=0 WHERE meeting_id=?', [(int) $m['id']]);
   $attended = (int) val('SELECT COUNT(*) FROM live_attendance WHERE meeting_id=?', [(int) $m['id']]);
   q('UPDATE live_meetings SET minutes_status=? WHERE id=?', [$attended ? 'pending' : 'none', (int) $m['id']]);
   q("DELETE FROM live_events WHERE meeting_id=? AND kind='sig'", [(int) $m['id']]);
@@ -310,6 +317,7 @@ function live_minutes_build(array $m): array {
     $qs = array_filter(is_array($ai['questions'] ?? null) ? $ai['questions'] : [], 'is_string'); if ($qs) $md .= "\n## Questions raised\n\n" . $li($qs);
     if (trim((string) ($ai['next_meeting'] ?? '')) !== '') $md .= "\n## Next meeting\n\n" . trim((string) $ai['next_meeting']) . "\n";
   } elseif ($chat) $md .= "\n## Chat\n\n" . $li(array_map(fn($c) => '**' . $c['_n'] . ':** ' . $c['text'], array_slice($chat, 0, 80)));
+  if (function_exists('live_polls_md')) $md .= live_polls_md($mid);      // v109.122: the polls and their results
   $md .= "\n## Attendance\n\n| Name | Role | Time in the meeting |\n|---|---|---|\n";
   foreach ($att as $a) $md .= '| ' . str_replace('|', '/', $a['name']) . ' | ' . str_replace('|', '/', $a['title']) . ' | ' . live_mins($a['seconds']) . " |\n";
   $md .= "\n---\n\n*" . ($ai ? 'Drafted by AI from the meeting\'s transcript and chat; attendance and times come from WDOS. Tell WODDI HQ of any correction.' : ($note !== '' ? $note : 'Recorded by WDOS.')) . "*\n";

@@ -293,7 +293,7 @@ function presence_countries(): array {
   static $c = null; if ($c !== null) return $c; $c = [];
   $base = "FROM seats s JOIN users u ON u.id=s.user_id JOIN positions p ON p.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND u.status='active' AND s.dashboard_hidden=0";
   foreach (rows("SELECT o.country_code code, s.network, COUNT(DISTINCT s.user_id) n $base AND o.country_code<>'' GROUP BY o.country_code, s.network") as $r) $c[(string) $r['code']][$r['network']] = (int) $r['n'];
-  try { foreach (rows("SELECT COALESCE(e.country_code,u.country_code) code, COUNT(*) n FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND COALESCE(e.country_code,u.country_code)<>'' GROUP BY code") as $r) $c[(string) $r['code']]['envoys'] = (int) $r['n']; } catch (PDOException $e) { /* no envoys table */ }
+  try { foreach (rows("SELECT COALESCE(e.country_code,u.country_code) code, COUNT(*) n FROM users u LEFT JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND u.is_demo=0 AND COALESCE(e.country_code,u.country_code)<>'' GROUP BY code") as $r) $c[(string) $r['code']]['envoys'] = (int) $r['n']; } catch (PDOException $e) { /* no envoys table */ }
   unset($c['']); return $c;
 }
 

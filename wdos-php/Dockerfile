@@ -10,7 +10,7 @@ RUN printf '%s\n' \
  '  AllowOverride None' \
  '  Require all granted' \
  '  RewriteEngine On' \
- '  RewriteRule ^(lib|migrations|docs)(/|$) - [F,L]' \
+ '  RewriteRule ^(lib|migrations|docs|storage)(/|$) - [F,L]' \
  '  RewriteRule ^(config\.local\.php|config\.sample\.php|Dockerfile|README-DEPLOY\.md|\.user\.ini)$ - [F,L]' \
  '  RewriteRule ^api(/.*)?$ api/index.php [QSA,L]' \
  '  RewriteRule ^privacy/?$ privacy.html [L]' \

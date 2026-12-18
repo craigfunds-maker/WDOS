@@ -19,6 +19,7 @@ const P = {
   grid: ['r:3,3,8,8,1', 'r:13,3,8,8,1', 'r:3,13,8,8,1', 'r:13,13,8,8,1'], speaker: ['r:3,3,18,12,1', 'r:3,17,5,4,1', 'r:10,17,5,4,1', 'r:17,17,4,4,1'],
   pin: ['M9 4h6l-1 6 3 3H7l3-3z', 'M12 16v5'], copy: ['r:8,8,12,12,2', 'M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3'],
   phone: ['M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2'], expand: ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'],
+  poll: ['M5 20V10', 'M12 20V4', 'M19 20v-7', 'M3 20h18'], rooms: ['r:3,3,8,8,1', 'r:13,3,8,8,1', 'r:3,13,8,8,1', 'r:13,13,8,8,1', 'M7 7h.01', 'M17 17h.01'], rec: ['c:12,12,8', 'c:12,12,3.5'],
   hand: ['M8 13V6a1.5 1.5 0 0 1 3 0v5', 'M11 11V4.5a1.5 1.5 0 0 1 3 0V11', 'M14 11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-12.6 4.2L2.5 15a1.6 1.6 0 0 1 2.4-2.1L8 15'],
 };
 export function ic(name, size = 22) {
@@ -55,6 +56,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   let api = liveApi(code, j.token);
   const M = j.meeting, voice = M.kind === 'voice';
   const me = { pid: j.pid, role: j.role, name: j.name };
+  let allPeople = [], myRoom = 0, bo = null, rec = null, recorder = null, pollsCache = [];      // v109.122
   let people = [], waiting = [], settings = {}, locked = false, startedAt = M.started_at ? new Date(M.started_at) : null, last = j.last_event || 0, ended = false;
   let aOn = !!audioOn, vOn = !!videoOn && !voice, sharing = false, view = voice ? 'gallery' : 'gallery', pinned = 0, capsOn = !!M.ai, unread = 0, panel = '', chatTo = 0, talking = 0;
   let micTrack = stream && stream.getAudioTracks()[0] || null, camTrack = stream && stream.getVideoTracks()[0] || null, scrTrack = null;
@@ -65,7 +67,8 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   const viewBtn = h('button', { class: 'lv__chip lv__hide-s', type: 'button', onclick: () => { view = view === 'gallery' ? 'speaker' : 'gallery'; pinned = 0; layout(); } });
   const infoBtn = h('button', { class: 'lv__chip', type: 'button', onclick: () => toggleInfo() }, ic('info', 15), h('span', { text: t('Meeting info') }));
   const lockChip = h('span', { class: 'lv__chip', hidden: true }, ic('lock', 14), h('span', { text: t('Locked') }));
-  const top = h('div', { class: 'lv__top' }, h('span', { class: 'lv__title', text: M.title }), infoBtn, recChip, lockChip, netChip, h('span', { class: 'lv__sp' }), clock, voice ? null : viewBtn,
+  const recShow = h('span', { class: 'lv__chip lv__chip--rec lv__recording', hidden: true });
+  const top = h('div', { class: 'lv__top' }, h('span', { class: 'lv__title', text: M.title }), infoBtn, recChip, recShow, lockChip, netChip, h('span', { class: 'lv__sp' }), clock, voice ? null : viewBtn,
     h('button', { class: 'lv__chip lv__hide-s', type: 'button', title: t('Full screen'), onclick: () => { document.fullscreenElement ? document.exitFullscreen() : wrap.requestFullscreen && wrap.requestFullscreen().catch(() => {}); } }, ic('expand', 14)));
   const grid = h('div', { class: 'lv__grid' }), main = h('div', { class: 'lv__main', hidden: true }), strip = h('div', { class: 'lv__strip', hidden: true });
   const caps = h('div', { class: 'lv__caps', hidden: true, 'aria-live': 'polite' }), fly = h('div');
@@ -80,9 +83,12 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   const chatBtn = btn('chat', 'Chat', () => openPanel(panel === 'chat' ? '' : 'chat')); const chatCount = h('span', { class: 'lv__count', hidden: true }); chatBtn.append(chatCount);
   const shareBtn = btn('share', 'Share screen', () => setShare(!sharing), 'lv__btn--share lv__hide-s');
   const reactBtn = btn('smile', 'Reactions', (e) => reactMenu(e.currentTarget));
+  const pollBtn = btn('poll', 'Polls', () => openPanel(panel === 'polls' ? '' : 'polls'), 'lv__hide-s'); const pollDot = h('span', { class: 'lv__count', hidden: true, text: '1' }); pollBtn.append(pollDot);
+  const boBtn = btn('rooms', 'Breakout rooms', () => openPanel(panel === 'bo' ? '' : 'bo'), 'lv__hide-s');
+  const recBtn = btn('rec', 'Record', () => setRecord(!recorder), 'lv__hide-s');
   const moreBtn = btn('more', 'More', (e) => moreMenu(e.currentTarget));
   const endBtn = h('button', { class: 'lv__btn lv__btn--end', type: 'button', onclick: (e) => host() ? endMenu(e.currentTarget) : leave() }, h('span', { text: t(host() ? 'End' : 'Leave') }));
-  const bar = h('div', { class: 'lv__bar' }, micBtn, voice ? null : camBtn, pplBtn, chatBtn, shareBtn, reactBtn, moreBtn, endBtn);
+  const bar = h('div', { class: 'lv__bar' }, micBtn, voice ? null : camBtn, pplBtn, chatBtn, shareBtn, pollBtn, boBtn, recBtn, reactBtn, moreBtn, endBtn);
   const wrap = h('div', { class: 'lv', role: 'application', 'aria-label': tf('Meeting: {1}', M.title) }, top, h('div', { class: 'lv__body' }, stage, pnl), bar, sounds);
   document.body.append(wrap); document.body.classList.add('in-call');
   let wake = null; try { navigator.wakeLock && navigator.wakeLock.request('screen').then((w) => { wake = w; }).catch(() => {}); } catch { /* not offered */ }
@@ -154,7 +160,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   async function setMic(on, quiet = false) {
     if (on && !micTrack) { try { micTrack = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).getAudioTracks()[0]; } catch { toast(t('WDOS cannot use your microphone'), t('Allow the microphone for this site in your browser settings, then try again.'), 'error'); return; } serial(() => publish(['mic'])); listenMe(); }
     const was = aOn; aOn = on; if (micTrack) micTrack.enabled = on; paintBar(); layout();
-    try { await postState(); } catch (e) { aOn = was; if (micTrack) micTrack.enabled = was; paintBar(); if (!quiet) toast(e.message, '', 'error'); }
+    try { await postState(); } catch (e) { aOn = was; if (micTrack) micTrack.enabled = was; paintBar(); if (!quiet) toast(t(e.message), '', 'error'); }
   }
   async function setCam(on) {
     if (on) {
@@ -172,7 +178,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       try { scrTrack = (await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false })).getVideoTracks()[0]; } catch { return; }
       scrTrack.contentHint = 'detail'; scrTrack.onended = () => setShare(false);
       sharing = true;
-      try { await postState(); } catch (e) { sharing = false; scrTrack.stop(); scrTrack = null; toast(e.message, '', 'error'); paintBar(); return; }
+      try { await postState(); } catch (e) { sharing = false; scrTrack.stop(); scrTrack = null; toast(t(e.message), '', 'error'); paintBar(); return; }
       if (senders.scr) await senders.scr.replaceTrack(scrTrack); else await serial(() => publish(['scr']));
       postState().catch(() => {});
     } else {
@@ -199,7 +205,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
 
   /* ---- the relay ---- */
   let pc = null, queue = Promise.resolve(); const senders = {}; const remote = new Map(); const midInfo = new Map(); const notYet = new Map();
-  const serial = (fn) => (queue = queue.then(fn).catch((e) => { console.warn('[live]', e); if (e && e.code === 'sfu_off') toast(e.message, '', 'error'); }));
+  const serial = (fn) => (queue = queue.then(fn).catch((e) => { console.warn('[live]', e); if (e && e.code === 'sfu_off') toast(t(e.message), '', 'error'); }));
   const trackOf = (n) => n === 'mic' ? micTrack : n === 'cam' ? camTrack : scrTrack;
   async function connect() {
     if (!M.relay) { note(t('WDOS Live needs the Cloudflare call relay, which is not set up. WODDI HQ can set it up.')); return; }
@@ -254,7 +260,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     if (info.name === 'mic') {
       let a = sounds.querySelector('[data-pid="' + info.pid + '"]'); if (!a) { a = h('audio', { autoplay: true, 'data-pid': String(info.pid) }); sounds.append(a); }
       a.srcObject = new MediaStream([track]); if (outId && a.setSinkId) a.setSinkId(outId).catch(() => {}); a.play().catch(() => note(t('Tap anywhere to hear the meeting.'), () => sounds.querySelectorAll('audio').forEach((x) => x.play().catch(() => {}))));
-      listen(info.pid, a.srcObject); return;
+      listen(info.pid, a.srcObject); if (recMix) recMix(a.srcObject); return;
     }
     const x = tile((info.name === 'scr' ? 's:' : 'p:') + info.pid, info.pid, info.name === 'scr');
     x.video.srcObject = new MediaStream([track]); x.video.play().catch(() => {});
@@ -340,7 +346,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       h('button', { class: 'lv__x', type: 'button', 'aria-label': t('Close'), onclick: () => { noteEl.remove(); noteEl = null; } }, ic('x', 16)));
     stage.append(noteEl); const mine = noteEl; if (!action) setTimeout(() => { if (noteEl === mine) { mine.remove(); noteEl = null; } }, 6000);
   }
-  const hostDo = (action, pid, value) => api('/host', { action, pid, value }).catch((e) => toast(e.message, '', 'error'));
+  const hostDo = (action, pid, value) => api('/host', { action, pid, value }).catch((e) => toast(t(e.message), '', 'error'));
   function reactMenu(anchor) {
     const mineP = people.find((p) => p.pid === me.pid) || {};
     menu(anchor, [h('div', { style: 'display:flex;gap:2px;padding:4px' }, REACTS.map((e) => h('button', { type: 'button', style: 'font-size:24px;justify-content:center;width:auto;padding:6px', onclick: () => { openMenu && openMenu.close(); api('/react', { e }).catch(() => {}); } }, e))),
@@ -350,7 +356,10 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     const items = [mi((capsOn ? '✓ ' : '') + t('Show captions'), () => { capsOn = !capsOn; caps.hidden = true; }), mi(t('Meeting info'), toggleInfo), mi(t('Rename'), renameMe)];
     if (!voice) items.push(mi(t(view === 'gallery' ? 'Speaker view' : 'Gallery view'), () => { view = view === 'gallery' ? 'speaker' : 'gallery'; pinned = 0; layout(); }));
     if (window.innerWidth <= 760 && navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) items.push(mi(t(sharing ? 'Stop share' : 'Share screen'), () => setShare(!sharing)));
+    if (window.innerWidth <= 760 || !host()) items.push(mi(t('Polls'), () => openPanel('polls')));
+    if (!host() && bo && bo.open && bo.choose) items.push(mi(t('Breakout rooms'), () => openPanel('bo')));
     if (host()) items.push(h('hr'), mi(t(locked ? 'Unlock meeting' : 'Lock meeting'), () => hostDo(locked ? 'unlock' : 'lock')), mi(t('Host settings'), () => openPanel('settings')));
+    if (host() && window.innerWidth <= 760) items.push(mi(t('Breakout rooms'), () => openPanel('bo')), mi(t(recorder ? 'Stop recording' : 'Record'), () => setRecord(!recorder)));
     menu(anchor, items);
   }
   function endMenu(anchor) {
@@ -358,7 +367,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   }
   async function renameMe() {
     const p = h('input', { class: 'lv__in', value: me.name, maxlength: 80 });
-    note('', null); noteEl.firstChild.replaceWith(h('span', { style: 'display:flex;gap:8px;align-items:center' }, t('Your name') + ':', p, h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: async () => { try { await api('/rename', { name: p.value }); me.name = p.value; noteEl && noteEl.remove(); noteEl = null; poll(); } catch (e) { toast(e.message, '', 'error'); } } }, t('Save'))));
+    note('', null); noteEl.firstChild.replaceWith(h('span', { style: 'display:flex;gap:8px;align-items:center' }, t('Your name') + ':', p, h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: async () => { try { await api('/rename', { name: p.value }); me.name = p.value; noteEl && noteEl.remove(); noteEl = null; poll(); } catch (e) { toast(t(e.message), '', 'error'); } } }, t('Save'))));
     p.focus();
   }
   let infoEl = null;
@@ -375,6 +384,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   const chatLog = h('div', { class: 'lv__msgs' }); const msgs = [];
   function openPanel(which) {
     panel = which; pnl.hidden = !which; if (which === 'chat') { unread = 0; chatCount.hidden = true; }
+    if (which === 'polls') loadPolls(); if (which === 'bo') { boData = null; }
     paintPanel(); setTimeout(layout, 50);
   }
   function personRow(p, isWaiting) {
@@ -416,11 +426,13 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       const opts = [h('option', { value: '0', text: t('Everyone') }), ...people.filter((p) => p.pid !== me.pid && (host() || settings.chat !== 'host' || p.role !== 'attendee')).map((p) => h('option', { value: String(p.pid), text: p.name + (p.role !== 'attendee' ? ' (' + t(p.role === 'host' ? 'Host' : 'Co-host') + ')' : '') }))];
       const to = h('select', { 'aria-label': t('Send to'), onchange: (e) => { chatTo = Number(e.target.value); } }, ...opts); to.value = String(chatTo); if (to.value !== String(chatTo)) chatTo = 0;
       const box = h('textarea', { placeholder: settings.chat === 'none' && !host() ? t('The host has switched off chat.') : t('Type a message…'), disabled: settings.chat === 'none' && !host(), maxlength: 2000 });
-      const send = async () => { const text = box.value.trim(); if (!text) return; box.value = ''; try { await api('/chat', { text, to: chatTo || undefined }); poll(); } catch (e) { box.value = text; toast(e.message, '', 'error'); } };
+      const send = async () => { const text = box.value.trim(); if (!text) return; box.value = ''; try { await api('/chat', { text, to: chatTo || undefined }); poll(); } catch (e) { box.value = text; toast(t(e.message), '', 'error'); } };
       box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
       pnl.replaceChildren(head(t('Meeting chat')), h('div', { class: 'lv__pbody' }, chatLog), h('div', { class: 'lv__chatin' }, h('label', { style: 'display:flex;gap:6px;align-items:center;font-size:12.5px;color:#aaa' }, t('To') + ':', to), box,
         h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: send }, t('Send'))));
       chatLog.parentNode.scrollTop = 1e9;
+    } else if (panel === 'polls') { paintPolls(head);
+    } else if (panel === 'bo') { paintBo(head);
     } else if (panel === 'settings') {
       const sel = (key, label, opts) => h('label', { style: 'display:block;margin:10px 4px' }, h('span', { text: t(label), style: 'display:block;margin-bottom:4px;color:#cfcfd6' }),
         h('select', { class: 'lv__in', onchange: (e) => hostDo('settings', 0, { [key]: /^\d$/.test(e.target.value) ? Number(e.target.value) : e.target.value }).then(poll) }, ...opts.map(([v, l]) => { const o = h('option', { value: String(v), text: t(l) }); if (String(settings[key]) === String(v)) o.selected = true; return o; })));
@@ -449,6 +461,140 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   }
   function flyReact(e) { const x = h('div', { class: 'lv__fly', style: 'left:' + (10 + Math.random() * 70) + '%' }, e.e, h('small', { text: e.name })); fly.append(x); setTimeout(() => x.remove(), 3500); }
 
+  /* ---- polls (v109.122) ---- */
+  async function loadPolls() { try { pollsCache = (await api('/polls')).polls; } catch { /* next time */ } if (panel === 'polls') paintPanel(); }
+  function pollEvent(e) {
+    if (e.t === 'open' && !host()) { pollDot.hidden = false; openPanel('polls'); }
+    loadPolls();
+  }
+  function bars(p) {
+    const tot = p.voted || 0;
+    return h('div', { style: 'display:grid;gap:6px;margin:8px 0' }, p.options.map((o, i) => { const c = (p.results || [])[i] || 0, pc = tot ? Math.round(c * 100 / tot) : 0;
+      return h('div', {}, h('div', { style: 'display:flex;justify-content:space-between;font-size:13px' }, h('span', { text: o }), h('b', { text: c + ' (' + pc + '%)' })),
+        h('div', { style: 'height:8px;border-radius:4px;background:#2a2a32;overflow:hidden' }, h('i', { style: 'display:block;height:100%;width:' + pc + '%;background:#D4006A' })),
+        p.who && p.who[i] && p.who[i].length ? h('small', { style: 'color:#9a9aa5', text: p.who[i].join(', ') }) : null); }));
+  }
+  function paintPolls(head) {
+    pollDot.hidden = true;
+    const list = pollsCache.map((p) => {
+      const card = h('div', { style: 'border:1px solid #2c2c35;border-radius:10px;padding:10px;margin-bottom:10px' }, h('b', { text: p.question }),
+        h('small', { style: 'display:block;color:#9a9aa5', text: [t(p.status === 'open' ? 'Open' : p.status === 'draft' ? 'Not launched' : 'Ended'), p.multi ? t('Choose any') : t('Choose one'), p.anonymous ? t('Anonymous') : '', tf('{1} answered', p.voted)].filter(Boolean).join(' · ') }));
+      if (!host() && p.status === 'open') {
+        const picks = p.options.map((o, i) => { const inp = h('input', { type: p.multi ? 'checkbox' : 'radio', name: 'poll' + p.id, value: String(i) }); if (p.mine && p.mine.includes(i)) inp.checked = true; return h('label', { style: 'display:flex;gap:8px;align-items:center;margin:6px 0' }, inp, h('span', { text: o })); });
+        card.append(...picks, h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: async () => { const ch = picks.map((l, i) => l.firstChild.checked ? i : -1).filter((i) => i >= 0); try { await api('/polls/' + p.id + '/vote', { choice: ch }); toast(t('Thank you. Your answer is in.'), '', 'ok'); loadPolls(); } catch (x) { toast(t(x.message), '', 'error'); } } }, t(p.mine ? 'Change my answer' : 'Submit')));
+      }
+      if (p.results) card.append(bars(p));
+      if (host()) {
+        const act = (a, label) => h('button', { class: 'lv__sbtn', type: 'button', onclick: () => api('/polls', { action: a, id: p.id }).then(loadPolls).catch((x) => toast(t(x.message), '', 'error')) }, t(label));
+        card.append(h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px' }, p.status !== 'open' ? act('launch', p.status === 'draft' ? 'Launch' : 'Launch again') : act('end', 'End poll'),
+          p.status === 'closed' ? act(p.shared ? 'unshare' : 'share', p.shared ? 'Stop sharing results' : 'Share results') : null, act('delete', 'Delete')));
+      }
+      return card;
+    });
+    let form = null;
+    if (host()) {
+      const qn = h('input', { class: 'lv__in', placeholder: t('Question'), maxlength: 400 });
+      const opts = h('div', { style: 'display:grid;gap:6px' }); const addOpt = (v = '') => opts.append(h('input', { class: 'lv__in', placeholder: tf('Answer {1}', opts.children.length + 1), maxlength: 120, value: v }));
+      addOpt(); addOpt();
+      const multi = h('input', { type: 'checkbox' }), anon = h('input', { type: 'checkbox' });
+      const make = async (launch) => { try { await api('/polls', { action: 'create', question: qn.value, options: [...opts.children].map((x) => x.value), multi: multi.checked ? 1 : 0, anonymous: anon.checked ? 1 : 0, launch: launch ? 1 : 0 }); qn.value = ''; loadPolls(); } catch (x) { toast(t(x.message), '', 'error'); } };
+      form = h('details', { open: !pollsCache.length, style: 'margin-top:6px' }, h('summary', { text: t('New poll'), style: 'cursor:pointer;margin-bottom:8px' }), h('div', { style: 'display:grid;gap:8px' }, qn, opts,
+        h('button', { class: 'lv__sbtn', type: 'button', onclick: () => addOpt() }, '+ ' + t('Add an answer')),
+        h('label', { style: 'display:flex;gap:8px;align-items:center' }, multi, t('People may choose more than one answer')), h('label', { style: 'display:flex;gap:8px;align-items:center' }, anon, t('Anonymous (names are not shown)')),
+        h('div', { style: 'display:flex;gap:6px' }, h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: () => make(true) }, t('Launch now')), h('button', { class: 'lv__sbtn', type: 'button', onclick: () => make(false) }, t('Save for later')))));
+    }
+    pnl.replaceChildren(head(t('Polls')), h('div', { class: 'lv__pbody' }, ...(list.length ? list : [h('p', { style: 'color:#9a9aa5', text: t(host() ? 'No poll yet. Write one below.' : 'No poll is open.') })]), form));
+  }
+  /* ---- breakout rooms (v109.122) ---- */
+  let boData = null;
+  async function loadBo() { try { boData = await api('/breakout'); } catch { boData = null; } if (panel === 'bo') paintPanel(); }
+  function paintBo(head) {
+    if (!boData) { loadBo(); pnl.replaceChildren(head(t('Breakout rooms')), h('div', { class: 'lv__pbody' }, h('div', { class: 'lv__spin', style: 'margin:20px auto' }))); return; }
+    const d = boData, rooms = d.bo.rooms || [], open = !!d.bo.open, act = (body) => api('/breakout', body).then(loadBo).catch((x) => toast(t(x.message), '', 'error'));
+    const body = h('div', { class: 'lv__pbody' });
+    if (!host()) {
+      body.append(h('p', { style: 'color:#9a9aa5', text: t('Choose the room you want to join.') }), ...rooms.map((r) => h('div', { class: 'lv__person' }, h('b', { text: r.name, style: 'flex:1' }), h('small', { text: tf('{1} people', d.people.filter((p) => p.room === r.id).length) }),
+        h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: () => act({ action: 'choose', room: r.id }).then(poll) }, t(d.me === r.id ? 'You are here' : 'Join')))),
+        d.me ? h('button', { class: 'lv__sbtn', type: 'button', onclick: () => act({ action: 'choose', room: 0 }).then(poll) }, t('Back to the main room')) : null);
+    } else if (!rooms.length) {
+      const n = h('input', { class: 'lv__in', type: 'number', min: 1, max: 50, value: Math.max(2, Math.min(50, Math.ceil((allPeople.length - 1) / 4))) });
+      const mode = h('select', { class: 'lv__in' }, h('option', { value: 'auto', text: t('Share people out at random') }), h('option', { value: 'manual', text: t('I will put people in rooms') }), h('option', { value: 'choose', text: t('Let participants choose a room') }));
+      body.append(h('label', { style: 'display:block;margin:6px 0' }, t('How many rooms'), n), h('label', { style: 'display:block;margin:6px 0' }, t('How people are placed'), mode),
+        h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: () => act({ action: 'setup', count: Number(n.value), mode: mode.value }) }, t('Make the rooms')));
+    } else {
+      const plan = d.bo.plan || {};
+      const where = (p) => open ? p.room : Number(plan[p.pid] || 0);
+      const pick = (p) => { const sel = h('select', { class: 'lv__in', style: 'width:auto;padding:4px', onchange: (e) => act({ action: 'assign', pid: p.pid, room: Number(e.target.value) }) }, h('option', { value: '0', text: t('Main room') }), ...rooms.map((r) => h('option', { value: String(r.id), text: r.name }))); sel.value = String(where(p)); return sel; };
+      const others = d.people.filter((p) => p.pid !== me.pid);
+      body.append(...[{ id: 0, name: t('Main room') }, ...rooms].map((r) => h('div', { style: 'border:1px solid #2c2c35;border-radius:10px;padding:8px;margin-bottom:8px' },
+        h('div', { style: 'display:flex;align-items:center;gap:8px' }, h('b', { text: r.name, style: 'flex:1' }), open ? h('button', { class: 'lv__sbtn', type: 'button', onclick: () => act({ action: 'join', room: r.id }).then(poll) }, t(myRoom === r.id ? 'You are here' : r.id ? 'Join' : 'Back to the main room')) : null),
+        ...others.filter((p) => where(p) === r.id).map((p) => h('div', { class: 'lv__person', style: 'padding:4px 2px' }, h('span', { text: p.name, style: 'flex:1;font-size:13px' }), pick(p))))));
+      if (!open) body.append(h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, h('button', { class: 'lv__sbtn lv__sbtn--pri', type: 'button', onclick: () => act({ action: 'open' }).then(poll) }, t('Open all rooms')), h('button', { class: 'lv__sbtn', type: 'button', onclick: () => act({ action: 'setup', count: 0, mode: 'manual' }).then(() => { boData.bo.rooms = []; paintPanel(); }) }, t('Start again'))));
+      else {
+        const msg = h('input', { class: 'lv__in', placeholder: t('Message to every room'), maxlength: 500 });
+        body.append(h('div', { style: 'display:flex;gap:6px;margin:6px 0' }, msg, h('button', { class: 'lv__sbtn', type: 'button', onclick: () => { if (msg.value.trim()) act({ action: 'message', text: msg.value }).then(() => { msg.value = ''; }); } }, t('Send'))),
+          h('button', { class: 'lv__sbtn lv__sbtn--bad', type: 'button', onclick: () => act({ action: 'close', seconds: 60 }) }, t('Close all rooms (60 seconds)')));
+      }
+    }
+    pnl.replaceChildren(head(t('Breakout rooms')), body);
+  }
+  let cdT = null;
+  function countdownNote(sec) {
+    clearInterval(cdT); let left = sec || 0;
+    const say = () => note(tf('Breakout rooms close in {1} seconds. You will come back to the main room.', left));
+    say(); cdT = setInterval(() => { left -= 1; if (left <= 0) { clearInterval(cdT); poll(); return; } if (left % 10 === 0) say(); }, 1000);
+  }
+  /* ---- recording (v109.122): the host's browser films the meeting and sends it every five seconds ---- */
+  let recMix = null;
+  function paintRec() {
+    recShow.hidden = !rec; if (rec) recShow.textContent = tf('Recording ({1})', rec.by);
+    recBtn.classList.toggle('is-off', !!recorder); recBtn.querySelector('.lv__lbl').textContent = t(recorder ? 'Stop recording' : 'Record');
+  }
+  async function setRecord(on) {
+    if (!on) { if (recorder) { recorder.stop(); } return; }
+    if (rec) { toast(tf('{1} is already recording this meeting.', rec.by), '', 'info'); return; }
+    if (!window.MediaRecorder) { toast(t('This browser cannot record. Use Chrome or Edge on a computer.'), '', 'error'); return; }
+    const W = 1280, Hh = 720, cv = h('canvas', { width: W, height: Hh }), g = cv.getContext('2d');
+    const mime = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((x) => MediaRecorder.isTypeSupported(x)) || '';
+    let rid;
+    try { rid = (await api('/record', { on: 1, mime })).id; } catch (x) { toast(t(x.message), '', 'error'); return; }
+    // the picture: the shared screen if there is one, otherwise up to nine people, with their names
+    const draw = () => {
+      g.fillStyle = '#0f0f12'; g.fillRect(0, 0, W, Hh);
+      const scr = [...tiles.values()].find((x) => x.screen && x.el.isConnected && x.video.srcObject);
+      const list = scr ? [scr] : [...tiles.values()].filter((x) => !x.screen && x.el.isConnected).slice(0, 9);
+      const n = list.length || 1, cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), cw = W / cols, ch = Hh / rows;
+      list.forEach((x, i) => {
+        const cx = (i % cols) * cw, cy = Math.floor(i / cols) * ch, p = allPeople.find((q) => q.pid === x.pid) || {};
+        g.fillStyle = '#1d1d23'; g.fillRect(cx + 4, cy + 4, cw - 8, ch - 8);
+        if (!x.video.hidden && x.video.videoWidth) { const r = Math.min((cw - 8) / x.video.videoWidth, (ch - 8) / x.video.videoHeight); const vw = x.video.videoWidth * r, vh = x.video.videoHeight * r; g.drawImage(x.video, cx + (cw - vw) / 2, cy + (ch - vh) / 2, vw, vh); }
+        else { g.fillStyle = '#D4006A'; g.beginPath(); g.arc(cx + cw / 2, cy + ch / 2, Math.min(cw, ch) / 6, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = 'bold ' + Math.round(Math.min(cw, ch) / 8) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(initials(p.name), cx + cw / 2, cy + ch / 2); }
+        g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '16px sans-serif'; const label = scr ? tf('{1} is sharing', p.name || '') : (p.name || '');
+        g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(cx + 10, cy + ch - 36, g.measureText(label).width + 16, 26); g.fillStyle = '#fff'; g.fillText(label, cx + 18, cy + ch - 18);
+      });
+    };
+    const drawT = setInterval(draw, 66); draw();
+    // the sound: everyone heard in the room, and her own microphone
+    const c = ac(); const dest = c.createMediaStreamDestination(); const mixed = new Set();
+    recMix = (ms) => { if (!ms || mixed.has(ms)) return; mixed.add(ms); try { c.createMediaStreamSource(ms).connect(dest); } catch { /* not this one */ } };
+    sounds.querySelectorAll('audio').forEach((a) => recMix(a.srcObject)); if (micTrack) recMix(new MediaStream([micTrack]));
+    const stream = new MediaStream([...cv.captureStream(15).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    recorder = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 800000, audioBitsPerSecond: 64000 }, mime ? { mimeType: mime } : {}));
+    let seq = 0, q2 = Promise.resolve(), failed = 0;
+    const send = (blob) => { q2 = q2.then(async () => {
+      for (let tries = 0; tries < 4; tries++) {
+        try { const r = await fetch('/api/live/r/' + code + '/record/' + rid + '/piece?seq=' + seq, { method: 'POST', credentials: 'same-origin', headers: { 'X-WDOS': '1', 'X-Live': j.token, 'Content-Type': 'application/octet-stream' }, body: blob });
+          const d = await r.json().catch(() => ({})); if (r.ok) { seq = d.next ?? seq + 1; return; } if (r.status === 413 || r.status === 507) { toast(d.message || t('The recording stopped.'), '', 'error'); recorder && recorder.state !== 'inactive' && recorder.stop(); return; } }
+        catch { /* the network: try again */ }
+        await new Promise((res) => setTimeout(res, 1500 * (tries + 1)));
+      }
+      failed++; if (failed === 1) toast(t('Part of the recording could not be sent. WDOS keeps trying.'), '', 'error');
+    }); };
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) send(e.data); };
+    recorder.onstop = () => { clearInterval(drawT); recMix = null; recorder = null; paintRec(); q2.then(() => api('/record', { on: 0 }).catch(() => {})).then(() => { if (!ended) toast(t('Recording saved. It is on the meeting page in WDOS.'), '', 'ok'); }); };
+    recorder.start(5000); paintRec();
+  }
+
   /* ---- the heartbeat: every second and a half ---- */
   let pollT = null, fails = 0, busy = false;
   // every 1.5 s, slower in a big room so shared hosting keeps up (2.5 s from 26 people, 3.5 s from 61)
@@ -461,11 +607,13 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       if (r.status === 'removed') return exit(t('The host removed you from this meeting.'));
       if (r.status === 'left') { if (rejoin) { const nj = await rejoin(); api = liveApi(code, nj.token); me.pid = nj.pid; me.role = nj.role; serial(reconnect); } return; }
       if (r.status === 'waiting') return;
-      people = r.people; settings = r.settings || {}; locked = !!r.locked; waiting = r.waiting || []; lockChip.hidden = !locked;
+      allPeople = r.people; myRoom = r.me ? (r.me.room || 0) : 0; people = allPeople.filter((p) => (p.room || 0) === myRoom);      // v109.122: you see and hear your own breakout room
+      settings = r.settings || {}; locked = !!r.locked; waiting = r.waiting || []; lockChip.hidden = !locked;
+      bo = settings.bo || null; rec = r.rec || null; paintRec();
       if (r.me) { me.role = r.me.role; me.name = r.me.name; }
       if (!startedAt && r.started_at) startedAt = new Date(r.started_at);
       for (const e of r.events) { last = Math.max(last, e.id); handle(e); }
-      endBtn.firstChild.textContent = t(host() ? 'End' : 'Leave');
+      endBtn.firstChild.textContent = t(host() ? 'End' : 'Leave'); boBtn.hidden = !host(); recBtn.hidden = !host();
       layout(); paintPanel(); serial(syncMedia);
     } catch (e) {
       if (e.status === 410) return exit(t('This meeting has ended.'));
@@ -478,6 +626,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     if (e.k === 'chat') return addMsg(e);
     if (e.k === 'cap') return caption(e);
     if (e.k === 'react') return flyReact(e);
+    if (e.k === 'poll') { pollEvent(e); return; }
     if (e.k === 'sys') {
       const txt = { joined: tf('{1} joined', e.name), left: tf('{1} left', e.name), hand: tf('{1} raised a hand', e.name), waiting: tf('{1} is in the waiting room', e.name), renamed: tf('{1} is now {2}', e.old, e.name), cohost: tf('{1} is now a co-host', e.name), uncohost: tf('{1} is no longer a co-host', e.name), lock: t('The meeting is locked'), unlock: t('The meeting is unlocked') }[e.t];
       if (txt) sysLine(txt);
@@ -494,6 +643,13 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       if ((e.t === 'lower_hand' && toMe) || e.t === 'lower_all') { /* the list shows it */ }
       if (e.t === 'removed' && toMe) return exit(t('The host removed you from this meeting.'));
       if (e.t === 'spotlight') { if (e.pid) view = 'speaker'; }
+      if (e.t === 'bo_open') { if (!host()) note(e.choose ? t('Breakout rooms are open. Choose a room.') : t('Breakout rooms are open. You are moving to your room.'), e.choose ? () => openPanel('bo') : null, t('Choose a room')); }
+      if (e.t === 'bo_moved' && toMe) note(tf('The host moved you to {1}.', e.name));
+      if (e.t === 'bo_msg') note(tf('Message from {1}: {2}', e.name, e.text));
+      if (e.t === 'bo_closing') countdownNote(e.seconds);
+      if (e.t === 'bo_closed') note(t('Breakout rooms are closed. You are back in the main room.'));
+      if (/^bo_/.test(e.t) && panel === 'bo') loadBo();
+      if (e.t === 'rec') note(e.on ? tf('{1} started recording this meeting.', e.by) : t('Recording stopped.'));
     }
   }
   const tick = setInterval(() => { if (!startedAt) return; const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000)); const hh = Math.floor(s / 3600); clock.textContent = (hh ? hh + ':' : '') + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
@@ -510,6 +666,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     if (ended) return; ended = true;
     clearTimeout(pollT); clearInterval(tick); clearInterval(talkTimer); document.removeEventListener('keydown', keys); window.removeEventListener('resize', layout); if (ro) ro.disconnect();
     try { scribe && scribe.disconnect(); } catch { /* gone */ }
+    if (recorder) { try { recorder.stop(); } catch { /* gone */ } }
     [micTrack, camTrack, scrTrack].forEach((tk) => tk && tk.stop()); try { pc && pc.close(); } catch { /* gone */ } try { ctx && ctx.close(); } catch { /* gone */ }
     try { wake && wake.release(); } catch { /* gone */ }
     wrap.remove(); document.body.classList.remove('in-call'); onExit && onExit(msg);
