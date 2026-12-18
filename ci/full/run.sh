@@ -43,4 +43,5 @@ echo "== t151 staff invitations, owner, kill switch"; run t151.py
 echo "== t152 the Founder's areas 24 to 40"; run t152.py
 echo "== t153 decisions of 3 Dec 2026"; run t153.py
 echo "== t154 structure, chapters, Monthly Report, HQ tasks, AI oversight"; run t154.py
+echo "== t172 WDOS Live: scheduling, room, relay, attendance, minutes (stand-in AI and relay)"; run t172.py
 echo "suites failed: $fails"; exit $fails

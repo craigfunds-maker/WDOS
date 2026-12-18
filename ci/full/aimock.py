@@ -40,6 +40,11 @@ class H(BaseHTTPRequestHandler):
         return self.bj(404,{'message':'not found'})
     def do_PUT(self): self.do_POST()
     def do_POST(self):
+        if self.path.endswith('/audio/transcriptions'):      # v109.121: speech to text for WDOS Live (multipart upload)
+            raw=self.rfile.read(int(self.headers.get('Content-Length',0)))
+            txt='We agreed to hold the Lagos outreach on 10 January and Ada will prepare the budget.' if b'RIFF' in raw else ''
+            open(LOG,'a').write(json.dumps({'path':self.path,'method':'POST','bytes':len(raw)})+'\n')
+            return self.bj(200,{'text':txt})
         if self.path.endswith('/tomarkdown'):      # v109.85: a stand-in for Cloudflare's document reader (PDF and pictures)
             raw=self.rfile.read(int(self.headers.get('Content-Length',0)))
             name=(raw.split(b'filename="')[1].split(b'"')[0].decode() if b'filename="' in raw else 'file')
@@ -65,6 +70,12 @@ class H(BaseHTTPRequestHandler):
                 lang=sysm.split('flier into ')[1].split('.')[0]; src=json.loads(usr)
                 out=json.dumps({'headline':'['+lang+'] '+src.get('headline',''),'body':'['+lang+'] '+src.get('body','')},ensure_ascii=False)
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You write the minutes of a WODDI meeting' in sysm:      # v109.121
+                out=json.dumps({'summary':'The meeting planned the Lagos outreach.','discussion':[{'topic':'Lagos outreach','points':['The outreach will be on 10 January.']}],'decisions':['Hold the Lagos outreach on 10 January.'],'actions':[{'owner':'Ada','task':'Prepare the budget','due':''}],'questions':[],'next_meeting':''})
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'Translate these meeting minutes into' in sysm:
+                lang=sysm.split('minutes into ')[1].split('.')[0]
+                r={'choices':[{'message':{'role':'assistant','content':'['+lang+']\n'+usr}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
             if 'WDOS ASSISTANT PLANNER' in sysm:
                 msg=usr.split('Her message')[-1].split(':',1)[-1].strip().lower(); hist=usr.lower()
                 plan={'intent':'question','country':'','state':'','lga':'','ward':'','network':'','page':'','people':[],'question_en':msg}

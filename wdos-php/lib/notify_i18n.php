@@ -137,6 +137,78 @@ const NOTE_TEMPLATES = [
     'fr' => ['{1} s\'est inscrite grâce à votre lien', '{1}.'],
     'pt' => ['{1} inscreveu-se através do seu link', '{1}.'],
     'sw' => ['{1} amejiunga kupitia kiungo chako', '{1}.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live invitation: (.+)$/u', '/^(.+) invites you to a (video meeting|voice call|meeting) on WDOS, (.+)\\. It is on your dashboard with a countdown\\. Join there when it starts\\.$/u', [
+    'ar' => ['دعوة WDOS Live: {1}', 'تدعوكِ {1} إلى اجتماع على WDOS، {3}. يظهر على لوحتك مع عدّ تنازلي. انضمي من هناك عند بدايته.'],
+    'fr' => ['Invitation WDOS Live : {1}', '{1} vous invite à une réunion sur WDOS, {3}. Elle est sur votre tableau de bord avec un compte à rebours. Rejoignez-la de là quand elle commence.'],
+    'pt' => ['Convite WDOS Live: {1}', '{1} convida-a para uma reunião no WDOS, {3}. Está no seu painel com uma contagem decrescente. Entre a partir daí quando começar.'],
+    'sw' => ['Mwaliko wa WDOS Live: {1}', '{1} anakualika kwenye mkutano wa WDOS, {3}. Uko kwenye dashibodi yako pamoja na muda unaosalia. Jiunge hapo ukianza.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live now: (.+)$/u', '/^(.+) is calling you into a (video meeting|voice call|meeting) on WDOS now\\. Join from your dashboard or the link\\.$/u', [
+    'ar' => ['WDOS Live الآن: {1}', 'تدعوكِ {1} إلى اجتماع على WDOS الآن. انضمي من لوحتك أو من الرابط.'],
+    'fr' => ['WDOS Live maintenant : {1}', '{1} vous appelle à une réunion sur WDOS maintenant. Rejoignez-la depuis votre tableau de bord ou le lien.'],
+    'pt' => ['WDOS Live agora: {1}', '{1} está a chamá-la para uma reunião no WDOS agora. Entre pelo seu painel ou pela ligação.'],
+    'sw' => ['WDOS Live sasa: {1}', '{1} anakuita kwenye mkutano wa WDOS sasa. Jiunge kupitia dashibodi yako au kiungo.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live starting now: (.+)$/u', '/^The (video meeting|voice call|meeting) is starting\\. Join now from your WDOS dashboard or the link\\.$/u', [
+    'ar' => ['WDOS Live يبدأ الآن: {1}', 'بدأ الاجتماع. انضمي الآن من لوحتك على WDOS أو من الرابط.'],
+    'fr' => ['WDOS Live commence : {1}', 'La réunion commence. Rejoignez-la maintenant depuis votre tableau de bord WDOS ou le lien.'],
+    'pt' => ['WDOS Live a começar: {1}', 'A reunião está a começar. Entre agora pelo seu painel do WDOS ou pela ligação.'],
+    'sw' => ['WDOS Live unaanza sasa: {1}', 'Mkutano unaanza. Jiunge sasa kupitia dashibodi yako ya WDOS au kiungo.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live in 15 minutes: (.+)$/u', '/^Begins at (.+)\\. The room opens now: check your sound and camera, then join\\.$/u', [
+    'ar' => ['WDOS Live بعد 15 دقيقة: {1}', 'يبدأ عند {1}. الغرفة مفتوحة الآن: تحقّقي من الصوت والكاميرا ثم انضمي.'],
+    'fr' => ['WDOS Live dans 15 minutes : {1}', 'Début à {1}. La salle ouvre maintenant : vérifiez votre son et votre caméra, puis rejoignez.'],
+    'pt' => ['WDOS Live dentro de 15 minutos: {1}', 'Começa às {1}. A sala abre agora: verifique o som e a câmara e entre.'],
+    'sw' => ['WDOS Live baada ya dakika 15: {1}', 'Unaanza saa {1}. Chumba kinafunguliwa sasa: angalia sauti na kamera, kisha ujiunge.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live in one hour: (.+)$/u', '/^Begins at (.+)\\. It is on your WDOS dashboard with the Join button\\.$/u', [
+    'ar' => ['WDOS Live بعد ساعة: {1}', 'يبدأ عند {1}. يظهر على لوحتك في WDOS مع زر الانضمام.'],
+    'fr' => ['WDOS Live dans une heure : {1}', 'Début à {1}. Elle est sur votre tableau de bord WDOS avec le bouton Rejoindre.'],
+    'pt' => ['WDOS Live dentro de uma hora: {1}', 'Começa às {1}. Está no seu painel do WDOS com o botão Entrar.'],
+    'sw' => ['WDOS Live baada ya saa moja: {1}', 'Unaanza saa {1}. Uko kwenye dashibodi yako ya WDOS pamoja na kitufe cha Jiunge.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live today: (.+)$/u', '/^The (video meeting|voice call|meeting) is today at (.+)\\. See you there\\.$/u', [
+    'ar' => ['WDOS Live اليوم: {1}', 'الاجتماع اليوم عند {2}. نراكِ هناك.'],
+    'fr' => ['WDOS Live aujourd’hui : {1}', 'La réunion a lieu aujourd’hui à {2}. À tout à l’heure.'],
+    'pt' => ['WDOS Live hoje: {1}', 'A reunião é hoje às {2}. Até lá.'],
+    'sw' => ['WDOS Live leo: {1}', 'Mkutano ni leo saa {2}. Tuonane huko.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live tomorrow: (.+)$/u', '/^The (video meeting|voice call|meeting) is tomorrow, (.+)\\.$/u', [
+    'ar' => ['WDOS Live غدًا: {1}', 'الاجتماع غدًا، {2}.'],
+    'fr' => ['WDOS Live demain : {1}', 'La réunion a lieu demain, {2}.'],
+    'pt' => ['WDOS Live amanhã: {1}', 'A reunião é amanhã, {2}.'],
+    'sw' => ['WDOS Live kesho: {1}', 'Mkutano ni kesho, {2}.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live in (\\d+) days: (.+)$/u', '/^(\\d+) days to the (video meeting|voice call|meeting), (.+)\\. It is on your dashboard with a countdown\\.$/u', [
+    'ar' => ['WDOS Live بعد {1} أيام: {2}', 'بقي {1} أيام على الاجتماع، {3}. يظهر على لوحتك مع عدّ تنازلي.'],
+    'fr' => ['WDOS Live dans {1} jours : {2}', 'Plus que {1} jours avant la réunion, {3}. Elle est sur votre tableau de bord avec un compte à rebours.'],
+    'pt' => ['WDOS Live dentro de {1} dias: {2}', 'Faltam {1} dias para a reunião, {3}. Está no seu painel com uma contagem decrescente.'],
+    'sw' => ['WDOS Live baada ya siku {1}: {2}', 'Siku {1} kabla ya mkutano, {3}. Uko kwenye dashibodi yako pamoja na muda unaosalia.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live minutes: (.+)$/u', '/^The meeting has ended and its minutes are ready\\. Open them to read the decisions and action points\\.$/u', [
+    'ar' => ['محضر WDOS Live: {1}', 'انتهى الاجتماع ومحضره جاهز. افتحيه لقراءة القرارات والمهام.'],
+    'fr' => ['Compte rendu WDOS Live : {1}', 'La réunion est terminée et son compte rendu est prêt. Ouvrez-le pour lire les décisions et les actions.'],
+    'pt' => ['Ata WDOS Live: {1}', 'A reunião terminou e a ata está pronta. Abra-a para ler as decisões e as ações.'],
+    'sw' => ['Kumbukumbu za WDOS Live: {1}', 'Mkutano umemalizika na kumbukumbu zake ziko tayari. Zifungue usome maamuzi na hatua za kuchukua.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live new time: (.+)$/u', '/^The meeting has moved to (.+)\\. See your WDOS dashboard\\.$/u', [
+    'ar' => ['WDOS Live موعد جديد: {1}', 'نُقل الاجتماع إلى {1}. راجعي لوحتك على WDOS.'],
+    'fr' => ['WDOS Live nouvelle heure : {1}', 'La réunion est déplacée au {1}. Voir votre tableau de bord WDOS.'],
+    'pt' => ['WDOS Live nova hora: {1}', 'A reunião passou para {1}. Veja o seu painel do WDOS.'],
+    'sw' => ['WDOS Live muda mpya: {1}', 'Mkutano umehamishiwa {1}. Angalia dashibodi yako ya WDOS.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live update: (.+)$/u', '/^The meeting details were updated\\. It is on (.+)\\. See your WDOS dashboard\\.$/u', [
+    'ar' => ['WDOS Live تحديث: {1}', 'تغيّرت تفاصيل الاجتماع. موعده {1}. راجعي لوحتك على WDOS.'],
+    'fr' => ['WDOS Live mise à jour : {1}', 'Les détails de la réunion ont changé. Elle a lieu le {1}. Voir votre tableau de bord WDOS.'],
+    'pt' => ['WDOS Live atualizada: {1}', 'Os detalhes da reunião mudaram. É em {1}. Veja o seu painel do WDOS.'],
+    'sw' => ['WDOS Live imesasishwa: {1}', 'Maelezo ya mkutano yamebadilishwa. Ni {1}. Angalia dashibodi yako ya WDOS.']]],
+  // v109.121: WDOS Live
+  ['/^WDOS Live cancelled: (.+)$/u', '/^The meeting set for (.+?) is cancelled\\.(.*)$/u', [
+    'ar' => ['WDOS Live أُلغي: {1}', 'أُلغي الاجتماع المحدّد في {1}.{2}'],
+    'fr' => ['WDOS Live annulée : {1}', 'La réunion prévue le {1} est annulée.{2}'],
+    'pt' => ['WDOS Live cancelada: {1}', 'A reunião marcada para {1} foi cancelada.{2}'],
+    'sw' => ['WDOS Live umeghairiwa: {1}', 'Mkutano uliopangwa {1} umeghairiwa.{2}']]],
 ];
 /* One entry per template above, in the same order: its key, its name on the Communications page, the English wording,
  * and what {1} and {2} stand for. WODDI HQ can replace any wording in any language; the change is logged. */
@@ -179,6 +251,18 @@ const NOTE_META = [
   ['ref_outcome', 'Referrer: candidate not appointed', '{1} was not appointed this time', 'WODDI HQ recorded this outcome: {1}. You can send her a short message.', 'Title: {1} is the candidate. Message: {1} is the outcome.'],
   ['cohort_reminder', 'Institute cohort: referral reminder to leaders', '{1} starts on {2}', 'Share your referral link so more women can join. {1} days to go. Open your dashboard to copy your link.', 'Title: {1} is the cohort, {2} the start date. Message: {1} is the number of days left.'],
   ['cohort_joined', 'Institute cohort: someone joined through a leader\'s link', '{1} joined through your link', '{1}.', 'Title: {1} is the person. Message: {1} is the cohort.'],
+  ['live_invite', 'WDOS Live: invitation', 'WDOS Live invitation: {1}', '{1} invites you to a video meeting on WDOS, {3}. It is on your dashboard with a countdown. Join there when it starts.', 'Title: {1} is the meeting. Message: {1} is the host, {3} the date and time.'],
+  ['live_now', 'WDOS Live: called in now', 'WDOS Live now: {1}', '{1} is calling you into a video meeting on WDOS now. Join from your dashboard or the link.', 'Title: {1} is the meeting. Message: {1} is the host.'],
+  ['live_start', 'WDOS Live: starting now', 'WDOS Live starting now: {1}', 'The meeting is starting. Join now from your WDOS dashboard or the link.', '{1} is the meeting.'],
+  ['live_15', 'WDOS Live: 15 minutes before', 'WDOS Live in 15 minutes: {1}', 'Begins at {1}. The room opens now: check your sound and camera, then join.', 'Title: {1} is the meeting. Message: {1} is the time.'],
+  ['live_60', 'WDOS Live: one hour before', 'WDOS Live in one hour: {1}', 'Begins at {1}. It is on your WDOS dashboard with the Join button.', 'Title: {1} is the meeting. Message: {1} is the time.'],
+  ['live_today', 'WDOS Live: on the morning', 'WDOS Live today: {1}', 'The meeting is today at {2}. See you there.', 'Title: {1} is the meeting. Message: {2} is the time.'],
+  ['live_d1', 'WDOS Live: the day before', 'WDOS Live tomorrow: {1}', 'The meeting is tomorrow, {2}.', 'Title: {1} is the meeting. Message: {2} is the date and time.'],
+  ['live_days', 'WDOS Live: days to go', 'WDOS Live in {1} days: {2}', '{1} days to the meeting, {3}. It is on your dashboard with a countdown.', 'Title: {1} days, {2} the meeting. Message: {1} days, {3} the date.'],
+  ['live_minutes', 'WDOS Live: minutes ready', 'WDOS Live minutes: {1}', 'The meeting has ended and its minutes are ready. Open them to read the decisions and action points.', '{1} is the meeting.'],
+  ['live_moved', 'WDOS Live: new time', 'WDOS Live new time: {1}', 'The meeting has moved to {1}. See your WDOS dashboard.', 'Title: {1} is the meeting. Message: {1} is the new date and time.'],
+  ['live_updated', 'WDOS Live: details changed', 'WDOS Live update: {1}', 'The meeting details were updated. It is on {1}. See your WDOS dashboard.', 'Title: {1} is the meeting. Message: {1} is the date and time.'],
+  ['live_cancel', 'WDOS Live: cancelled', 'WDOS Live cancelled: {1}', 'The meeting set for {1} is cancelled.{2}', 'Title: {1} is the meeting. Message: {1} is the date, {2} the reason given.'],
 ];
 /** Wordings WODDI HQ has approved in place of the built-in ones: [key][lang] = [title, body]. */
 function note_overrides(): array {

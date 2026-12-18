@@ -63,6 +63,9 @@ final class Ai {
   private static function allowed(string $class): array {
     $rule = function_exists('policy') ? (policy('ai_free_lane_text') ?: 'redacted') : 'redacted'; $out = [];
     foreach (self::lanes() as $name => $l) {
+      // v109.121: 'meeting' is a WDOS Live meeting whose room tells everyone it is transcribed for the minutes. It may use the free
+      // lanes, unredacted (the minutes need the speakers' names), while HQ keeps the setting live_ai_minutes on.
+      if ($class === 'meeting') { if ((function_exists('policy') ? (policy('live_ai_minutes') ?: 'on') : 'on') === 'off') continue; $out[$name] = $l + ['redact' => false]; continue; }
       if ($class === 'sensitive' && !$l['paid']) continue;
       if ($class === 'text' && !$l['paid'] && $rule === 'off') continue;
       $out[$name] = $l + ['redact' => $class !== 'aggregate' && !$l['paid']];
@@ -73,7 +76,7 @@ final class Ai {
     if (!self::enabled()) return 'off';
     if (!self::lanes()) return 'no_key';
     if (!self::allowed($class)) return 'needs_paid_key';
-    if (self::dailyCap() && self::usedToday() >= self::dailyCap()) return 'daily_cap';
+    if ($class !== 'meeting' && self::dailyCap() && self::usedToday() >= self::dailyCap()) return 'daily_cap';      // v109.121: a meeting's minutes are never cut off halfway
     return '';
   }
 
@@ -119,9 +122,10 @@ final class Ai {
 
   /** Speech to text. A voice is identifiable, so this is the sensitive class: paid lanes only. Not used by a screen yet. */
   public static function transcribe(string $feature, string $bytes, string $mime, string $lang = '', array $o = []): array {
-    if ($why = self::refuse('sensitive')) return ['ok' => false, 'reason' => $why];
+    $class = ($o['class'] ?? '') === 'meeting' ? 'meeting' : 'sensitive';      // v109.121: WDOS Live meetings
+    if ($why = self::refuse($class)) return ['ok' => false, 'reason' => $why];
     $last = 'no_lane';
-    foreach (self::allowed('sensitive') as $name => $l) {
+    foreach (self::allowed($class) as $name => $l) {
       if ($l['stt'] === '') continue; $t0 = microtime(true);
       if ($name === 'cloudflare') { [$code, $j, $err] = self::post(str_replace('/ai/v1', '/ai/run/', $l['base']) . $l['stt'], $l['key'], ['audio' => base64_encode($bytes)] + ($lang ? ['language' => $lang] : []), 60); $txt = is_array($j) ? (string) ($j['result']['text'] ?? '') : ''; }
       else {

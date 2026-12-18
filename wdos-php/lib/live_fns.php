@@ -1,0 +1,420 @@
+<?php
+declare(strict_types=1);
+/* v109.121 (Azeez, 18 Dec 2026): WDOS Live. Video meetings and voice calls inside WDOS, a separate feature from the existing
+ * meetings (Google Meet links) and voice calls, which are untouched. What it does:
+ *  - HQ schedules a meeting (or starts one now) for WGMN leaders, WNNN leaders, both, WODDI Envoys, HQ staff, members, and people
+ *    invited by email; with a flier. Everyone invited sees it on her dashboard with a countdown, and is told in the app, by push and
+ *    by email: when invited, the day before, on the morning, an hour before and when it starts (15 minutes before in the app only).
+ *  - The room looks and works like Zoom (js/live/room.js). People with a WDOS account join signed in; anyone else joins with the
+ *    link and passcode, typing a name, through the waiting room.
+ *  - Sound and pictures go through Cloudflare Realtime SFU (the relay HQ already set up for big voice calls: CF_SFU_APP_ID and
+ *    CF_SFU_APP_TOKEN). Without the relay the room says so and nobody can connect.
+ *  - Attendance is recorded for every stretch each person is in the room.
+ *  - Each person's own browser sends short pieces of her own speech (only while her microphone is on) to the AI for the
+ *    transcript and live captions, so every line carries the right name. When the meeting ends the AI writes the minutes from the transcript and chat, and they go at once to every
+ *    leader invited and every guest who attended, in her language, in the app, by push and by email. */
+
+const LIVE_AUD = ['leaders:WGMN' => 'WGMN volunteer leaders', 'leaders:WNNN' => 'WNNN volunteer leaders', 'envoys' => 'WODDI Envoys', 'hq' => 'WODDI HQ staff',
+  'members:WGMN' => 'WGMN members', 'members:WNNN' => 'WNNN members'];
+const LIVE_STALE = 35;            // seconds without a poll before someone counts as gone
+const LIVE_OPEN_EARLY = 1800;     // the room opens 30 minutes before the start
+/** The fixed words of the meeting emails, in the five WDOS languages. */
+const LIVE_MAIL_WORDS = [
+  'en' => ['dear' => 'Dear', 'video' => 'Video meeting', 'voice' => 'Voice call', 'agenda' => 'Agenda', 'id' => 'Meeting ID', 'pass' => 'Passcode', 'how' => 'Join on a phone or computer, in WDOS or from this link. No app to install.', 'Join the meeting' => 'Join the meeting', 'Join now' => 'Join now', 'Open WDOS' => 'Open WDOS', 'Open in WDOS' => 'Open in WDOS'],
+  'fr' => ['dear' => 'Chère', 'video' => 'Réunion vidéo', 'voice' => 'Réunion audio', 'agenda' => 'Ordre du jour', 'id' => 'ID de la réunion', 'pass' => 'Code d’accès', 'how' => 'Rejoignez sur un téléphone ou un ordinateur, dans WDOS ou par ce lien. Aucune application à installer.', 'Join the meeting' => 'Rejoindre la réunion', 'Join now' => 'Rejoindre maintenant', 'Open WDOS' => 'Ouvrir WDOS', 'Open in WDOS' => 'Ouvrir dans WDOS'],
+  'pt' => ['dear' => 'Cara', 'video' => 'Reunião por vídeo', 'voice' => 'Chamada de voz', 'agenda' => 'Ordem de trabalhos', 'id' => 'ID da reunião', 'pass' => 'Código de acesso', 'how' => 'Entre num telemóvel ou computador, no WDOS ou por esta ligação. Não precisa de instalar nada.', 'Join the meeting' => 'Entrar na reunião', 'Join now' => 'Entrar agora', 'Open WDOS' => 'Abrir o WDOS', 'Open in WDOS' => 'Abrir no WDOS'],
+  'ar' => ['dear' => 'عزيزتي', 'video' => 'اجتماع فيديو', 'voice' => 'مكالمة صوتية', 'agenda' => 'جدول الأعمال', 'id' => 'رقم الاجتماع', 'pass' => 'رمز الدخول', 'how' => 'انضمي من هاتف أو حاسوب، داخل WDOS أو من هذا الرابط. لا حاجة لتثبيت أي تطبيق.', 'Join the meeting' => 'الانضمام إلى الاجتماع', 'Join now' => 'انضمي الآن', 'Open WDOS' => 'فتح WDOS', 'Open in WDOS' => 'فتح في WDOS'],
+  'sw' => ['dear' => 'Mpendwa', 'video' => 'Mkutano wa video', 'voice' => 'Simu ya sauti', 'agenda' => 'Ajenda', 'id' => 'Kitambulisho cha mkutano', 'pass' => 'Nambari ya siri', 'how' => 'Jiunge kwa simu au kompyuta, ndani ya WDOS au kupitia kiungo hiki. Hakuna programu ya kusakinisha.', 'Join the meeting' => 'Jiunge na mkutano', 'Join now' => 'Jiunge sasa', 'Open WDOS' => 'Fungua WDOS', 'Open in WDOS' => 'Fungua kwenye WDOS'],
+];
+const LIVE_REACTIONS = ['👏', '👍', '❤️', '😂', '😮', '🎉', '🙏', '✋'];
+const LIVE_SETTING_DEFAULTS = ['chat' => 'all', 'share' => 'all', 'unmute' => 1, 'rename' => 1, 'spot' => 0, 'rec' => 0];
+
+/* ---- Cloudflare ---------------------------------------------------------------------------------------------------------- */
+function live_sfu_on(): bool { return trim((string) cfg('CF_SFU_APP_ID', '')) !== '' && trim((string) cfg('CF_SFU_APP_TOKEN', '')) !== ''; }
+/** One call to the relay. Returns [ok, data]. Never says the token. */
+function live_sfu(string $method, string $path, ?array $body = null): array {
+  $app = trim((string) cfg('CF_SFU_APP_ID', ''));
+  if (!preg_match('/^[A-Za-z0-9]+$/', $app)) return [false, ['errorCode' => 'not_set_up']];
+  $ch = curl_init(rtrim((string) cfg('CF_SFU_API', 'https://rtc.live.cloudflare.com/v1'), '/') . '/apps/' . $app . $path);
+  curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12,
+    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . trim((string) cfg('CF_SFU_APP_TOKEN', '')), 'Content-Type: application/json']]);
+  if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_SLASHES));
+  $r = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  $d = $r ? json_decode((string) $r, true) : null;
+  $ok = $code >= 200 && $code < 300 && is_array($d) && empty($d['errorCode']);
+  if (!$ok) error_log('[wdos live] relay ' . $method . ' ' . preg_replace('#/sessions/[^/]+#', '/sessions/*', $path) . ': HTTP ' . $code . ' ' . (is_array($d) ? ($d['errorCode'] ?? '') . ' ' . ($d['errorDescription'] ?? '') : ''));
+  return [$ok, is_array($d) ? $d : []];
+}
+/** STUN always; Cloudflare TURN (a relay for strict networks) when its key is set. */
+function live_ice(): array {
+  $ice = [['urls' => ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302']]];
+  $kid = trim((string) cfg('CF_TURN_KEY_ID', '')); $tok = trim((string) cfg('CF_TURN_KEY_API_TOKEN', ''));
+  if ($kid !== '' && $tok !== '' && preg_match('/^[A-Za-z0-9]+$/', $kid)) {
+    $ch = curl_init('https://rtc.live.cloudflare.com/v1/turn/keys/' . $kid . '/credentials/generate-ice-servers');
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_POSTFIELDS => json_encode(['ttl' => 14400]),
+      CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Content-Type: application/json']]);
+    $r = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); $d = $r ? json_decode((string) $r, true) : null;
+    if ($code >= 200 && $code < 300 && !empty($d['iceServers'])) $ice = array_merge($ice, isset($d['iceServers'][0]) ? $d['iceServers'] : [$d['iceServers']]);
+  }
+  return $ice;
+}
+
+/* ---- meetings ------------------------------------------------------------------------------------------------------------ */
+function live_get(int $id): array { $m = row('SELECT * FROM live_meetings WHERE id=?', [$id]); if (!$m) fail(404, 'That meeting was not found.', 'not_found'); return $m; }
+function live_by_code(string $code): array {
+  $m = preg_match('/^[a-z0-9-]{6,16}$/', $code) ? row('SELECT * FROM live_meetings WHERE code=?', [$code]) : null;
+  if (!$m) fail(404, 'This meeting link is not right, or the meeting was removed.', 'not_found'); return $m;
+}
+function live_new_code(): string {
+  $abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  for ($i = 0; $i < 20; $i++) {
+    $c = ''; for ($k = 0; $k < 10; $k++) $c .= $abc[random_int(0, strlen($abc) - 1)];
+    $c = substr($c, 0, 3) . '-' . substr($c, 3, 4) . '-' . substr($c, 7, 3);
+    if (!val('SELECT 1 FROM live_meetings WHERE code=?', [$c])) return $c;
+  }
+  throw new RuntimeException('no code');
+}
+function live_settings(array $m): array { $s = json_decode((string) $m['settings'], true); return (is_array($s) ? $s : []) + LIVE_SETTING_DEFAULTS; }
+function live_set(array $m, array $changes): array {
+  $s = array_merge(live_settings($m), $changes); q('UPDATE live_meetings SET settings=? WHERE id=?', [json_encode($s), (int) $m['id']]); $m['settings'] = json_encode($s); return $m;
+}
+function live_link(array $m, bool $withPass = true): string { return app_origin() . '/#/meet/' . $m['code'] . ($withPass ? '?pwd=' . rawurlencode((string) $m['passcode']) : ''); }
+function live_aud(array $m): array { return array_values(array_filter(explode(',', (string) $m['audience']), fn($k) => isset(LIVE_AUD[$k]))); }
+function live_aud_label(array $m): string {
+  $l = array_map(fn($k) => LIVE_AUD[$k], live_aud($m)); $g = (int) val('SELECT COUNT(*) FROM live_guest_invites WHERE meeting_id=?', [(int) $m['id']]);
+  if ($g) $l[] = $g . ' ' . ($g === 1 ? 'guest' : 'guests') . ' by email';
+  return ($l ? implode(', ', $l) : 'Host only') . ($m['country_code'] !== '' ? ' (' . (function_exists('country_name') ? country_name($m['country_code']) : $m['country_code']) . ')' : '');
+}
+/** WHERE on users u for everyone invited (the host is added by the callers). */
+function live_aud_where(array $m): array {
+  $ws = []; $ps = []; $hq = false;
+  foreach (live_aud($m) as $k) {
+    if ($k === 'hq') { $hq = true; continue; }
+    if (str_starts_with($k, 'leaders:')) { $ws[] = 'EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL AND s.network=?)'; $ps[] = substr($k, 8); }
+    elseif ($k === 'envoys') $ws[] = "u.role='envoy'";
+    elseif (str_starts_with($k, 'members:')) { $ws[] = "(u.role='member' AND u.network=? AND NOT EXISTS (SELECT 1 FROM seats s2 WHERE s2.user_id=u.id AND s2.ends_at IS NULL))"; $ps[] = substr($k, 8); }
+  }
+  $w = $ws ? '(' . implode(' OR ', $ws) . ')' : '';
+  if ($w !== '' && $m['country_code'] !== '') { $w .= ' AND u.country_code=?'; $ps[] = $m['country_code']; }
+  if ($hq) $w = ($w !== '' ? "($w) OR " : '') . "u.role IN ('hq_admin','super_admin')";
+  return [$w !== '' ? "($w)" : '0=1', $ps];
+}
+function live_invited_count(array $m): int { [$w, $p] = live_aud_where($m); return (int) val("SELECT COUNT(*) FROM users u WHERE u.status='active' AND u.id<>? AND $w", array_merge([(int) $m['host_id']], $p)); }
+function live_is_invited(array $u, array $m): bool {
+  if ((int) $m['host_id'] === (int) $u['id']) return true;
+  [$w, $p] = live_aud_where($m); return (bool) val("SELECT 1 FROM users u WHERE u.id=? AND $w", array_merge([(int) $u['id']], $p));
+}
+function live_can_manage(array $u, array $m): bool { return (int) $m['host_id'] === (int) $u['id'] || (is_hq($u) && hq_can($u, 'tasks')); }
+function live_flier_url(array $m, bool $abs = false): string {
+  if ($m['flier_key'] === '') return '';
+  preg_match('/-(\d+)$/', (string) $m['flier_key'], $x); $u = media_url((string) $m['flier_key'], (string) $m['flier_mime'], (int) ($x[1] ?? 0));
+  return $abs ? app_origin() . $u : $u;
+}
+function live_store_flier(array $m, string $data): void {
+  [$mime, $bin] = flier_check_image($data); $key = 'live/flier-' . (int) $m['id'] . '-' . time();
+  $st = db()->prepare('REPLACE INTO message_photos (image_key,mime,bytes,updated_at) VALUES (?,?,?,?)');
+  $st->bindValue(1, $key); $st->bindValue(2, $mime); $st->bindValue(3, $bin, PDO::PARAM_LOB); $st->bindValue(4, now()); $st->execute();
+  media_write($key, $mime, $bin);
+  if ($m['flier_key'] !== '') { q('DELETE FROM message_photos WHERE image_key=?', [$m['flier_key']]); @unlink(media_file((string) $m['flier_key'], (string) $m['flier_mime'])); }
+  q('UPDATE live_meetings SET flier_key=?, flier_mime=? WHERE id=?', [$key, $mime, (int) $m['id']]);
+}
+function live_host_name(array $m): string { $h = row('SELECT first_name, last_name FROM users WHERE id=?', [(int) $m['host_id']]); return $h ? trim($h['first_name'] . ' ' . $h['last_name']) : 'WODDI HQ'; }
+function live_shape(array $m, ?array $u = null): array {
+  $manage = $u && live_can_manage($u, $m);
+  $out = ['id' => (int) $m['id'], 'code' => $m['code'], 'kind' => $m['kind'], 'title' => $m['title'], 'agenda' => (string) $m['agenda'], 'starts_at' => $m['starts_at'] . 'Z', 'ends_at' => $m['ends_at'] . 'Z',
+    'status' => $m['status'], 'started_at' => $m['started_at'] ? $m['started_at'] . 'Z' : null, 'ended_at' => $m['ended_at'] ? $m['ended_at'] . 'Z' : null, 'instant' => (int) $m['instant'] === 1,
+    'host' => live_host_name($m), 'host_id' => (int) $m['host_id'], 'flier' => live_flier_url($m), 'audience' => live_aud($m), 'audience_label' => live_aud_label($m), 'country_code' => $m['country_code'],
+    'minutes_status' => $m['minutes_status'], 'join_url' => '#/meet/' . $m['code'], 'can_manage' => $manage,
+    'live_now' => live_in_room((int) $m['id'])];
+  if ($manage) $out += ['passcode' => $m['passcode'], 'link' => live_link($m), 'waiting_room' => (int) $m['waiting_room'] === 1, 'allow_guests' => (int) $m['allow_guests'] === 1,
+    'mute_on_entry' => (int) $m['mute_on_entry'] === 1, 'ai_minutes' => (int) $m['ai_minutes'] === 1, 'invited' => live_invited_count($m),
+    'guests' => array_map(fn($g) => $g['email'], rows('SELECT email FROM live_guest_invites WHERE meeting_id=? ORDER BY email', [(int) $m['id']]))];
+  return $out;
+}
+function live_in_room(int $mid): int { return (int) val("SELECT COUNT(*) FROM live_participants WHERE meeting_id=? AND state='in' AND last_seen_at>?", [$mid, gmdate('Y-m-d H:i:s', time() - LIVE_STALE)]); }
+
+/** Read and check the scheduling form. Returns the columns to save. */
+function live_form(array $u, bool $instant): array {
+  $b = body(); $title = str_in('title', 190);
+  $kind = in_array($b['kind'] ?? '', ['video', 'voice'], true) ? $b['kind'] : 'video';
+  if ($title === '' && $instant) $title = ($kind === 'voice' ? 'Voice call' : 'Video meeting') . ' with ' . trim($u['first_name'] . ' ' . $u['last_name']);
+  if (mb_strlen($title) < 3) fail(422, 'Give the meeting a title.', 'title');
+  $aud = array_values(array_unique(array_filter(is_array($b['audience'] ?? null) ? array_map('strval', $b['audience']) : [], fn($k) => isset(LIVE_AUD[$k]))));
+  $emails = [];
+  foreach (preg_split('/[\s,;]+/', (string) ($b['guests'] ?? '')) as $e) { $e = strtolower(trim($e)); if ($e === '') continue; if (!filter_var($e, FILTER_VALIDATE_EMAIL)) fail(422, 'This guest email is not right: ' . $e, 'guests'); $emails[$e] = true; }
+  if (count($emails) > 300) fail(422, 'Invite 300 guests by email at most.', 'guests');
+  if (!$aud && !$emails) fail(422, 'Choose who is invited: WGMN leaders, WNNN leaders, envoys, HQ staff, members, or guests by email.', 'audience');
+  $cc = strtoupper(str_in('country_code', 4)); if ($cc !== '' && !preg_match('/^[A-Z]{2}$/', $cc)) $cc = '';
+  if ($instant) { $s = time(); $e = $s + 3600; }
+  else {
+    $s = strtotime(str_in('starts_at', 40)); $e = strtotime(str_in('ends_at', 40));
+    if (!$s || !$e) fail(422, 'Give the start and end times.', 'times');
+    if ($e <= $s) fail(422, 'The end time must be after the start time.', 'order');
+    if ($e - $s > 12 * 3600) fail(422, 'A meeting can last 12 hours at most.', 'order');
+  }
+  $flag = fn($k, $d) => array_key_exists($k, $b) ? (!empty($b[$k]) ? 1 : 0) : $d;
+  return ['kind' => $kind, 'title' => $title, 'agenda' => str_in('agenda', 8000), 'starts_at' => gmdate('Y-m-d H:i:s', $s), 'ends_at' => gmdate('Y-m-d H:i:s', $e),
+    'audience' => implode(',', $aud), 'country_code' => $cc, 'waiting_room' => $flag('waiting_room', 1), 'allow_guests' => $flag('allow_guests', 1),
+    'mute_on_entry' => $flag('mute_on_entry', 1), 'ai_minutes' => $flag('ai_minutes', 1), '_guests' => array_keys($emails)];
+}
+
+/* ---- telling people ------------------------------------------------------------------------------------------------------ */
+/** In the app, by push, and (when $mail) by email to everyone invited and the host; guests invited by email when $guests. */
+function live_tell(array $m, string $title, callable $body, bool $mail, bool $guests, string $button = 'Join the meeting'): int {
+  [$w, $p] = live_aud_where($m);
+  $GLOBALS['wdos_push_image'] = live_flier_url($m, true); $GLOBALS['wdos_no_twin'] = true;      // the email below is the email
+  try { $n = notify_many_timed("(u.id=? OR $w)", array_merge([(int) $m['host_id']], $p), 'meeting', $title, $body, '#/live/' . (int) $m['id']); }
+  finally { $GLOBALS['wdos_no_twin'] = false; $GLOBALS['wdos_push_image'] = ''; }
+  if (!$mail || !mail_configured()) return $n;
+  $at = strtotime($m['starts_at'] . ' UTC'); $link = live_link($m); $fl = live_flier_url($m, true);
+  $block = function (string $tz, string $lang) use ($m, $at, $fl) { $w = LIVE_MAIL_WORDS[$lang] ?? LIVE_MAIL_WORDS['en'];
+    return '<p style="font-size:17px;margin:14px 0 4px"><b>' . htmlspecialchars($m['title']) . '</b></p><p style="margin:0 0 10px">'
+    . htmlspecialchars(($m['kind'] === 'voice' ? $w['voice'] : $w['video']) . ' · ' . tz_when($at, $tz, true, true)) . '</p>'
+    . ($fl !== '' ? '<p><img src="' . htmlspecialchars($fl) . '" alt="Meeting flier" style="max-width:100%;border-radius:10px"></p>' : '')
+    . ($m['agenda'] !== '' ? '<p style="white-space:pre-wrap;margin:10px 0"><b>' . $w['agenda'] . '</b><br>' . htmlspecialchars((string) $m['agenda']) . '</p>' : '')
+    . '<p style="font-size:13px;color:#555">' . $w['id'] . ': ' . htmlspecialchars($m['code']) . ' · ' . $w['pass'] . ': ' . htmlspecialchars((string) $m['passcode']) . '<br>' . $w['how'] . '</p>'; };
+  foreach (rows("SELECT u.id, u.email, u.first_name, u.tz, u.country_code, u.lang FROM users u WHERE u.status='active' AND u.email<>'' AND u.email NOT LIKE '%.invalid' AND (u.id=? OR $w) LIMIT 5000", array_merge([(int) $m['host_id']], $p)) as $r) {
+    // v109.121: in her language: the notice from its translation template, the meeting's details from LIVE_MAIL_WORDS
+    $tz = tz_of($r); $lang = isset(LIVE_MAIL_WORDS[$r['lang']]) ? (string) $r['lang'] : 'en'; $wd = LIVE_MAIL_WORDS[$lang];
+    [$tt, $bb] = ($lang !== 'en' && function_exists('note_in') ? note_in($lang, $title, $body($tz)) : null) ?? [$title, $body($tz)];
+    mail_queue($r['email'], $r['first_name'], mb_substr($tt, 0, 150), mail_wrap($wd['dear'] . ' ' . $r['first_name'] . ',', '<p>' . htmlspecialchars($bb) . '</p>' . $block($tz, $lang), $wd[$button] ?? $button, $link));
+  }
+  if ($guests) foreach (rows('SELECT email, name FROM live_guest_invites WHERE meeting_id=?', [(int) $m['id']]) as $g) {
+    $tz = 'Africa/Lagos'; mail_queue($g['email'], $g['name'], mb_substr($title, 0, 150), mail_wrap($g['name'] !== '' ? 'Dear ' . $g['name'] . ',' : 'Hello,', '<p>' . htmlspecialchars($body($tz)) . ' (Nigeria time)</p>' . $block($tz, 'en'), $button, $link));
+  }
+  return $n;
+}
+function live_invite(array $m): void {
+  $host = live_host_name($m); $at = strtotime($m['starts_at'] . ' UTC'); $what = $m['kind'] === 'voice' ? 'voice call' : 'video meeting';
+  if ((int) $m['instant'] === 1) {
+    live_tell($m, 'WDOS Live now: ' . mb_substr($m['title'], 0, 110), fn($tz) => $host . ' is calling you into a ' . $what . ' on WDOS now. Join from your dashboard or the link.', true, true, 'Join now');
+    return;
+  }
+  live_tell($m, 'WDOS Live invitation: ' . mb_substr($m['title'], 0, 120), fn($tz) => $host . ' invites you to a ' . $what . ' on WDOS, ' . tz_when($at, $tz, true, true) . '. It is on your dashboard with a countdown. Join there when it starts.', true, true);
+}
+
+/* ---- the room ------------------------------------------------------------------------------------------------------------ */
+function live_me(array $m): array {
+  $h = (string) ($_SERVER['HTTP_X_LIVE'] ?? '');
+  if (!preg_match('/^(\d+)\.([A-Za-z0-9_-]{20,80})$/', $h, $x)) fail(401, 'Please join the meeting again.', 'rejoin');
+  $p = row('SELECT * FROM live_participants WHERE id=? AND meeting_id=?', [(int) $x[1], (int) $m['id']]);
+  if (!$p || !hash_equals((string) $p['token_hash'], hash('sha256', $x[2]))) fail(401, 'Please join the meeting again.', 'rejoin');
+  return $p;
+}
+function live_is_host(array $p): bool { return in_array($p['role'], ['host', 'cohost'], true); }
+function live_event(int $mid, string $kind, ?int $from, ?int $to, array $body): int {
+  return ins('INSERT INTO live_events (meeting_id,kind,from_pid,to_pid,body,created_at) VALUES (?,?,?,?,?,?)', [$mid, $kind, $from, $to, json_encode($body, JSON_UNESCAPED_UNICODE), now()]);
+}
+/** She is in the room now: a new attendance stretch, and the meeting is live. */
+function live_enter(array $m, array $p): void {
+  q("UPDATE live_participants SET state='in', joined_at=?, first_joined_at=COALESCE(first_joined_at,?), last_seen_at=?, left_at=NULL WHERE id=?", [now(), now(), now(), (int) $p['id']]);
+  if (!val('SELECT 1 FROM live_attendance WHERE participant_id=? AND left_at IS NULL', [(int) $p['id']]))
+    q('INSERT INTO live_attendance (meeting_id,participant_id,user_id,joined_at) VALUES (?,?,?,?)', [(int) $m['id'], (int) $p['id'], $p['user_id'] ? (int) $p['user_id'] : null, now()]);
+  if ($m['status'] === 'scheduled') q("UPDATE live_meetings SET status='live', started_at=COALESCE(started_at,?) WHERE id=? AND status='scheduled'", [now(), (int) $m['id']]);
+  live_event((int) $m['id'], 'sys', (int) $p['id'], null, ['t' => 'joined', 'name' => $p['name']]);
+}
+/** She left (or her phone went quiet): close her stretch and count the time. */
+function live_leave(array $p, string $state = 'left'): void {
+  $was = $p['state'];
+  q('UPDATE live_participants SET state=?, left_at=?, audio_on=0, video_on=0, sharing=0, hand_at=NULL WHERE id=?', [$state, now(), (int) $p['id']]);
+  if ($was !== 'in') return;
+  $last = $p['last_seen_at'] && $state === 'left' && strtotime($p['last_seen_at'] . ' UTC') < time() - LIVE_STALE ? $p['last_seen_at'] : now();   // a phone that went quiet left when it was last heard
+  q('UPDATE live_attendance SET left_at=? WHERE participant_id=? AND left_at IS NULL', [$last, (int) $p['id']]);
+  if ($p['joined_at']) q('UPDATE live_participants SET seconds=seconds+? WHERE id=?', [max(0, strtotime($last . ' UTC') - strtotime($p['joined_at'] . ' UTC')), (int) $p['id']]);
+  live_event((int) $p['meeting_id'], 'sys', (int) $p['id'], null, ['t' => 'left', 'name' => $p['name']]);
+  if ($p['pub_session'] !== '' && live_sfu_on()) { /* the relay closes idle sessions by itself */ }
+}
+function live_sweep(int $mid): void {
+  foreach (rows("SELECT * FROM live_participants WHERE meeting_id=? AND state IN ('in','waiting') AND last_seen_at<?", [$mid, gmdate('Y-m-d H:i:s', time() - LIVE_STALE)]) as $p) live_leave($p);
+}
+function live_person(array $p, bool $forHost): array {
+  $t = array_filter(explode(',', (string) $p['tracks']));
+  return ['pid' => (int) $p['id'], 'uid' => $p['user_id'] ? (int) $p['user_id'] : null, 'name' => $p['name'], 'role' => $p['role'], 'state' => $p['state'], 'guest' => !$p['user_id'],
+    'a' => (int) $p['audio_on'] === 1, 'v' => (int) $p['video_on'] === 1, 's' => (int) $p['sharing'] === 1, 'h' => $p['hand_at'] ? $p['hand_at'] . 'Z' : null, 'tracks' => array_values($t),
+    'since' => $p['joined_at'] ? $p['joined_at'] . 'Z' : null] + ($forHost && $p['email'] !== '' ? ['email' => $p['email']] : []);
+}
+
+/* ---- the end, and the minutes -------------------------------------------------------------------------------------------- */
+function live_end(array $m, ?int $byPid = null): bool {
+  if (q("UPDATE live_meetings SET status='ended', ended_at=? WHERE id=? AND status IN ('live','scheduled')", [now(), (int) $m['id']])->rowCount() === 0) return false;
+  foreach (rows("SELECT * FROM live_participants WHERE meeting_id=? AND state IN ('in','waiting')", [(int) $m['id']]) as $p) live_leave($p);
+  live_event((int) $m['id'], 'cmd', $byPid, null, ['t' => 'end']);
+  $attended = (int) val('SELECT COUNT(*) FROM live_attendance WHERE meeting_id=?', [(int) $m['id']]);
+  q('UPDATE live_meetings SET minutes_status=? WHERE id=?', [$attended ? 'pending' : 'none', (int) $m['id']]);
+  q("DELETE FROM live_events WHERE meeting_id=? AND kind='sig'", [(int) $m['id']]);
+  if ($attended && PHP_SAPI !== 'cli') after_response(fn() => live_finish((int) $m['id']));
+  return true;
+}
+function live_mins(int $s): string { $m = (int) round($s / 60); return $m < 1 ? 'under a minute' : ($m === 1 ? '1 minute' : $m . ' minutes'); }
+/** Attendance: one line per person, stretches added up. */
+function live_attendance(int $mid): array {
+  $out = [];
+  foreach (rows('SELECT p.id, p.name, p.email, p.user_id, p.role, MIN(a.joined_at) first_in, MAX(COALESCE(a.left_at,?)) last_out, SUM(TIMESTAMPDIFF(SECOND, a.joined_at, COALESCE(a.left_at,?))) secs, COUNT(*) stretches
+      FROM live_attendance a JOIN live_participants p ON p.id=a.participant_id WHERE a.meeting_id=? GROUP BY p.id ORDER BY first_in', [now(), now(), $mid]) as $r)
+    $out[] = ['pid' => (int) $r['id'], 'name' => $r['name'], 'email' => $r['email'], 'user_id' => $r['user_id'] ? (int) $r['user_id'] : null, 'role' => $r['role'], 'first_in' => $r['first_in'] . 'Z', 'last_out' => $r['last_out'] . 'Z',
+      'seconds' => (int) $r['secs'], 'times' => (int) $r['stretches'], 'title' => $r['user_id'] ? live_title((int) $r['user_id']) : 'Guest'];
+  return $out;
+}
+function live_title(int $uid): string {
+  try { $s = function_exists('current_seat') ? current_seat($uid) : null; if ($s && function_exists('seat_title')) return seat_title($s); } catch (Throwable $e) { }
+  $r = (string) val('SELECT role FROM users WHERE id=?', [$uid]);
+  return in_array($r, ['hq_admin', 'super_admin'], true) ? 'WODDI HQ' : ($r === 'envoy' ? 'WODDI Envoy' : 'Member');
+}
+function live_ai_json(string $sys, string $user, int $max = 1800): ?array {
+  if (!class_exists('Ai') || !Ai::enabled()) return null;
+  $r = Ai::chat('live_minutes', $sys, $user, ['class' => 'meeting', 'max_tokens' => $max, 'timeout' => 90, 'ttl' => 0]);
+  if (!($r['ok'] ?? false) || !preg_match('/\{.*\}/s', (string) $r['text'], $x)) return null;
+  $j = json_decode($x[0], true); return is_array($j) ? $j : null;
+}
+const LIVE_MIN_RULES = 'You write the minutes of a WODDI meeting (WODDI is a women\'s development organisation; WGMN and WNNN are its networks; WDOS is its platform). '
+  . 'Use ONLY what is in the transcript and chat given. Never invent names, numbers, dates, decisions or tasks. Use each speaker\'s name exactly as labelled. '
+  . 'If something is unclear in the recording, say "(not clear in the recording)" rather than guessing. The transcript is machine-made: fix obvious mishearings only when the meaning is certain. '
+  . 'Write plain, clear English. Answer with JSON only, in this shape: {"summary":"3 to 6 sentences","discussion":[{"topic":"...","points":["..."]}],"decisions":["..."],"actions":[{"owner":"name or \'Not named\'","task":"...","due":"date or \'\'"}],"questions":["questions raised and the answers given"],"next_meeting":"what was said about the next meeting, or \'\'"}';
+/** The minutes as Markdown: facts from the database, the discussion from the AI (or a plain record when there is no speech). */
+function live_minutes_build(array $m): array {
+  $mid = (int) $m['id']; $att = live_attendance($mid); $tz = 'Africa/Lagos';
+  $st = strtotime(($m['started_at'] ?: $m['starts_at']) . ' UTC'); $en = strtotime(($m['ended_at'] ?: now()) . ' UTC');
+  $lines = rows('SELECT name, at_ms, text FROM live_transcript WHERE meeting_id=? ORDER BY at_ms, id', [$mid]);
+  $chat = array_values(array_filter(array_map(fn($e) => json_decode((string) $e['body'], true) + ['_n' => $e['nm']], rows("SELECT e.body, p.name nm FROM live_events e LEFT JOIN live_participants p ON p.id=e.from_pid WHERE e.meeting_id=? AND e.kind='chat' AND e.to_pid IS NULL ORDER BY e.id", [$mid])), fn($c) => ($c['text'] ?? '') !== ''));
+  $tr = implode("\n", array_map(fn($l) => '[' . sprintf('%02d:%02d', intdiv((int) $l['at_ms'], 60000), intdiv((int) $l['at_ms'] % 60000, 1000)) . '] ' . $l['name'] . ': ' . $l['text'], $lines));
+  $ch = implode("\n", array_map(fn($c) => $c['_n'] . ': ' . $c['text'], $chat));
+  $ai = null; $note = '';
+  if ((int) $m['ai_minutes'] !== 1) $note = 'AI minutes were switched off for this meeting.';
+  elseif (trim($tr) === '' && trim($ch) === '') $note = 'No speech was transcribed and no chat was written, so the discussion could not be minuted.';
+  else {
+    $ctx = 'Meeting: ' . $m['title'] . "\nAgenda:\n" . ($m['agenda'] ?: '(none given)') . "\nPeople present: " . implode(', ', array_map(fn($a) => $a['name'], $att));
+    $parts = []; $buf = '';
+    foreach (explode("\n", $tr) as $l) { if (mb_strlen($buf) + mb_strlen($l) > 12000 && $buf !== '') { $parts[] = $buf; $buf = ''; } $buf .= $l . "\n"; }
+    if (trim($buf) !== '') $parts[] = $buf;
+    if (count($parts) <= 1) $ai = live_ai_json(LIVE_MIN_RULES, $ctx . "\n\nTranscript:\n" . ($parts[0] ?? '(no speech transcribed)') . "\n\nChat:\n" . ($ch ?: '(none)'));
+    else {
+      $notes = [];
+      foreach ($parts as $i => $pt) { $j = live_ai_json(LIVE_MIN_RULES . ' This is part ' . ($i + 1) . ' of ' . count($parts) . ' of the transcript; minute this part only.', $ctx . "\n\nTranscript part:\n" . $pt, 1500); if ($j) $notes[] = $j; }
+      if ($notes) $ai = live_ai_json(LIVE_MIN_RULES . ' You are given the minutes of each part of one meeting, in order. Merge them into one set of minutes without losing any decision or action, removing repeats.',
+        $ctx . "\n\nMinutes of each part:\n" . json_encode($notes, JSON_UNESCAPED_UNICODE) . "\n\nChat:\n" . ($ch ?: '(none)'), 2200);
+    }
+    if (!$ai) $note = 'The AI could not write the discussion this time. HQ can try again from the meeting page. The transcript is kept.';
+  }
+  $md = '# Minutes: ' . $m['title'] . "\n\n" . '**Date:** ' . tz_when($st, $tz, true, true) . ' (Nigeria time)  ' . "\n"
+    . '**Duration:** ' . live_mins($en - $st) . '  ' . "\n" . '**Type:** ' . ($m['kind'] === 'voice' ? 'Voice call' : 'Video meeting') . ' on WDOS  ' . "\n"
+    . '**Host:** ' . live_host_name($m) . '  ' . "\n" . '**Present:** ' . count($att) . ' ' . (count($att) === 1 ? 'person' : 'people') . "\n";
+  if (trim((string) $m['agenda']) !== '') $md .= "\n## Agenda\n\n" . trim((string) $m['agenda']) . "\n";
+  $li = fn($xs) => implode("\n", array_map(fn($x) => '- ' . trim(is_string($x) ? $x : json_encode($x, JSON_UNESCAPED_UNICODE)), $xs)) . "\n";
+  if ($ai) {
+    if (trim((string) ($ai['summary'] ?? '')) !== '') $md .= "\n## Summary\n\n" . trim((string) $ai['summary']) . "\n";
+    $disc = array_filter(is_array($ai['discussion'] ?? null) ? $ai['discussion'] : [], fn($d) => is_array($d) && !empty($d['points']));
+    if ($disc) { $md .= "\n## Discussion\n"; foreach ($disc as $d) $md .= "\n### " . trim((string) ($d['topic'] ?? 'Discussion')) . "\n\n" . $li(array_filter((array) $d['points'], 'is_string')); }
+    $dec = array_filter(is_array($ai['decisions'] ?? null) ? $ai['decisions'] : [], 'is_string'); $md .= "\n## Decisions\n\n" . ($dec ? $li($dec) : "No decision was recorded.\n");
+    $acts = array_filter(is_array($ai['actions'] ?? null) ? $ai['actions'] : [], fn($a) => is_array($a) && trim((string) ($a['task'] ?? '')) !== '');
+    $md .= "\n## Action points\n\n" . ($acts ? implode("\n", array_map(fn($a) => '- **' . trim((string) ($a['owner'] ?? 'Not named') ?: 'Not named') . ':** ' . trim((string) $a['task']) . (trim((string) ($a['due'] ?? '')) !== '' ? ' (by ' . trim((string) $a['due']) . ')' : ''), $acts)) . "\n" : "No action point was recorded.\n");
+    $qs = array_filter(is_array($ai['questions'] ?? null) ? $ai['questions'] : [], 'is_string'); if ($qs) $md .= "\n## Questions raised\n\n" . $li($qs);
+    if (trim((string) ($ai['next_meeting'] ?? '')) !== '') $md .= "\n## Next meeting\n\n" . trim((string) $ai['next_meeting']) . "\n";
+  } elseif ($chat) $md .= "\n## Chat\n\n" . $li(array_map(fn($c) => '**' . $c['_n'] . ':** ' . $c['text'], array_slice($chat, 0, 80)));
+  $md .= "\n## Attendance\n\n| Name | Role | Time in the meeting |\n|---|---|---|\n";
+  foreach ($att as $a) $md .= '| ' . str_replace('|', '/', $a['name']) . ' | ' . str_replace('|', '/', $a['title']) . ' | ' . live_mins($a['seconds']) . " |\n";
+  $md .= "\n---\n\n*" . ($ai ? 'Drafted by AI from the meeting\'s transcript and chat; attendance and times come from WDOS. Tell WODDI HQ of any correction.' : ($note !== '' ? $note : 'Recorded by WDOS.')) . "*\n";
+  return [$md, $ai ? '' : $note];
+}
+/** Simple Markdown (what live_minutes_build writes) to email HTML. */
+function live_md_html(string $md): string {
+  $out = ''; $list = false; $table = [];
+  $inline = fn($s) => preg_replace(['/\*\*(.+?)\*\*/', '/(?<![*\w])\*(?!\s)(.+?)\*(?!\w)/'], ['<b>$1</b>', '<i>$1</i>'], htmlspecialchars($s));
+  $flushT = function () use (&$table, &$out, $inline) {
+    if (!$table) return; $out .= '<table style="border-collapse:collapse;width:100%;font-size:14px;margin:8px 0">';
+    foreach ($table as $i => $cells) { $out .= '<tr>'; foreach ($cells as $c) $out .= $i === 0 ? '<th style="text-align:left;border-bottom:2px solid #D4006A;padding:6px">' . $inline($c) . '</th>' : '<td style="border-bottom:1px solid #eee;padding:6px">' . $inline($c) . '</td>'; $out .= '</tr>'; }
+    $out .= '</table>'; $table = [];
+  };
+  foreach (explode("\n", $md) as $l) {
+    $t = rtrim($l);
+    if (preg_match('/^\|(.+)\|$/', $t, $x)) { if (preg_match('/^\|[-|\s]+\|$/', $t)) continue; $table[] = array_map('trim', explode('|', $x[1])); continue; }
+    $flushT();
+    if (preg_match('/^- (.*)$/', $t, $x)) { if (!$list) { $out .= '<ul style="margin:6px 0 10px;padding-left:22px">'; $list = true; } $out .= '<li style="margin:3px 0">' . $inline($x[1]) . '</li>'; continue; }
+    if ($list) { $out .= '</ul>'; $list = false; }
+    if (preg_match('/^(#{1,3}) (.*)$/', $t, $x)) { $sz = [1 => 21, 2 => 17, 3 => 15][strlen($x[1])]; $out .= '<p style="font-size:' . $sz . 'px;font-weight:700;margin:16px 0 6px;color:' . (strlen($x[1]) === 2 ? '#D4006A' : '#222') . '">' . $inline($x[2]) . '</p>'; continue; }
+    if ($t === '---') { $out .= '<hr style="border:0;border-top:1px solid #ddd;margin:14px 0">'; continue; }
+    if (trim($t) !== '') $out .= '<p style="margin:4px 0">' . $inline(trim($t)) . '</p>';
+  }
+  $flushT(); if ($list) $out .= '</ul>';
+  return $out;
+}
+/** The minutes in her language; English when the translation could not be made. */
+function live_minutes_in(int $mid, string $lang): string {
+  $md = $lang !== 'en' ? val('SELECT md FROM live_minutes_texts WHERE meeting_id=? AND lang=?', [$mid, $lang]) : null;
+  return (string) ($md ?: val('SELECT minutes_md FROM live_meetings WHERE id=?', [$mid]));
+}
+function live_translate_minutes(int $mid, string $md, array $langs): void {
+  $names = function_exists('ai_lang') && defined('AI_LANG_NAMES') ? AI_LANG_NAMES : ['fr' => 'French', 'pt' => 'Portuguese', 'ar' => 'Arabic', 'sw' => 'Swahili'];
+  foreach ($langs as $l) {
+    if ($l === 'en' || !isset($names[$l]) || !class_exists('Ai') || !Ai::enabled()) continue;
+    $r = Ai::chat('live_minutes_tr', 'Translate these meeting minutes into ' . $names[$l] . '. Keep the Markdown exactly (headings, lists, bold, the table). Keep names of people and places, WODDI, WGMN, WNNN, WDOS, dates and numbers as they are. Translate faithfully: add nothing. Answer with the translated Markdown only.',
+      $md, ['class' => 'meeting', 'max_tokens' => 3500, 'timeout' => 90, 'ttl' => 0]);
+    $t = trim((string) ($r['text'] ?? ''));
+    if (($r['ok'] ?? false) && mb_strlen($t) > mb_strlen($md) * 0.5 && str_contains($t, '|'))
+      q('REPLACE INTO live_minutes_texts (meeting_id,lang,md,updated_at) VALUES (?,?,?,?)', [$mid, $l, $t, now()]);
+  }
+}
+/** Write the minutes and send them: to every invited person and the host in the app, by push and email; to guests who came, by email. */
+function live_finish(int $mid, bool $resend = false): string {
+  @set_time_limit(900); ignore_user_abort(true);
+  if (!$resend && q("UPDATE live_meetings SET minutes_status='working', minutes_at=? WHERE id=? AND (minutes_status='pending' OR (minutes_status='working' AND minutes_at<?))", [now(), $mid, gmdate('Y-m-d H:i:s', time() - 900)])->rowCount() === 0) return 'taken';
+  $m = live_get($mid);
+  if (!$resend) {
+    [$md, $note] = live_minutes_build($m);
+    q("UPDATE live_meetings SET minutes_md=?, minutes_note=?, minutes_status='ready', minutes_at=? WHERE id=?", [$md, mb_substr($note, 0, 400), now(), $mid]);
+    q('DELETE FROM live_minutes_texts WHERE meeting_id=?', [$mid]);
+    [$w, $p] = live_aud_where($m);
+    $langs = array_map(fn($r) => (string) $r['lang'], rows("SELECT DISTINCT u.lang FROM users u WHERE u.status='active' AND (u.id=? OR $w OR u.id IN (SELECT user_id FROM live_attendance WHERE meeting_id=? AND user_id IS NOT NULL))", array_merge([(int) $m['host_id']], $p, [$mid])));
+    live_translate_minutes($mid, $md, array_slice(array_values(array_diff($langs, ['en', ''])), 0, 5));
+    $m = live_get($mid);
+  }
+  [$w, $p] = live_aud_where($m); $who = "(u.id=? OR $w OR u.id IN (SELECT user_id FROM live_attendance WHERE meeting_id=" . $mid . ' AND user_id IS NOT NULL))'; $ps = array_merge([(int) $m['host_id']], $p);
+  $title = 'WDOS Live minutes: ' . mb_substr($m['title'], 0, 140);
+  $GLOBALS['wdos_no_twin'] = true;
+  try { $n = notify_many($who, $ps, 'meeting', $title, 'The meeting has ended and its minutes are ready. Open them to read the decisions and action points.', '#/live/' . $mid); }
+  finally { $GLOBALS['wdos_no_twin'] = false; }
+  $mails = 0;
+  if (mail_configured()) {
+    $html = []; $link = app_origin() . '/#/live/' . $mid;
+    foreach (rows("SELECT u.id, u.email, u.first_name, u.lang FROM users u WHERE u.status='active' AND u.email<>'' AND u.email NOT LIKE '%.invalid' AND $who LIMIT 5000", $ps) as $r) {
+      $l = (string) $r['lang']; $html[$l] ??= live_md_html(live_minutes_in($mid, $l));
+      $lw = LIVE_MAIL_WORDS[$l] ?? LIVE_MAIL_WORDS['en']; [$tt] = ($l !== 'en' && isset(LIVE_MAIL_WORDS[$l]) && function_exists('note_in') ? note_in($l, $title, 'The meeting has ended and its minutes are ready. Open them to read the decisions and action points.') : null) ?? [$title];
+      if (mail_queue($r['email'], $r['first_name'], $tt, mail_wrap($lw['dear'] . ' ' . $r['first_name'] . ',', $html[$l], $lw['Open in WDOS'], $link))) $mails++;
+    }
+    $html['en'] ??= live_md_html(live_minutes_in($mid, 'en'));
+    foreach (rows("SELECT DISTINCT p.email, p.name FROM live_participants p JOIN live_attendance a ON a.participant_id=p.id WHERE p.meeting_id=? AND p.user_id IS NULL AND p.email<>''", [$mid]) as $g)
+      if (mail_queue($g['email'], $g['name'], $title, mail_wrap('Dear ' . $g['name'] . ',', '<p>Thank you for attending. Here are the minutes.</p>' . $html['en']))) $mails++;
+  }
+  q('UPDATE live_meetings SET minutes_sent=? WHERE id=?', [$n, $mid]);
+  if (PHP_SAPI !== 'cli') { $t0 = time(); push_drain(200); while (time() - $t0 < 150) { $d = mail_drain(40); if (($d['sent'] ?? 0) + ($d['failed'] ?? 0) === 0) break; } }
+  return "minutes to $n, $mails emails";
+}
+
+/* ---- reminders and tidying, from the 5-minute timer ---------------------------------------------------------------------- */
+function live_automations(array &$done): void {
+  try {
+    $now = time(); $morning = (int) gmdate('G') >= 7; $todayUtc = strtotime(gmdate('Y-m-d') . ' 00:00:00 UTC');
+    foreach (rows("SELECT * FROM live_meetings WHERE status='scheduled' AND instant=0 AND starts_at>? AND starts_at<=?", [gmdate('Y-m-d H:i:s', $now - 600), gmdate('Y-m-d H:i:s', $now + 60 * 86400)]) as $m) {
+      $ts = strtotime($m['starts_at'] . ' UTC'); $in = $ts - $now; $days = (int) round((strtotime(gmdate('Y-m-d', $ts) . ' 00:00:00 UTC') - $todayUtc) / 86400);
+      $fresh = strtotime($m['created_at'] . ' UTC') > $now - 6 * 3600;      // just invited: no countdown on top of the invitation yet
+      $what = $m['kind'] === 'voice' ? 'voice call' : 'meeting';
+      if ($in <= 120) { $key = 'now'; $t = 'WDOS Live starting now: '; $b = fn($tz) => 'The ' . $what . ' is starting. Join now from your WDOS dashboard or the link.'; $mail = true; $g = true; }
+      elseif ($in <= 1200) { $key = '15'; $t = 'WDOS Live in 15 minutes: '; $b = fn($tz) => 'Begins at ' . tz_when($ts, $tz, false) . '. The room opens now: check your sound and camera, then join.'; $mail = false; $g = false; }
+      elseif ($in <= 3900) { $key = '60'; $t = 'WDOS Live in one hour: '; $b = fn($tz) => 'Begins at ' . tz_when($ts, $tz, false) . '. It is on your WDOS dashboard with the Join button.'; $mail = true; $g = true; }
+      elseif ($days === 0 && $morning && !$fresh) { $key = 'today'; $t = 'WDOS Live today: '; $b = fn($tz) => 'The ' . $what . ' is today at ' . tz_when($ts, $tz, false) . '. See you there.'; $mail = true; $g = false; }
+      elseif ($days === 1 && $morning && !$fresh) { $key = 'd1'; $t = 'WDOS Live tomorrow: '; $b = fn($tz) => 'The ' . $what . ' is tomorrow, ' . tz_when($ts, $tz, true, true) . '.'; $mail = true; $g = true; }
+      elseif ($days >= 2 && $days <= 30 && $morning && !$fresh) { $key = 'd' . $days; $t = 'WDOS Live in ' . $days . ' days: '; $b = fn($tz) => $days . ' days to the ' . $what . ', ' . tz_when($ts, $tz, true, true) . '. It is on your dashboard with a countdown.'; $mail = false; $g = false; }
+      else continue;
+      if (!claim_send('live_' . $key . '_' . $m['id'])) continue;
+      if ($key === 'now') { claim_send('live_15_' . $m['id']); claim_send('live_60_' . $m['id']); }
+      elseif ($key === '15') claim_send('live_60_' . $m['id']);
+      $n = live_tell($m, $t . mb_substr($m['title'], 0, 120), $b, $mail, $g);
+      $done['live_' . $key . '_' . $m['id']] = "$n told";
+    }
+    // a meeting nobody has been in for 10 minutes has ended; a scheduled one nobody joined is closed a day after its end time
+    foreach (rows("SELECT m.* FROM live_meetings m WHERE m.status='live' AND NOT EXISTS (SELECT 1 FROM live_participants p WHERE p.meeting_id=m.id AND p.state='in' AND p.last_seen_at>?) AND NOT EXISTS (SELECT 1 FROM live_participants p WHERE p.meeting_id=m.id AND p.last_seen_at>?)",
+      [gmdate('Y-m-d H:i:s', $now - LIVE_STALE), gmdate('Y-m-d H:i:s', $now - 600)]) as $m) { live_sweep((int) $m['id']); if (live_end($m)) $done['live_end_' . $m['id']] = 'ended (empty)'; }
+    q("UPDATE live_meetings SET status='ended', minutes_status='none' WHERE status='scheduled' AND ends_at<?", [gmdate('Y-m-d H:i:s', $now - 86400)]);
+    foreach (rows("SELECT id FROM live_meetings WHERE minutes_status='pending' OR (minutes_status='working' AND minutes_at<?) LIMIT 2", [gmdate('Y-m-d H:i:s', $now - 900)]) as $r) $done['live_minutes_' . $r['id']] = live_finish((int) $r['id']);
+    q("DELETE FROM live_events WHERE kind='sig' AND created_at<?", [gmdate('Y-m-d H:i:s', $now - 6 * 3600)]);
+  } catch (PDOException $e) { error_log('[wdos live] ' . $e->getMessage()); }
+}

@@ -29,12 +29,14 @@ export function peopleList(items, hrefFor) {
 }
 const ACTION = { registered: 'joined', appointed: 'was appointed', seat_closed: 'left a leadership seat', password_reset: 'had a password reset by HQ', suspended: 'was suspended', reinstated: 'was reinstated', hq_access_given: 'was given HQ access', hq_access_removed: 'had HQ access removed', announcement: 'HQ sent an announcement', report_submitted: 'submitted a report', details_corrected: 'had details corrected by HQ', import: 'Accounts were brought across' };
 
+function liveCardsSlot() { const b = h('div'); import('../livecard.js').then(({ liveCards }) => b.replaceChildren(liveCards())).catch(() => {}); return b; }
 export async function render(root) {
   /* v109.120: one box to search everything in WDOS */
   { const sq = h('input', { class: 'input', type: 'search', placeholder: t('Search everything in WDOS: people, places, documents, messages, tasks…'), 'aria-label': t('Search everything in WDOS'), style: 'flex:1;min-width:200px' });
     const goSearch = () => { const v = sq.value.trim(); if (v.length >= 2) location.hash = '#/hq/search?q=' + encodeURIComponent(v); };
     sq.addEventListener('keydown', (e) => { if (e.key === 'Enter') goSearch(); });
     root.append(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__body', style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, icon('search', 20), sq, h('button', { class: 'btn', type: 'button', onclick: goSearch }, t('Search'))))); }
+  root.append(h('div', {}, liveCardsSlot()));      // v109.121: WDOS Live meetings coming up
   const meet = h('div', {}, sk.rows(2));
   import('./meetings.js').then(({ countdown }) => api('/hq/meetings/summary').then((r) => { const row = (m) => h('a', { class: 'list__link', href: '#/meetings/' + m.id, style: 'flex-wrap:wrap' }, h('div', { class: 'nrow__ico' }, icon('calendar', 18)),
       h('div', { class: 'grow', style: 'min-width:220px' }, h('b', { text: m.title }), h('small', { text: whenMine(m.starts_at) + ' · ' + m.scope_label }), m.upcoming ? countdown(m) : null),

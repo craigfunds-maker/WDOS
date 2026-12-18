@@ -10,12 +10,14 @@ import { goodMotherCard } from '../goodmother.js';
 import { api, pushState } from '../api.js';
 import { app, refreshUser, go as reload } from '../app.js';
 
+import { liveCards } from '../livecard.js';      // v109.121
 export async function render(root) {
   const u = app.user; const net = NETS[u.network] || NETS.WGMN;
   root.append(h('section', { class: 'hero' }, avatar(u, 76), h('div', { class: 'grow' }, h('h1', { class: 'display', text: tf('{1}, {2}', greeting(), u.first_name) }), h('p', { text: net.name }),
     h('div', { class: 'hero__meta' }, flag(u.country_code), netTag(u.network), u.member_no ? h('span', { class: 'tag num', text: u.member_no }) : null, h('span', { class: 'tag', text: [u.state_region, u.country].filter(Boolean).join(', ') }), h('span', { class: 'tag', text: 'Member since ' + fmtDate(u.created_at, { month: 'short', year: 'numeric' }) }))),
     h('img', { class: 'hero__disc', src: net.disc, alt: '' })));
   if (u.todo && u.todo.activation) root.append(h('section', { class: 'card nudge' }, h('div', { class: 'card__body', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, h('div', { class: 'grow' }, h('b', { text: 'My Activation' }), h('p', { class: 'muted', style: 'margin:4px 0 0', text: 'You are being considered for a volunteer leadership position. Continue your activation from where you stopped.' })), h('a', { class: 'btn', href: '#/activation', text: 'Open my activation' }))));
+  root.append(liveCards());      // v109.121: WDOS Live meetings she is invited to, with the countdown
   /* v109.115: a woman a serving leader brought in before leaders' links made leaders: she takes up the leadership seat she was brought for */
   if (!(u.todo && u.todo.activation)) { const offerBox = h('div'); root.append(offerBox); api('/activation/offer').then((r) => { if (r.offer) offerBox.replaceChildren(leadOffer(r.offer, u)); }).catch(() => {}); }
   /* the member's own dashboard: chapter, journey, referrals, learning */
