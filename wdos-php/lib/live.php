@@ -353,7 +353,6 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/relay/pull', function ($code) {
   if (!$remote) return ['tracks' => [], 'offer' => null];
   [$ok, $d] = live_sfu('POST', '/sessions/' . rawurlencode($sid) . '/tracks/new', ['tracks' => $remote]);
   if (!$ok) fail(502, 'The call relay did not answer. Try again in a moment.', 'sfu');
-  if (cfg('LIVE_DEBUG', '') !== '' || (string) val("SELECT v FROM app_settings WHERE k='live_debug'") === '1') error_log('[wdos live] pull answer: ' . mb_substr(json_encode(['asked' => array_map(fn($r) => $r['trackName'], $remote), 'tracks' => $d['tracks'] ?? null, 'reneg' => $d['requiresImmediateRenegotiation'] ?? null]), 0, 900));
   $tracks = [];
   // Cloudflare answers in the order asked and does not repeat the session: match by position (as the group calls do), and by
   // session and name when it does give them (live test 18 Dec 2026: matching by session alone found nothing)
@@ -364,6 +363,7 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/relay/pull', function ($code) {
     $hit ??= $back[$i] ?? null;
     if ($hit) $tracks[] = ['mid' => (string) $x['mid'], 'pid' => $hit[0], 'name' => $hit[1]];
   }
+  if (count($tracks) < count($remote)) error_log('[wdos live] pull matched ' . count($tracks) . ' of ' . count($remote) . ': ' . mb_substr(json_encode(['asked' => array_column($remote, 'trackName'), 'answer' => $d['tracks'] ?? null, 'reneg' => $d['requiresImmediateRenegotiation'] ?? null]), 0, 900));      // observability: a track asked for did not come back
   return ['tracks' => $tracks, 'offer' => !empty($d['requiresImmediateRenegotiation']) ? ($d['sessionDescription'] ?? null) : null];
 });
 route('POST', '/live/r/([a-z0-9-]{6,16})/relay/answer', function ($code) {
