@@ -198,7 +198,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   }
 
   /* ---- the relay ---- */
-  let pc = null, queue = Promise.resolve(); const senders = {}; const remote = new Map(); const midInfo = new Map();
+  let pc = null, queue = Promise.resolve(); const senders = {}; const remote = new Map(); const midInfo = new Map(); const notYet = new Map();
   const serial = (fn) => (queue = queue.then(fn).catch((e) => { console.warn('[live]', e); if (e && e.code === 'sfu_off') toast(e.message, '', 'error'); }));
   const trackOf = (n) => n === 'mic' ? micTrack : n === 'cam' ? camTrack : scrTrack;
   async function connect() {
@@ -242,10 +242,12 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       gone.forEach((k) => { const r = remote.get(k); remote.delete(k); midInfo.delete(r.mid); detach(k); });
       await api('/relay/close', { mids }).catch(() => {});
     }
-    const add = [...w].filter((k) => !remote.has(k)).slice(0, 20);
+    // a track the relay could not find yet (still starting) is asked for again after 15 seconds, not on every heartbeat
+    const add = [...w].filter((k) => !remote.has(k) && Date.now() - (notYet.get(k) || 0) > 15000).slice(0, 20);
     if (!add.length) return;
     const r = await api('/relay/pull', { items: add.map((k) => { const [pid, name] = k.split('/'); return { pid: Number(pid), name }; }) });
     r.tracks.forEach((x) => { midInfo.set(x.mid, { pid: x.pid, name: x.name }); remote.set(x.pid + '/' + x.name, { mid: x.mid }); });
+    add.filter((k) => !remote.has(k)).forEach((k) => notYet.set(k, Date.now()));
     if (r.offer) { await pc.setRemoteDescription(r.offer); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc); await api('/relay/answer', { sdp: pc.localDescription.sdp }); }
   }
   function attach(info, track) {
