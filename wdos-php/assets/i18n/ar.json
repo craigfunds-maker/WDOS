@@ -5137,5 +5137,22 @@
 "Write the message.": "اكتبي الرسالة.",
 "Write the question.": "اكتبي السؤال.",
 "Call one country only": "دعوة بلد واحد فقط",
-"Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.": "اختاري بلدًا لدعوة القادة الذين مناصبهم في ذلك البلد فقط، والمبعوثات والعضوات المقيمات فيه. اتركي كل البلدان لدعوة كل من اخترتِ."
+"Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.": "اختاري بلدًا لدعوة القادة الذين مناصبهم في ذلك البلد فقط، والمبعوثات والعضوات المقيمات فيه. اتركي كل البلدان لدعوة كل من اخترتِ.",
+"Hello {1},": "مرحبًا {1}،",
+"Here is your WDOS demo login for testing. It is a test account in the WODDI Demo Country, so nothing you do touches real leaders or figures.": "إليك بيانات دخولك التجريبية إلى WDOS للاختبار. إنه حساب تجريبي في بلد WODDI التجريبي، فلا شيء تفعلينه يمس القادة الحقيقيين أو الأرقام.",
+"Website": "الموقع",
+"Your demo role": "منصبك التجريبي",
+"If you are already signed in to WDOS with your own account on this phone, sign out first, or open the site in a private (incognito) tab.": "إذا كنتِ مسجلة الدخول إلى WDOS بحسابك الخاص على هذا الهاتف، فسجّلي الخروج أولًا، أو افتحي الموقع في نافذة خاصة.",
+"Please note anything that does not work, with a screenshot.": "يرجى تدوين أي شيء لا يعمل، مع لقطة شاشة.",
+"Copy all the logins": "نسخ كل بيانات الدخول",
+"Logins to send to the testers": "بيانات الدخول لإرسالها إلى المختبِرين",
+"Copy them now. WDOS shows these passwords only once and keeps no readable copy.": "انسخيها الآن. يعرض WDOS كلمات المرور هذه مرة واحدة فقط ولا يحتفظ بنسخة مقروءة.",
+"Send each login privately to that person, not in a group chat. To stop a login working, make the logins again or make a new password for that person.": "أرسلي بيانات كل شخص له على انفراد، لا في مجموعة. لإيقاف بيانات دخول، أنشئي بيانات الدخول من جديد أو كلمة مرور جديدة لذلك الشخص.",
+"Copy the message": "نسخ الرسالة",
+"Logins for the testers": "بيانات دخول المختبِرين",
+"Makes a new email-and-password login for every demo account, with a message ready to send. Logins sent before stop working.": "ينشئ بيانات دخول جديدة (بريد وكلمة مرور) لكل حساب تجريبي، مع رسالة جاهزة للإرسال. تتوقف بيانات الدخول المرسلة سابقًا عن العمل.",
+"Makes an email-and-password login for every demo account, with a message ready to send on WhatsApp or by email.": "ينشئ بيانات دخول (بريد وكلمة مرور) لكل حساب تجريبي، مع رسالة جاهزة للإرسال عبر واتساب أو البريد.",
+"Make logins for all testers": "إنشاء بيانات الدخول لكل المختبِرين",
+"Logins made. Copy them now.": "تم إنشاء بيانات الدخول. انسخيها الآن.",
+"Make the demo first.": "أنشئي التجربة أولًا."
 }

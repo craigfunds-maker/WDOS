@@ -5137,5 +5137,22 @@
 "Write the message.": "Escreva a mensagem.",
 "Write the question.": "Escreva a pergunta.",
 "Call one country only": "Chamar só um país",
-"Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.": "Escolha um país para convidar só as líderes cujo cargo é nesse país, e as enviadas e membros que lá vivem. Deixe Todos os países para convidar todos os que marcou."
+"Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.": "Escolha um país para convidar só as líderes cujo cargo é nesse país, e as enviadas e membros que lá vivem. Deixe Todos os países para convidar todos os que marcou.",
+"Hello {1},": "Olá {1},",
+"Here is your WDOS demo login for testing. It is a test account in the WODDI Demo Country, so nothing you do touches real leaders or figures.": "Aqui está o seu acesso de demonstração ao WDOS para testes. É uma conta de teste no País de Demonstração WODDI, por isso nada do que fizer toca as líderes reais ou os números.",
+"Website": "Site",
+"Your demo role": "A sua função de demonstração",
+"If you are already signed in to WDOS with your own account on this phone, sign out first, or open the site in a private (incognito) tab.": "Se já tem sessão iniciada no WDOS com a sua própria conta neste telemóvel, saia primeiro ou abra o site num separador privado.",
+"Please note anything that does not work, with a screenshot.": "Anote tudo o que não funcionar, com uma captura de ecrã.",
+"Copy all the logins": "Copiar todos os acessos",
+"Logins to send to the testers": "Acessos a enviar a quem testa",
+"Copy them now. WDOS shows these passwords only once and keeps no readable copy.": "Copie-os agora. O WDOS só mostra estas palavras-passe uma vez e não guarda nenhuma cópia legível.",
+"Send each login privately to that person, not in a group chat. To stop a login working, make the logins again or make a new password for that person.": "Envie cada acesso em privado à pessoa, não num grupo. Para desativar um acesso, crie os acessos de novo ou uma nova palavra-passe para essa pessoa.",
+"Copy the message": "Copiar a mensagem",
+"Logins for the testers": "Acessos de quem testa",
+"Makes a new email-and-password login for every demo account, with a message ready to send. Logins sent before stop working.": "Cria um novo acesso (e-mail e palavra-passe) para cada conta de demonstração, com uma mensagem pronta a enviar. Os acessos enviados antes deixam de funcionar.",
+"Makes an email-and-password login for every demo account, with a message ready to send on WhatsApp or by email.": "Cria um acesso (e-mail e palavra-passe) para cada conta de demonstração, com uma mensagem pronta a enviar por WhatsApp ou e-mail.",
+"Make logins for all testers": "Criar os acessos de todos",
+"Logins made. Copy them now.": "Acessos criados. Copie-os agora.",
+"Make the demo first.": "Crie primeiro a demonstração."
 }

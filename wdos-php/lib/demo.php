@@ -54,6 +54,19 @@ route('POST', '/hq/demo/(\d+)/password', function ($id) {
   log_activity((int) $me['id'], (int) $id, 'demo_password', '');
   return ['ok' => true, 'email' => $u['email'], 'password' => $pw];
 });
+/** v109.123: logins for every demo tester in one go, to send to them. New passwords replace the old ones; shown once. */
+route('POST', '/hq/demo/logins', function () {
+  $me = demo_hq(); $out = [];
+  foreach (demo_list() as $a) {
+    $pw = demo_pw();
+    q('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=? AND is_demo=1', [password_hash($pw, PASSWORD_DEFAULT), $a['id']]);
+    q('DELETE FROM sessions WHERE user_id=?', [$a['id']]);      // an old login stops working everywhere
+    log_activity((int) $me['id'], $a['id'], 'demo_password', 'all testers');
+    $out[] = ['id' => $a['id'], 'name' => $a['name'], 'first_name' => $a['first_name'], 'email' => $a['email'], 'password' => $pw, 'designation' => $a['designation']];
+  }
+  if (!$out) fail(409, 'no_demo', 'Make the demo first.');
+  return ['ok' => true, 'site' => app_origin(), 'logins' => $out, 'accounts' => demo_list()];
+});
 /** Open the demo account's WDOS in this browser. The HQ session is kept aside for "Back to HQ". */
 route('POST', '/hq/demo/(\d+)/enter', function ($id) {
   $me = demo_hq(); $u = demo_get((int) $id);

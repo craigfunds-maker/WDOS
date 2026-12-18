@@ -5137,5 +5137,22 @@
 "Write the message.": "Andika ujumbe.",
 "Write the question.": "Andika swali.",
 "Call one country only": "Ita nchi moja tu",
-"Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.": "Chagua nchi ili kuwaalika viongozi ambao vyeo vyao viko katika nchi hiyo tu, na mabalozi na wanachama wanaoishi huko. Acha Nchi zote kuwaalika wote uliowachagua."
+"Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.": "Chagua nchi ili kuwaalika viongozi ambao vyeo vyao viko katika nchi hiyo tu, na mabalozi na wanachama wanaoishi huko. Acha Nchi zote kuwaalika wote uliowachagua.",
+"Hello {1},": "Habari {1},",
+"Here is your WDOS demo login for testing. It is a test account in the WODDI Demo Country, so nothing you do touches real leaders or figures.": "Hii ndiyo njia yako ya kuingia kwenye WDOS ya majaribio. Ni akaunti ya majaribio katika Nchi ya Majaribio ya WODDI, kwa hiyo hakuna unachofanya kinachogusa viongozi halisi au takwimu.",
+"Website": "Tovuti",
+"Your demo role": "Cheo chako cha majaribio",
+"If you are already signed in to WDOS with your own account on this phone, sign out first, or open the site in a private (incognito) tab.": "Kama tayari umeingia WDOS kwa akaunti yako mwenyewe kwenye simu hii, toka kwanza, au fungua tovuti kwenye kichupo cha faragha.",
+"Please note anything that does not work, with a screenshot.": "Tafadhali andika chochote kisichofanya kazi, pamoja na picha ya skrini.",
+"Copy all the logins": "Nakili njia zote za kuingia",
+"Logins to send to the testers": "Njia za kuingia za kuwatumia wanaojaribu",
+"Copy them now. WDOS shows these passwords only once and keeps no readable copy.": "Zinakili sasa. WDOS inaonyesha nenosiri hizi mara moja tu na haihifadhi nakala inayosomeka.",
+"Send each login privately to that person, not in a group chat. To stop a login working, make the logins again or make a new password for that person.": "Tuma kila njia ya kuingia kwa mtu husika faraghani, si kwenye kikundi. Kuzima njia ya kuingia, tengeneza njia za kuingia upya au nenosiri jipya kwa mtu huyo.",
+"Copy the message": "Nakili ujumbe",
+"Logins for the testers": "Njia za kuingia za wanaojaribu",
+"Makes a new email-and-password login for every demo account, with a message ready to send. Logins sent before stop working.": "Inatengeneza njia mpya ya kuingia (barua pepe na nenosiri) kwa kila akaunti ya majaribio, pamoja na ujumbe tayari kutumwa. Njia zilizotumwa awali zinaacha kufanya kazi.",
+"Makes an email-and-password login for every demo account, with a message ready to send on WhatsApp or by email.": "Inatengeneza njia ya kuingia (barua pepe na nenosiri) kwa kila akaunti ya majaribio, pamoja na ujumbe tayari kutumwa kwa WhatsApp au barua pepe.",
+"Make logins for all testers": "Tengeneza njia za kuingia za wote",
+"Logins made. Copy them now.": "Njia za kuingia zimetengenezwa. Zinakili sasa.",
+"Make the demo first.": "Tengeneza majaribio kwanza."
 }

@@ -5137,5 +5137,22 @@
 "Write the message.": "Écrivez le message.",
 "Write the question.": "Écrivez la question.",
 "Call one country only": "Appeler un seul pays",
-"Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.": "Choisissez un pays pour inviter seulement les dirigeantes dont le poste est dans ce pays, et les envoyées et membres qui y vivent. Laissez Tous les pays pour inviter tous ceux que vous avez cochés."
+"Choose a country to invite only the leaders whose seat is in that country, and the envoys and members who live there. Leave All countries to invite everyone you ticked.": "Choisissez un pays pour inviter seulement les dirigeantes dont le poste est dans ce pays, et les envoyées et membres qui y vivent. Laissez Tous les pays pour inviter tous ceux que vous avez cochés.",
+"Hello {1},": "Bonjour {1},",
+"Here is your WDOS demo login for testing. It is a test account in the WODDI Demo Country, so nothing you do touches real leaders or figures.": "Voici votre connexion de démonstration WDOS pour les tests. C'est un compte de test dans le pays de démonstration WODDI : rien de ce que vous faites ne touche les vraies dirigeantes ni les chiffres.",
+"Website": "Site web",
+"Your demo role": "Votre fonction de démonstration",
+"If you are already signed in to WDOS with your own account on this phone, sign out first, or open the site in a private (incognito) tab.": "Si vous êtes déjà connecté(e) à WDOS avec votre propre compte sur ce téléphone, déconnectez-vous d'abord, ou ouvrez le site dans un onglet privé.",
+"Please note anything that does not work, with a screenshot.": "Notez tout ce qui ne fonctionne pas, avec une capture d'écran.",
+"Copy all the logins": "Copier toutes les connexions",
+"Logins to send to the testers": "Connexions à envoyer aux testeurs",
+"Copy them now. WDOS shows these passwords only once and keeps no readable copy.": "Copiez-les maintenant. WDOS n'affiche ces mots de passe qu'une fois et n'en garde aucune copie lisible.",
+"Send each login privately to that person, not in a group chat. To stop a login working, make the logins again or make a new password for that person.": "Envoyez chaque connexion en privé à la personne concernée, pas dans un groupe. Pour désactiver une connexion, refaites les connexions ou créez un nouveau mot de passe pour cette personne.",
+"Copy the message": "Copier le message",
+"Logins for the testers": "Connexions des testeurs",
+"Makes a new email-and-password login for every demo account, with a message ready to send. Logins sent before stop working.": "Crée une nouvelle connexion (e-mail et mot de passe) pour chaque compte de démonstration, avec un message prêt à envoyer. Les connexions envoyées avant cessent de fonctionner.",
+"Makes an email-and-password login for every demo account, with a message ready to send on WhatsApp or by email.": "Crée une connexion (e-mail et mot de passe) pour chaque compte de démonstration, avec un message prêt à envoyer sur WhatsApp ou par e-mail.",
+"Make logins for all testers": "Créer les connexions de tous les testeurs",
+"Logins made. Copy them now.": "Connexions créées. Copiez-les maintenant.",
+"Make the demo first.": "Créez d'abord la démonstration."
 }

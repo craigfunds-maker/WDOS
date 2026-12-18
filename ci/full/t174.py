@@ -140,6 +140,20 @@ try:
   r=hq.post(B+f"/hq/demo/{acc['Mfon']['id']}/password",json={}); pw=r.json()['password']
   ph=S(); sql("delete from login_attempts"); r=ph.post(B+'/auth/login',json={'email':acc['Mfon']['email'],'password':pw}); chk('the tester signs in on a phone with the password shown once', r.ok and ph.get(B+'/me').json()['user']['first_name']=='Mfon', r.text[:200])
   chk('the password is kept only as a hash', pw not in sql(f"select password_hash from users where id={acc['Mfon']['id']}"))
+  # logins for every tester at once (v109.123)
+  r=hq.post(B+'/hq/demo/logins',json={}); L=r.json().get('logins',[])
+  chk('HQ makes logins for every demo tester at once', r.ok and {l['first_name'] for l in L}>={'Founder','Azeez','Mfon','Ayo','Chibuzor','Prince'} and all(l['email'].endswith('@wdos-demo.test') and len(l['password'])>=10 and l['designation'] for l in L), r.text[:300])
+  chk('each login carries the site address', r.json().get('site','').startswith('http'))
+  ok=0
+  for l in L:
+    s2=S(); sql("delete from login_attempts"); rr=s2.post(B+'/auth/login',json={'email':l['email'],'password':l['password']})
+    ok+= rr.ok and s2.get(B+'/me').json()['user']['first_name']==l['first_name']
+  chk('every tester signs in with the login sent to them', ok==len(L), (ok,len(L)))
+  sql("delete from login_attempts"); chk('the earlier password for Mfon no longer works', not S().post(B+'/auth/login',json={'email':acc['Mfon']['email'],'password':pw}).ok)
+  chk('the phone signed in with the old password is signed out', ph.get(B+'/me').status_code in (401,403) or not ph.get(B+'/me').json().get('user'))
+  chk('no readable password is kept for any tester', all(l['password'] not in sql(f"select password_hash from users where id={l['id']}") for l in L))
+  m2=S(); sql("delete from login_attempts"); m2.post(B+'/auth/login',json={'email':L[0]['email'],'password':L[0]['password']})
+  chk('a demo tester cannot make logins', m2.post(B+'/hq/demo/logins',json={}).status_code==403)
   # change a designation; the demo envoy
   r=hq.post(B+f"/hq/demo/{acc['Ayo']['id']}/role",json={'kind':'leader','position':'cluster_coordinator','network':'WNNN'}); chk('HQ changes a demo designation to test another dashboard', r.ok and 'WNNN' in sql(f"select network from seats where user_id={acc['Ayo']['id']} and ends_at is null"), r.text)
   r=hq.post(B+f"/hq/demo/{acc['Ayo']['id']}/role",json={'kind':'member','network':'WGMN'}); chk('or to an ordinary member', r.ok and sql(f"select count(*) from seats where user_id={acc['Ayo']['id']} and ends_at is null")=='0' and sql(f"select chapter_id is not null from users where id={acc['Ayo']['id']}")=='1')

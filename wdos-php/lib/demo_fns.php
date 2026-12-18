@@ -142,6 +142,6 @@ function demo_list(): array {
     return ['id' => (int) $u['id'], 'name' => trim($u['first_name'] . ' ' . $u['last_name']), 'first_name' => $u['first_name'], 'email' => $u['email'], 'network' => $u['network'], 'role' => $u['role'],
       'designation' => $u['designation'] !== '' ? $u['designation'] : ($seat ? seat_title($seat) . ' (Demo)' : ($u['role'] === 'envoy' ? 'WODDI Envoy (Demo)' : $u['network'] . ' member (Demo)')),
       'position' => $seat ? $seat['position_code'] : '', 'kind' => $u['role'] === 'envoy' ? 'envoy' : ($seat ? 'leader' : 'member'), 'mail_to' => $u['demo_mail_to'],
-      'has_password' => !empty($u['password_hash']), 'last_seen_at' => $u['last_seen_at'] ? $u['last_seen_at'] . 'Z' : null, 'acceptance' => $seat['acceptance'] ?? ''];
+      'has_password' => !empty($u['password_hash']), 'last_seen_at' => $u['last_seen_at'] ?: null, 'acceptance' => $seat['acceptance'] ?? ''];
   }, rows('SELECT * FROM users WHERE is_demo=1 ORDER BY id'));
 }

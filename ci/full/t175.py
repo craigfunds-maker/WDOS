@@ -86,6 +86,17 @@ try:
     A.screenshot(path=SHOTS+'/8-demo-dashboard.png')
     A.click('button:has-text("Back to HQ")'); A.wait_for_selector('text=WDOS demo', timeout=10000); A.wait_for_timeout(1500)
     chk('Back to HQ returns to the HQ account on the demo page', 'Open Mfon' in A.inner_text('body') and A.locator('button:has-text("Back to HQ")').count()==0)
+    A.click('button:has-text("Make logins for all testers")'); A.wait_for_selector('text=Logins to send to the testers', timeout=10000); A.wait_for_timeout(600)
+    cards=A.locator('a:has-text("Send on WhatsApp")'); href=cards.first.get_attribute('href') or ''
+    from urllib.parse import unquote
+    chk('six logins are shown, each with a WhatsApp message holding the email and password', cards.count()==6 and '@wdos-demo.test' in unquote(href) and 'Password: ' in unquote(href), (cards.count(), unquote(href)[:200]))
+    A.context.grant_permissions(['clipboard-read','clipboard-write']); A.click('button:has-text("Copy all the logins")'); A.wait_for_timeout(400)
+    clip=A.evaluate("navigator.clipboard.readText()")
+    chk('Copy all puts every login on the clipboard', clip.count('@wdos-demo.test')==6 and clip.count('Password: ')==6, clip[:200])
+    A.screenshot(path=SHOTS+'/9-demo-logins.png', full_page=True)
+    chk('no card says Invalid Date', 'Invalid Date' not in A.inner_text('body'))
+    A.click('button:has-text("Make logins for all testers")'); A.wait_for_timeout(300)
+    chk('making them again asks for a second tap (logins already sent stop working)', 'Tap again' in A.inner_text('body'))
     br.close()
   chk('no page errors', not errors, errors[:3])
   errs=[l for l in open('/tmp/php81.log').read().splitlines() if 'PHP Warning' in l or 'Fatal' in l]; chk('no PHP warnings', not errs, errs[:3])
