@@ -12,7 +12,7 @@ class H(BaseHTTPRequestHandler):
         if p.endswith('/sessions/new'): return 201,{'sessionId':uuid.uuid4().hex}
         if p.endswith('/tracks/new'):
             if b.get('sessionDescription'): return 200,{'sessionDescription':{'type':'answer','sdp':'v=0 mock-answer'},'tracks':[{'mid':t.get('mid'),'trackName':t.get('trackName')} for t in b.get('tracks',[])]}
-            return 200,{'requiresImmediateRenegotiation':True,'sessionDescription':{'type':'offer','sdp':'v=0 mock-offer'},'tracks':[{'mid':str(i+1),'trackName':t.get('trackName'),'sessionId':t.get('sessionId')} for i,t in enumerate(b.get('tracks',[]))]}
+            return 200,{'requiresImmediateRenegotiation':True,'sessionDescription':{'type':'offer','sdp':'v=0 mock-offer'},'tracks':[{'mid':str(i+1),'trackName':t.get('trackName')} for i,t in enumerate(b.get('tracks',[]))]}      # like Cloudflare: no sessionId echoed
         if p.endswith('/renegotiate'): return 200,{}
         if p.endswith('/tracks/close'): return 200,{'tracks':[{'mid':t.get('mid')} for t in b.get('tracks',[])]}
         return 404,{'errorCode':'not_found'}

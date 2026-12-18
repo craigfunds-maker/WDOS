@@ -348,13 +348,21 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/relay/pull', function ($code) {
   foreach ($want as [$pid, $name]) {
     $o = row("SELECT id, pub_session, tracks FROM live_participants WHERE id=? AND meeting_id=? AND state='in' AND pub_session<>''", [$pid, (int) $m['id']]);
     if (!$o || $pid === (int) $p['id'] || !in_array($name, explode(',', (string) $o['tracks']), true)) continue;
-    $remote[] = ['location' => 'remote', 'sessionId' => (string) $o['pub_session'], 'trackName' => $name]; $back[$o['pub_session'] . '/' . $name] = [$pid, $name];
+    $remote[] = ['location' => 'remote', 'sessionId' => (string) $o['pub_session'], 'trackName' => $name]; $back[] = [$pid, $name, (string) $o['pub_session']];
   }
   if (!$remote) return ['tracks' => [], 'offer' => null];
   [$ok, $d] = live_sfu('POST', '/sessions/' . rawurlencode($sid) . '/tracks/new', ['tracks' => $remote]);
   if (!$ok) fail(502, 'The call relay did not answer. Try again in a moment.', 'sfu');
   $tracks = [];
-  foreach ((array) ($d['tracks'] ?? []) as $x) { $k = ($x['sessionId'] ?? '') . '/' . ($x['trackName'] ?? ''); if (empty($x['errorCode']) && isset($back[$k]) && ($x['mid'] ?? '') !== '') $tracks[] = ['mid' => (string) $x['mid'], 'pid' => $back[$k][0], 'name' => $back[$k][1]]; }
+  // Cloudflare answers in the order asked and does not repeat the session: match by position (as the group calls do), and by
+  // session and name when it does give them (live test 18 Dec 2026: matching by session alone found nothing)
+  foreach (array_values((array) ($d['tracks'] ?? [])) as $i => $x) {
+    if (!empty($x['errorCode']) || ($x['mid'] ?? '') === '') continue;
+    $hit = null;
+    if (!empty($x['sessionId'])) foreach ($back as $bk) if ($bk[2] === $x['sessionId'] && $bk[1] === ($x['trackName'] ?? '')) { $hit = $bk; break; }
+    $hit ??= $back[$i] ?? null;
+    if ($hit) $tracks[] = ['mid' => (string) $x['mid'], 'pid' => $hit[0], 'name' => $hit[1]];
+  }
   return ['tracks' => $tracks, 'offer' => !empty($d['requiresImmediateRenegotiation']) ? ($d['sessionDescription'] ?? null) : null];
 });
 route('POST', '/live/r/([a-z0-9-]{6,16})/relay/answer', function ($code) {
