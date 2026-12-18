@@ -614,7 +614,8 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       if (!startedAt && r.started_at) startedAt = new Date(r.started_at);
       for (const e of r.events) { last = Math.max(last, e.id); handle(e); }
       endBtn.firstChild.textContent = t(host() ? 'End' : 'Leave'); boBtn.hidden = !host(); recBtn.hidden = !host() || M.can_record === false;      // v109.126: only where recording is switched on
-      layout(); paintPanel(); serial(syncMedia);
+      // the Polls and Breakout panels repaint from their own data when it changes; repainting them on every beat wiped what the host was typing
+      layout(); if (panel !== 'polls' && panel !== 'bo') paintPanel(); serial(syncMedia);
     } catch (e) {
       if (e.status === 410) return exit(t('This meeting has ended.'));
       if (e.status === 401) { if (rejoin) { try { const nj = await rejoin(); api = liveApi(code, nj.token); me.pid = nj.pid; serial(reconnect); } catch { exit(t('You were disconnected. Join again from the link.')); } } return; }
