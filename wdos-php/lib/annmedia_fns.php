@@ -90,6 +90,7 @@ function ann_mark(int $annId, int $uid, int $fileId = 0, bool $finished = false)
   q('INSERT INTO announcement_reads (announcement_id,user_id,file_id,first_at,last_at,times,finished_at) VALUES (?,?,?,?,?,1,?)
      ON DUPLICATE KEY UPDATE last_at=VALUES(last_at), times=times+' . ($finished ? '0' : '1') . ', finished_at=COALESCE(finished_at, VALUES(finished_at))',
     [$annId, $uid, $fileId, $t, $t, $finished ? $t : null]);
+  if (function_exists('eng_event')) eng_event('announcement', $annId, $uid, $fileId ? 'file' : 'seen', $fileId ? (string) $fileId : '');      // v109.124
 }
 
 /* ---- reading a Word document inside WDOS ---- */

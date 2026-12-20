@@ -46,4 +46,6 @@ echo "== t154 structure, chapters, Monthly Report, HQ tasks, AI oversight"; run 
 echo "== t172 WDOS Live: scheduling, room, relay, attendance, minutes (stand-in AI and relay)"; run t172.py
 echo "== t174 WDOS Live polls, breakout rooms, recording; WDOS demo accounts"; run t174.py
 echo "== t175 browser: polls, breakout rooms, recording, delete a meeting, the WDOS demo page"; run t175.py
+echo "== t176 announcements: big video, captions, polls, forms, groups, translation, tracked email, engagement reports, gentle follow-up"; run t176.py
+echo "== t177 browser: compose with video, captions, poll, form; leader in French; engagement report"; run t177.py
 echo "suites failed: $fails"; exit $fails

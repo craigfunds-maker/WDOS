@@ -66,6 +66,9 @@ final class Ai {
       // v109.121: 'meeting' is a WDOS Live meeting whose room tells everyone it is transcribed for the minutes. It may use the free
       // lanes, unredacted (the minutes need the speakers' names), while HQ keeps the setting live_ai_minutes on.
       if ($class === 'meeting') { if ((function_exists('policy') ? (policy('live_ai_minutes') ?: 'on') : 'on') === 'off') continue; $out[$name] = $l + ['redact' => false]; continue; }
+      // v109.124: 'broadcast' is what WODDI HQ publishes to its own networks (an announcement, the Founder's video and its captions).
+      // It is written to be read by everyone it is sent to, so no names are removed before it is translated or transcribed.
+      if ($class === 'broadcast') { $out[$name] = $l + ['redact' => false]; continue; }
       if ($class === 'sensitive' && !$l['paid']) continue;
       if ($class === 'text' && !$l['paid'] && $rule === 'off') continue;
       $out[$name] = $l + ['redact' => $class !== 'aggregate' && !$l['paid']];
@@ -122,12 +125,12 @@ final class Ai {
 
   /** Speech to text. A voice is identifiable, so this is the sensitive class: paid lanes only. Not used by a screen yet. */
   public static function transcribe(string $feature, string $bytes, string $mime, string $lang = '', array $o = []): array {
-    $class = ($o['class'] ?? '') === 'meeting' ? 'meeting' : 'sensitive';      // v109.121: WDOS Live meetings
+    $class = in_array($o['class'] ?? '', ['meeting', 'broadcast'], true) ? $o['class'] : 'sensitive';      // v109.121: WDOS Live meetings; v109.124: HQ's broadcast videos
     if ($why = self::refuse($class)) return ['ok' => false, 'reason' => $why];
     $last = 'no_lane';
     foreach (self::allowed($class) as $name => $l) {
-      if ($l['stt'] === '') continue; $t0 = microtime(true);
-      if ($name === 'cloudflare') { [$code, $j, $err] = self::post(str_replace('/ai/v1', '/ai/run/', $l['base']) . $l['stt'], $l['key'], ['audio' => base64_encode($bytes)] + ($lang ? ['language' => $lang] : []), 60); $txt = is_array($j) ? (string) ($j['result']['text'] ?? '') : ''; }
+      if ($l['stt'] === '') continue; $t0 = microtime(true); $segs = [];
+      if ($name === 'cloudflare') { [$code, $j, $err] = self::post(str_replace('/ai/v1', '/ai/run/', $l['base']) . $l['stt'], $l['key'], ['audio' => base64_encode($bytes)] + ($lang ? ['language' => $lang] : []), 60); $txt = is_array($j) ? (string) ($j['result']['text'] ?? '') : ''; $segs = is_array($j) && is_array($j['result']['segments'] ?? null) ? $j['result']['segments'] : []; }
       else {
         $tmp = tempnam(sys_get_temp_dir(), 'wdos'); file_put_contents($tmp, $bytes); $ch = curl_init($l['base'] . '/audio/transcriptions');
         curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_HTTPHEADER => $l['key'] !== '' ? ['Authorization: Bearer ' . cfg($l['key'])] : [], CURLOPT_POSTFIELDS => ['model' => $l['stt'], 'file' => new CURLFile($tmp, $mime, 'voice'), 'response_format' => 'json'] + ($lang ? ['language' => $lang] : []), CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60]);
@@ -136,7 +139,9 @@ final class Ai {
       $ms = (int) round((microtime(true) - $t0) * 1000);
       if (trim($txt) === '') { $last = $err ?: 'no words heard'; self::log($feature, 'stt', $name, (string) $l['stt'], $ms, false, $last, strlen($bytes), 0, $o['user_id'] ?? null); continue; }
       self::log($feature, 'stt', $name, (string) $l['stt'], $ms, true, '', strlen($bytes), mb_strlen($txt), $o['user_id'] ?? null);
-      return ['ok' => true, 'text' => trim($txt), 'lane' => $name, 'model' => (string) $l['stt']];
+      $sg = [];      // v109.124: timed pieces of speech, when the lane gives them (Cloudflare does), for video captions
+      foreach (($segs ?? []) as $x) if (is_array($x) && isset($x['start'], $x['end']) && trim((string) ($x['text'] ?? '')) !== '') $sg[] = ['start' => (float) $x['start'], 'end' => (float) $x['end'], 'text' => trim((string) $x['text'])];
+      return ['ok' => true, 'text' => trim($txt), 'lane' => $name, 'model' => (string) $l['stt'], 'segments' => $sg];
     }
     return ['ok' => false, 'reason' => 'all_failed', 'detail' => $last];
   }

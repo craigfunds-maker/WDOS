@@ -195,11 +195,12 @@ route('POST', '/hq/members/(\\d+)/details', function ($id) {
 });
 
 route('GET', '/hq/announcements', function () {
-  require_hq();
+  $u = require_hq();
   $items = rows("SELECT a.*, CONCAT(u.first_name,' ',u.last_name) author, (SELECT COUNT(*) FROM announcement_acks k WHERE k.announcement_id=a.id) acks,
                                   (SELECT GROUP_CONCAT(t.lang ORDER BY t.lang) FROM announcement_texts t WHERE t.announcement_id=a.id) langs FROM announcements a JOIN users u ON u.id=a.author_id ORDER BY a.id DESC LIMIT 30");
   if (function_exists('ann_files')) foreach ($items as &$it) {        // v109.111: files and how many have seen and opened it
     $it['files'] = ann_files((int) $it['id']);
+    if (function_exists('ann_extras')) { $it += ann_extras($u, (int) $it['id']); $it['tracked'] = (bool) val("SELECT 1 FROM eng_items WHERE kind='announcement' AND ref_id=?", [(int) $it['id']]); }      // v109.124
     try { $it['seen'] = (int) val('SELECT COUNT(DISTINCT user_id) FROM announcement_reads WHERE announcement_id=?', [(int) $it['id']]);
           $it['opened'] = (int) val('SELECT COUNT(DISTINCT user_id) FROM announcement_reads WHERE announcement_id=? AND file_id>0', [(int) $it['id']]); } catch (PDOException $e) { $it['seen'] = $it['opened'] = 0; }
   } unset($it);
@@ -226,6 +227,7 @@ route('POST', '/hq/announcements/(\d+)/delete', function ($id) {
   foreach (['announcement_texts', 'announcement_acks'] as $t) q("DELETE FROM $t WHERE announcement_id=?", [(int) $id]);
   foreach (['announcement_recipients', 'announcement_reads'] as $t) { try { q("DELETE FROM $t WHERE announcement_id=?", [(int) $id]); } catch (PDOException $e) { } }
   q("UPDATE doc_links SET removed_at=? WHERE owner_type='announcement' AND owner_id=? AND removed_at IS NULL", [now(), (int) $id]);
+  if (function_exists('ann_delete_items')) ann_delete_items((int) $id);      // v109.124: its video file, polls, form and answers, and what was recorded
   q('DELETE FROM announcements WHERE id=?', [(int) $id]);
   log_activity((int) $me['id'], null, 'announcement_deleted', $a['title']);
   return ['ok' => true];
@@ -250,7 +252,7 @@ route('GET', '/announcements', function () {
     if (!is_hq($u)) { $kept = array_map('intval', array_column(rows('SELECT DISTINCT announcement_id FROM announcement_recipients WHERE announcement_id IN (' . (implode(',', array_map('intval', array_column($items, 'id'))) ?: '0') . ')'), 'announcement_id'));
       $items = array_values(array_filter($items, fn($it) => !in_array((int) $it['id'], $kept, true) || in_array((int) $it['id'], $mine, true) || (bool) val('SELECT 1 FROM announcement_recipients WHERE announcement_id=? AND user_id=?', [(int) $it['id'], (int) $u['id']]))); }
     usort($items, fn($x, $y) => (int) $y['id'] <=> (int) $x['id']);
-    foreach ($items as &$it) $it['files'] = ann_files_for($u, (int) $it['id']); unset($it);
+    foreach ($items as &$it) { $it['files'] = ann_files_for($u, (int) $it['id']); if (function_exists('ann_extras')) $it += ann_extras($u, (int) $it['id']); } unset($it);      // v109.124: video, polls, form
   } catch (PDOException $e) { /* before migration 068 */ }
   return ['items' => $items];
 });

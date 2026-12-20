@@ -142,6 +142,7 @@ route('GET', '/live/(\d+)', function ($id) {
   $came = (bool) val('SELECT 1 FROM live_participants WHERE meeting_id=? AND user_id=? AND first_joined_at IS NOT NULL', [(int) $id, (int) $u['id']]);
   if (!$came && !live_is_invited($u, $m) && !live_can_manage($u, $m)) fail(403, 'This meeting is not one you were invited to.', 'forbidden');
   $s = live_shape($m, $u); $s['attended'] = $came;
+  if ($m['minutes_status'] === 'ready' && !is_hq($u) && function_exists('eng_event')) eng_event('minutes', (int) $id, (int) $u['id'], 'seen');      // v109.124: she opened the minutes
   return ['meeting' => $s, 'minutes' => $m['minutes_status'] === 'ready' ? live_minutes_in((int) $id, (string) ($u['lang'] ?? 'en')) : null];
 });
 

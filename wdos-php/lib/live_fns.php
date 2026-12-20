@@ -377,6 +377,10 @@ function live_finish(int $mid, bool $resend = false): string {
   }
   [$w, $p] = live_aud_where($m); $who = "(u.id=? OR $w OR u.id IN (SELECT user_id FROM live_attendance WHERE meeting_id=" . $mid . ' AND user_id IS NOT NULL))'; $ps = array_merge([(int) $m['host_id']], $p);
   $title = 'WDOS Live minutes: ' . mb_substr($m['title'], 0, 140);
+  // v109.124: the minutes are followed like any message HQ sends: who opened the email, who read them in WDOS, and a gentle follow-up
+  $tok = [];
+  if (function_exists('eng_register')) { try { eng_register('minutes', $mid, 'Minutes: ' . $m['title'], $who, $ps, (int) $m['host_id'], true);
+    foreach (rows("SELECT user_id, token FROM eng_recipients WHERE kind='minutes' AND ref_id=?", [$mid]) as $r) $tok[(int) $r['user_id']] = (string) $r['token']; } catch (PDOException $e) { error_log('[wdos minutes engagement] ' . $e->getMessage()); } }
   $GLOBALS['wdos_no_twin'] = true;
   try { $n = notify_many($who, $ps, 'meeting', $title, 'The meeting has ended and its minutes are ready. Open them to read the decisions and action points.', '#/live/' . $mid); }
   finally { $GLOBALS['wdos_no_twin'] = false; }
@@ -386,7 +390,10 @@ function live_finish(int $mid, bool $resend = false): string {
     foreach (rows("SELECT u.id, u.email, u.first_name, u.lang FROM users u WHERE u.status='active' AND u.email<>'' AND u.email NOT LIKE '%.invalid' AND $who LIMIT 5000", $ps) as $r) {
       $l = (string) $r['lang']; $html[$l] ??= live_md_html(live_minutes_in($mid, $l));
       $lw = LIVE_MAIL_WORDS[$l] ?? LIVE_MAIL_WORDS['en']; [$tt] = ($l !== 'en' && isset(LIVE_MAIL_WORDS[$l]) && function_exists('note_in') ? note_in($l, $title, 'The meeting has ended and its minutes are ready. Open them to read the decisions and action points.') : null) ?? [$title];
-      if (mail_queue($r['email'], $r['first_name'], $tt, mail_wrap($lw['dear'] . ' ' . $r['first_name'] . ',', $html[$l], $lw['Open in WDOS'], $link))) $mails++;
+      $t = $tok[(int) $r['id']] ?? '';
+      $ok = mail_queue($r['email'], $r['first_name'], $tt, mail_wrap($lw['dear'] . ' ' . $r['first_name'] . ',', $html[$l] . ($t !== '' ? eng_pixel($t) : ''), $lw['Open in WDOS'], $t !== '' ? eng_link($t) : $link));
+      if ($t !== '') q('UPDATE eng_recipients SET email_status=? WHERE kind=? AND ref_id=? AND user_id=?', [$ok ? 'queued' : 'not_sent', 'minutes', $mid, (int) $r['id']]);
+      if ($ok) $mails++;
     }
     $html['en'] ??= live_md_html(live_minutes_in($mid, 'en'));
     foreach (rows("SELECT DISTINCT p.email, p.name FROM live_participants p JOIN live_attendance a ON a.participant_id=p.id WHERE p.meeting_id=? AND p.user_id IS NULL AND p.email<>''", [$mid]) as $g)

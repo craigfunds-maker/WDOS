@@ -26,6 +26,9 @@ require __DIR__ . '/../lib/photos.php';
 require __DIR__ . '/../lib/journey_fns.php';
 require __DIR__ . '/../lib/amend_fns.php';
 require __DIR__ . '/../lib/annmedia_fns.php';     // v109.111: files on messages to the networks, read tracking
+require __DIR__ . '/../lib/eng_fns.php';          // v109.124: who engages with what HQ sends; reports, gentle follow-up
+require __DIR__ . '/../lib/annvideo_fns.php';     // v109.124: large videos with captions in each leader's language
+require __DIR__ . '/../lib/annitems_fns.php';     // v109.124: polls and forms on announcements, translation
 require __DIR__ . '/../lib/v120_fns.php';
 require __DIR__ . '/../lib/demo_fns.php';        // v109.122: the WDOS demo (HQ staff test every feature as volunteers)
 require __DIR__ . '/../lib/live_fns.php';
@@ -487,6 +490,8 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
 /* ------------------------------------------------------------ dashboards -- */
 require __DIR__ . '/../lib/inspire.php';
 require __DIR__ . '/../lib/annmedia.php';
+require __DIR__ . '/../lib/annvideo.php';
+require __DIR__ . '/../lib/eng.php';
 require __DIR__ . '/../lib/v120.php';
 require __DIR__ . '/../lib/live.php';            // v109.121: WDOS Live routes
 require __DIR__ . '/../lib/live_extra.php';

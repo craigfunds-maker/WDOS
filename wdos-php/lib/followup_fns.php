@@ -83,7 +83,8 @@ function followup_automations(array &$done): void {
 
   /* 4. announcements not yet read two days after they went out */
   try {
-    foreach (rows("SELECT * FROM announcements WHERE kind='announcement' AND sent_at BETWEEN ? AND ?", [gmdate('Y-m-d H:i:s', $now - 7 * 86400), gmdate('Y-m-d H:i:s', $now - 2 * 86400)]) as $a) {
+    // v109.124: a message followed by the engagement tracker has its own gentle follow-up (eng_followups), so it is skipped here
+    foreach (rows("SELECT * FROM announcements a WHERE a.kind='announcement' AND a.sent_at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM eng_items i WHERE i.kind='announcement' AND i.ref_id=a.id)", [gmdate('Y-m-d H:i:s', $now - 7 * 86400), gmdate('Y-m-d H:i:s', $now - 2 * 86400)]) as $a) {
       if (!claim_send('ann_fu_' . $a['id'])) continue;
       [$w, $p] = audience_where($a);
       $where = "($w) AND u.id<>? AND NOT EXISTS (SELECT 1 FROM announcement_acks k WHERE k.announcement_id=? AND k.user_id=u.id)"; $wp = array_merge($p, [(int) $a['author_id'], (int) $a['id']]);
@@ -93,6 +94,10 @@ function followup_automations(array &$done): void {
       $done['ann_fu_' . $a['id']] = $n . ' reminded';
     }
   } catch (PDOException $e) { error_log('[wdos followup announcements] ' . $e->getMessage()); }
+
+  /* 5. v109.124: what HQ sent and too few have done (announcements, meeting minutes), and the captions still to translate */
+  if (function_exists('eng_followups')) eng_followups($done);
+  if (function_exists('av_cron')) av_cron($done);
 }
 
 /** v109.3 self-governance: WDOS watches itself. Runs from the same timer.

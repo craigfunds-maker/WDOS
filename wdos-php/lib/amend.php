@@ -293,6 +293,7 @@ route('GET', '/hq/delivery', function () {
 route('POST', '/announcements/(\d+)/ack', function ($id) {
   $u = require_user(); if (!val('SELECT 1 FROM announcements WHERE id=? AND sent_at IS NOT NULL', [(int) $id])) fail(404, 'That announcement was not found.', 'not_found');
   q('INSERT IGNORE INTO announcement_acks (announcement_id,user_id,acked_at) VALUES (?,?,?)', [(int) $id, (int) $u['id'], now()]);
+  if (function_exists('eng_event')) eng_event('announcement', (int) $id, (int) $u['id'], 'confirmed');      // v109.124
   return ['ok' => true];
 });
 

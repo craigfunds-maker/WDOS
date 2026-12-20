@@ -406,6 +406,9 @@ function audience_from_request(array $me): array {
   $a['state'] = str_in('state', 120); $a['lga'] = str_in('lga', 120); $a['community'] = str_in('community', 120);
   if ((int) ($b['chapter'] ?? 0)) $a['chapter'] = (int) $b['chapter'];
   if (preg_match('/^[a-z]{2,3}$/', (string) ($b['lang'] ?? ''))) $a['lang'] = $b['lang'];
+  // v109.124: HQ may send to any mix of WGMN or WNNN leaders or members, envoys and HQ staff; this replaces "network" and "who"
+  $a['groups'] = $hq && function_exists('eng_groups_in') ? eng_groups_in($b['groups'] ?? []) : [];
+  if ($a['groups']) { $a['network'] = 'ALL'; $a['role'] = 'all'; }
   if ($seat) {                                              // a leader's audience can only narrow inside her own scope
     $a['network'] = $seat['network']; $a['country'] = $seat['unit_country']; $lvl = $seat['position_level'];
     if (!empty($seat['chapter_id'])) $a['chapter'] = (int) $seat['chapter_id'];
@@ -418,6 +421,7 @@ function audience_from_request(array $me): array {
   $w = ["u.status='active'"]; $p = [];
   if ($a['network'] !== 'ALL') { $w[] = 'u.network=?'; $p[] = $a['network']; }
   if ($a['role'] === 'leaders') $w[] = 'EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL)';
+  if ($a['groups']) { [$gw, $gp] = eng_groups_where($a['groups']); $w[] = $gw; array_push($p, ...$gp); }
   if ($a['country']) { $w[] = 'u.country_code=?'; $p[] = $a['country']; }
   if ($a['state'] !== '') { $w[] = 'u.state_region=?'; $p[] = $a['state']; }
   if ($a['lga'] !== '') { $w[] = 'u.lga=?'; $p[] = $a['lga']; }
@@ -435,6 +439,7 @@ function audience_where(array $a): array {
   $w = ["u.status='active'"]; $p = [];
   if ($a['audience_network'] !== 'ALL') { $w[] = 'u.network=?'; $p[] = $a['audience_network']; }
   if ($a['audience_role'] === 'leaders') $w[] = 'EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL)';
+  if (($a['audience_groups'] ?? '') !== '' && function_exists('eng_groups_where')) { [$gw, $gp] = eng_groups_where(eng_groups_in($a['audience_groups'])); if ($gw !== '') { $w[] = $gw; array_push($p, ...$gp); } }
   if ($a['audience_country']) { $w[] = 'u.country_code=?'; $p[] = $a['audience_country']; }
   foreach (['audience_state' => 'u.state_region', 'audience_lga' => 'u.lga', 'audience_community' => 'u.community', 'audience_lang' => 'u.lang'] as $k => $col) if ((string) $a[$k] !== '') { $w[] = "$col=?"; $p[] = $a[$k]; }
   if ($a['audience_chapter']) { $w[] = 'u.chapter_id=?'; $p[] = (int) $a['audience_chapter']; }
@@ -446,16 +451,31 @@ function announcement_deliver(int $id): int {
   if (q('UPDATE announcements SET sent_at=? WHERE id=? AND sent_at IS NULL', [now(), $id])->rowCount() === 0) return 0;      // another request sent it
   [$w, $p] = audience_where($a); $texts = [];
   if (function_exists('ann_snapshot')) { try { ann_snapshot($id, $w, $p); } catch (PDOException $e) { error_log('[wdos] recipients list: ' . $e->getMessage()); } }
-  foreach (rows('SELECT lang, title, body FROM announcement_texts WHERE announcement_id=?', [$id]) as $t) $texts[$t['lang']] = [$t['title'], mb_substr($t['body'], 0, 240)];
-  $n = notify_many($w, $p, 'announcement', $a['title'], mb_substr($a['body'], 0, 240), '#/announcements/' . $id, $texts);
+  // v109.124: the list of who it went to, with what each one does with it; then the message in the languages they read
+  $eng = function_exists('eng_register');
+  if ($eng) { try { eng_register('announcement', $id, (string) $a['title'], $w, $p, (int) $a['author_id'], (int) ($a['smart_followup'] ?? 0) === 1);
+    if ((int) ($a['auto_translate'] ?? 0) === 1) { $need = []; foreach (rows('SELECT DISTINCT langs FROM eng_recipients WHERE kind=? AND ref_id=?', ['announcement', $id]) as $r) foreach (explode(',', (string) $r['langs']) as $l) if ($l !== '' && $l !== 'en') $need[$l] = true;
+      ann_translate_stored($id, array_keys($need)); }
+  } catch (PDOException $e) { error_log('[wdos engagement] ' . $e->getMessage()); $eng = false; } }
+  foreach (rows('SELECT lang, title, body FROM announcement_texts WHERE announcement_id=?', [$id]) as $t) $texts[$t['lang']] = [$t['title'], mb_substr($t['body'] !== '' ? $t['body'] : $t['title'], 0, 240)];
+  $GLOBALS['wdos_no_twin'] = $eng && !empty($a['by_email']);      // its own tracked email goes below; otherwise the usual email copy (leaders and envoys) still goes
+  try { $n = notify_many($w, $p, 'announcement', $a['title'], mb_substr($a['body'] !== '' ? $a['body'] : $a['title'], 0, 240), '#/announcements/' . $id, $texts); } finally { $GLOBALS['wdos_no_twin'] = false; }
   q('UPDATE announcements SET recipients=? WHERE id=?', [$n, $id]);
-  if (!empty($a['by_email']) && function_exists('mail_many')) mail_many($w, $p, $a['title'], mb_substr($a['body'], 0, 1500), '#/announcements/' . $id, $texts);
+  if (!empty($a['by_email'])) {
+    if ($eng) { [, , , $button] = eng_goal('announcement', $id); eng_mail_all('announcement', $id, eng_texts('announcement', $id), $button); }
+    elseif (function_exists('mail_many')) mail_many($w, $p, $a['title'], mb_substr($a['body'], 0, 1500), '#/announcements/' . $id, $texts);
+  }
   return $n;
 }
 function announcement_send(array $me): array {
-  $title = str_in('title', 160); $text = str_in('body', 4000);
-  if (mb_strlen($title) < 3 || mb_strlen($text) < 3) fail(422, 'Write a title and a message.', 'empty');
-  [$a] = audience_from_request($me);
+  $title = str_in('title', 160); $text = str_in('body', 4000); $b = body(); $hq = is_hq($me);
+  // v109.124: a video, polls and a form may go with the message or alone (then the title is enough)
+  $video = $hq && is_array($b['video'] ?? null) && (int) ($b['video']['id'] ?? 0) ? $b['video'] : null;
+  $polls = $hq && function_exists('ann_polls_in') ? ann_polls_in((array) ($b['polls'] ?? [])) : []; $form = $hq && function_exists('ann_form_in') ? ann_form_in($b['form'] ?? null) : null;
+  $items = $video || $polls || $form;
+  if (mb_strlen($title) < 3 || (!$items && mb_strlen($text) < 3)) fail(422, $items ? 'Write a title.' : 'Write a title and a message.', 'empty');
+  [$a, $aw, $ap] = audience_from_request($me);
+  if (!$hq || !$a['groups'] ? false : !(int) val("SELECT COUNT(*) FROM users u LEFT JOIN org_units ou ON ou.id=u.org_unit_id WHERE ($aw)", $ap)) fail(422, 'Nobody matches the groups and places you chose.', 'audience');
   $tone = in_array(body()['tone'] ?? '', ['celebration', 'gratitude', 'courage', 'calm', 'growth', 'purpose'], true) ? body()['tone'] : '';
   $when = null; $raw = trim((string) (body()['scheduled_at'] ?? ''));
   if ($raw !== '') { $ts = strtotime($raw); if (!$ts || $ts < time() - 60) fail(422, 'Choose a time in the future, or leave it empty to send now.', 'scheduled_at'); if ($ts > time() + 60) $when = gmdate('Y-m-d H:i:s', $ts); }
@@ -466,6 +486,10 @@ function announcement_send(array $me): array {
     if ($lt !== '' && $lb !== '') q('INSERT INTO announcement_texts (announcement_id,lang,title,body) VALUES (?,?,?,?)', [$id, $l, $lt, $lb]);
   }
   if (function_exists('ann_attach')) ann_attach($id, $me);      // v109.111: documents, pictures, audio and video
+  if ($hq && function_exists('ann_save_items')) {      // v109.124
+    ann_save_items($id, $me, $video, $polls, $form);
+    try { q('UPDATE announcements SET audience_groups=?, smart_followup=?, auto_translate=? WHERE id=?', [implode(',', $a['groups']), array_key_exists('smart', $b) && !$b['smart'] ? 0 : 1, array_key_exists('translate', $b) && !$b['translate'] ? 0 : 1, $id]); } catch (PDOException $e) { /* before migration 072 */ }
+  }
   if (!empty(body()['by_email'])) { try { q('UPDATE announcements SET by_email=1 WHERE id=?', [$id]); } catch (PDOException $e) { /* before migration 028 */ } }
   if ((body()['kind'] ?? '') === 'newsletter' && is_hq($me)) { try { q("UPDATE announcements SET kind='newsletter' WHERE id=?", [$id]); } catch (PDOException $e) { /* before migration 021 */ } }
   log_activity((int) $me['id'], null, $when ? 'announcement_scheduled' : 'announcement', $title);

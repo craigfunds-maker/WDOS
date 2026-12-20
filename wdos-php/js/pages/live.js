@@ -208,7 +208,7 @@ async function detail(root, id) {
           h('button', { class: 'btn btn--s', type: 'button', style: 'margin-top:8px', onclick: async () => { try { await api('/hq/live/' + m.id + '/minutes', { md: ed.value, send: 1 }); toast(t('Corrected minutes sent to everyone invited.'), '', 'ok'); paintMin(ed.value); } catch (x) { toast(t(x.message), '', 'error'); } } }, t('Save and send again')));
       }
     };
-    root.append(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: t('Minutes') }), hq && d.minutes_sent ? h('small', { class: 'muted', text: tf('Sent to {1} people', fmt(d.minutes_sent)) }) : null), mc));
+    root.append(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: t('Minutes') }), hq && d.minutes_sent ? h('small', { class: 'muted', text: tf('Sent to {1} people', fmt(d.minutes_sent)) }) : null, hq && d.minutes_sent ? h('a', { class: 'btn btn--quiet btn--s', href: `#/hq/engagement/minutes/${m.id}` }, icon('chart', 15), ' ', t('Who read them')) : null),      /* v109.124 */ mc));
     paintMin(minutesMd);
   }
   // v109.122: recordings and poll results

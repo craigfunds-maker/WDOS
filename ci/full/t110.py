@@ -52,7 +52,8 @@ try:
     chk('the announcement is emailed to the leader', mails('WDOS: Leaders meeting on Friday%')==1, sql("select to_email from mail_outbox where subject like '%Leaders meeting%'"))
     r=hq.post(B+'/hq/announcements',json={'title':'In the app only','body':'Not emailed.','network':'ALL','role':'leaders'}); chk('without the email box, leaders still get it by email (v109.44: leaders and envoys get every announcement by email)', mails('WDOS: In the app only%')==1)
     sql(f"update announcements set sent_at=utc_timestamp() - interval 3 day where id={aid}"); tick()
-    chk('unread after 2 days: reminder in the app and by email', notes('Reminder: Leaders meeting on Friday%')==1 and mails('WDOS: Reminder: Leaders meeting%')==1)
+    # v109.124: the gentle follow-up words it as "In case you missed it" (and goes only to those who have not opened it)
+    chk('unread after 2 days: reminder in the app and by email', notes('%n case you missed it: Leaders meeting on Friday%')==1 and mails('WDOS: In case you missed it: Leaders meeting%')==1, (sql(f"select title from notifications where user_id={lid} order by id desc limit 3"), sql("select subject from mail_outbox where to_email='leader.t110@wdos-mail.org' order by id desc limit 3")))
     ld.post(B+f'/announcements/{aid}/ack',json={})
     # ---- self-governance
     mid2=ld.post(B+'/meet-requests',json=dict(form,title='Waiting too long')).json()['id']

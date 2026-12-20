@@ -59,6 +59,18 @@ class H(BaseHTTPRequestHandler):
             d=b'{"messageId":"mock"}'; self.send_response(201); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
         if self.path.endswith('/chat/completions'):
             sysm=b['messages'][0]['content']; usr=b['messages'][1]['content']
+            def _reply(content):
+                d=json.dumps({'choices':[{'message':{'role':'assistant','content':content}}]}).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d)
+            if 'You translate a message that WODDI HQ sends' in sysm:      # v109.124: announcement, polls and form
+                lang=sysm.split('from English into ')[1].split('.')[0]; tag='['+lang[:2].upper()+'] '
+                def tr(x): return {k:tr(v) for k,v in x.items()} if isinstance(x,dict) else ([tr(v) for v in x] if isinstance(x,list) else (tag+x if isinstance(x,str) and x else x))
+                _reply(json.dumps(tr(json.loads(usr)),ensure_ascii=False)); return
+            if 'You translate the captions of a video' in sysm:      # v109.124
+                lang=sysm.split(' into ')[1].split('.')[0]; src=json.loads(usr)
+                if open('/tmp/aimock.mode').read().strip()=='short': src=src[:-1]      # a misaligned answer: WDOS must not guess
+                _reply(json.dumps(['['+lang[:2].upper()+'] '+x for x in src],ensure_ascii=False)); return
+            if 'Translate this caption line of a WODDI video' in sysm:
+                lang=sysm.split(' into ')[1].split('.')[0]; _reply('['+lang[:2].upper()+'] '+usr); return
             if 'words printed on a WODDI meeting flier into' in sysm:
                 lang=sysm.split('flier into ')[1].split('.')[0]; src=json.loads(usr)
                 out=json.dumps([('['+lang[:2].upper()+'] '+x) for x in src],ensure_ascii=False)
