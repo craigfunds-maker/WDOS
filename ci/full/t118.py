@@ -26,7 +26,10 @@ c=m.get(B+'/inspiration/today?lang=en').json(); chk('member sees a thought for t
 chk('one card at a time (member)', len(c['cards'])==1, c)
 c=ld.get(B+'/inspiration/today?lang=en').json(); wd=(datetime.datetime.now(datetime.UTC)+datetime.timedelta(hours=1)).isoweekday()
 chk('one card at a time (leader)', len(c['cards'])==1, c)
-chk('leader: the week\'s message on Monday, the thought for today on other days', c['cards'][0]['kind']==('weekly' if wd==1 else 'daily'), c)
+# the weekly series is finite (13 weeks from 14 Sep 2026): on a Monday past its end the leader gets the thought for today
+lagos=(datetime.datetime.now(datetime.UTC)+datetime.timedelta(hours=1)).date(); wk=(lagos-datetime.date.fromisoformat(sql("select coalesce((select v from app_settings where k='weekly_start'),'2026-09-14')"))).days//7+1
+has_week=sql(f"select count(*) from hq_messages where kind='weekly' and seq={wk} and network='{c['cards'][0]['network']}'")!='0'
+chk('leader: the week\'s message on Monday, the thought for today on other days', c['cards'][0]['kind']==('weekly' if wd==1 and has_week else 'daily'), c)
 # 3. scheduled sends: Monday 08:00 Lagos, with a birthday today
 today=datetime.datetime.now(datetime.UTC).replace(tzinfo=None)+datetime.timedelta(hours=1)
 sql(f"update users set dob='1985-11-23', email='bday.t118@wdos-mail.org' where email='leader@test.local'")   # v109.44: WDOS's day (the cron's test date), as for every other send
