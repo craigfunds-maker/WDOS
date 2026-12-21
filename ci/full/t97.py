@@ -20,7 +20,7 @@ def reg(net='WGMN', community='Maitama', lga='AMAC', email=True, **kw):
     if email: b['email']=f'a{n[0]}@example.org'
     b.update(kw); r=s.post(B+'/auth/register',json=b); return s,r
 # policy
-p=hq.get(B+'/policy').json(); chk('policy lists rules', len(p['rules'])==23 and len(p['decisions'])==14 and [r for r in p['rules'] if r['key']=='chapter_capacity'][0]['value']=='50', p)
+p=hq.get(B+'/policy').json(); chk('policy lists rules', len(p['rules'])==24 and len(p['decisions'])==14 and [r for r in p['rules'] if r['key']=='chapter_capacity'][0]['value']=='50', p)
 chk('policy rejects bad', hq.post(B+'/policy',json={'key':'chapter_capacity','value':'10'}).status_code==422)
 chk('policy open unlock', hq.post(B+'/policy',json={'key':'journey_unlock','value':'open','note':'test'}).ok)
 # registration without email or OTP, PIN

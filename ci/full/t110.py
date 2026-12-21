@@ -48,6 +48,9 @@ try:
     chk('unread for a day: reminded in the app and by email', notes('Unread message from%')==1 and mails('WDOS: Unread message from%')==1, sql('select released_at from dm_batches'))
     tick(); chk('the message reminder goes once', notes('Unread message from%')==1)
     # ---- announcements by email, and the reminder
+    # v109.126: gentle reminders go only where HQ switched them on and she said yes
+    sql("insert into privacy_switches (feature,country_code,state,updated_at) values ('reminders','','on',utc_timestamp()) on duplicate key update state='on'")
+    sql(f"insert into consents (user_id,purpose,granted,notice_version,source,created_at) values ({lid},'reminders',1,'t','test',utc_timestamp())")
     r=hq.post(B+'/hq/announcements',json={'title':'Leaders meeting on Friday','body':'All leaders meet on Friday at 4pm.','network':'ALL','role':'leaders','by_email':True}); chk('HQ sends an announcement by email too', r.ok, r.text)
     aid=int(sql("select max(id) from announcements"))
     chk('the announcement is emailed to the leader', mails('WDOS: Leaders meeting on Friday%')==1, sql("select to_email from mail_outbox where subject like '%Leaders meeting%'"))

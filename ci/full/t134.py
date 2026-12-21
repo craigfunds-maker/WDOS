@@ -26,6 +26,7 @@ r=hq.post(B+'/hq/envoys',json={'first_name':'Bday','last_name':'Envoy','email':f
 EM=f'bd.{X}@wdos-mail.org'
 env=login(f'bd.{X}@example.org', r.json()['temporary_password']); eid=int(sql(f"select id from users where email='bd.{X}@example.org'"))
 sql(f"update users set email='{EM}' where id={eid}")
+sql(f"insert into consents (user_id,purpose,granted,notice_version,source,created_at) values ({eid},'photo_publication',1,'t','test',utc_timestamp())")      # v109.126: her photo only with her yes
 me=env.get(B+'/me').json()['user']; chk('no birthday yet: she is asked for it on her dashboard', not me.get('dob'))
 envjs=requests.get('http://localhost:8080/js/pages/envoy.js').text
 chk('envoy dashboard carries the birthday question, the photo card and the birthday card', "u.dob ? '' : birthdayAsk()" in envjs and 'photoNudge(u)' in envjs and 'birthdayCard()' in envjs)
