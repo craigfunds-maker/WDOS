@@ -27,5 +27,5 @@
 ## Open decisions for WODDI (the policy states the defaults below until the Founder decides)
 - Grace period 14 days; closed memberships kept 24 months; tracking 24 months; read notifications 12 months.
 - Meeting recordings have no automatic keeping period yet (HQ deletes them). Decide one, for example 12 months.
-- The contact address is still woddingo@gmail.com. An @thewoddi.org privacy address and a named data protection officer are recommended.
+- Decided (Azeez, 21 Dec 2026): woddingo@gmail.com is the privacy contact for all requests. It is named in the Contact section of every language. A named data protection officer is still to be decided.
 - WODDI's registered address and, where required, local representatives and regulator registrations (for example Nigeria's NDPC) follow from the global expansion legal research.
