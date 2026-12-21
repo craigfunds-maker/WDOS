@@ -119,4 +119,4 @@ try:
   chk('no long dashes in the text', '—' not in pg)
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
-print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)
+print(f'\n{ok} passed, {bad} failed'); print('FAILURES', bad); raise SystemExit(1 if bad else 0)
