@@ -15,6 +15,7 @@ require __DIR__ . '/../lib/agenda_fns.php';       // v109.85: the agenda in each
 require __DIR__ . '/../lib/documents_fns.php';
 require __DIR__ . '/../lib/seattrack_fns.php';
 require __DIR__ . '/../lib/staffadmin_fns.php';
+require __DIR__ . '/../lib/erase_fns.php';        // v109.125: before sign-in, so signing in cancels a pending deletion; the timer uses it too
 require __DIR__ . '/../lib/opsfw_fns.php';
 require __DIR__ . '/../lib/cohortdrive_fns.php';   // v109.109: Institute cohort referral drive
 require __DIR__ . '/../lib/world_fns.php';        // v109.71: the 197 countries, five levels, coverage
@@ -484,6 +485,7 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   if (function_exists('fw_auto_seat_due')) try { fw_auto_seat_due(); } catch (Throwable $e) { error_log('[wdos auto-seat] ' . $e->getMessage()); }       // v109.120: also when no one is signed in
   if (function_exists('ld_nudge_tick')) try { ld_nudge_tick(); } catch (Throwable $e) { error_log('[wdos repository reminders] ' . $e->getMessage()); }
   if (function_exists('live_automations')) live_automations($auto);      // v109.121: WDOS Live countdown, empty rooms, minutes
+  if (function_exists('erase_automations')) try { erase_automations($auto); } catch (Throwable $e) { error_log('[wdos erase] ' . $e->getMessage()); }   // v109.125
   out(['ok' => true, 'automations' => $auto, 'push' => push_drain(150), 'time' => now()]);
 }
 
@@ -492,6 +494,7 @@ require __DIR__ . '/../lib/inspire.php';
 require __DIR__ . '/../lib/annmedia.php';
 require __DIR__ . '/../lib/annvideo.php';
 require __DIR__ . '/../lib/eng.php';
+require __DIR__ . '/../lib/erase.php';            // v109.125: delete my account and data; keeping periods
 require __DIR__ . '/../lib/v120.php';
 require __DIR__ . '/../lib/live.php';            // v109.121: WDOS Live routes
 require __DIR__ . '/../lib/live_extra.php';

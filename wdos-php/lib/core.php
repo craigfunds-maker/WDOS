@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Configuration comes from environment variables (Render) or from
  * config.local.php beside index.html (shared hosting / cPanel). */
 
-const WDOS_BUILD = 'v109.124';
+const WDOS_BUILD = 'v109.125';
 
 function cfg(string $key, ?string $default = null): ?string {
   static $local = null;
@@ -123,6 +123,7 @@ function session_start_for(int $userId, string $method = 'password'): void {
     [hash('sha256', $tok), $userId, $method, mb_substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250), now(), gmdate('Y-m-d H:i:s', time() + SESSION_DAYS * 86400)]);
   setcookie(SESSION_COOKIE, $tok, ['expires' => time() + SESSION_DAYS * 86400, 'path' => '/', 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Lax']);
   q('UPDATE users SET last_seen_at=? WHERE id=?', [now(), $userId]);
+  if ($method !== 'demo' && function_exists('erase_cancel_on_signin')) erase_cancel_on_signin($userId);   // v109.125: signing in again cancels a deletion she asked for
   try { q('INSERT IGNORE INTO user_days (user_id,day) VALUES (?,?)', [$userId, gmdate('Y-m-d')]); } catch (PDOException $e) { /* migration 050 */ }
 }
 function session_end(): void {

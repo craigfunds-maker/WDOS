@@ -1,5 +1,5 @@
 /* Help: self-service answers, the private report lane, and the member's own membership choices. */
-import { h, card, sk, empty, fmtDate, toast, input, field, listenBtn, t } from '../ui.js';
+import { h, card, sk, empty, fmtDate, toast, input, field, listenBtn, t, tf } from '../ui.js';
 import { api } from '../api.js';
 import { app, signOut } from '../app.js';
 
@@ -34,17 +34,52 @@ export async function render(root) {
   }
   async function loadLife() {
     let d; try { d = await api('/me/lifecycle'); } catch (e) { life.replaceChildren(empty('x', 'This did not load', e.message)); return; }
-    const pin = input({ type: 'password', autocomplete: 'current-password', placeholder: 'Your PIN or password', style: 'max-width:240px' }); const why = input({ maxlength: 200, placeholder: 'Reason (optional)', style: 'max-width:320px' }); const erase = h('input', { type: 'checkbox' });
+    const pin = input({ type: 'password', autocomplete: 'current-password', placeholder: 'Your PIN or password', style: 'max-width:240px' }); const why = input({ maxlength: 200, placeholder: 'Reason (optional)', style: 'max-width:320px' }); const delBox = eraseBox();
     const closeBox = h('div', { hidden: true, style: 'display:grid;gap:10px;margin-top:10px' }, h('p', { class: 'muted', style: 'margin:0', text: d.is_leader ? 'You hold a leadership seat. Closing your membership also ends your appointment and your seat becomes vacant.' : 'Your membership number and your history are kept so that you can come back. You will be signed out on every phone.' }),
-      pin, why, h('label', { style: 'display:flex;gap:10px;align-items:center;min-height:44px' }, erase, h('span', { text: 'Also ask WODDI HQ to remove my personal information' })),
-      h('div', {}, h('button', { class: 'btn btn--danger', type: 'button', onclick: async () => { try { await api('/me/withdraw', { password: pin.value, reason: why.value, erase: erase.checked }); toast('Your membership is closed', 'You can come back by writing to WODDI HQ.', 'ok'); signOut(); } catch (e) { toast('Not closed', e.message, 'bad'); } } }, 'Close my membership')));
+      pin, why, h('small', { class: 'muted', text: 'To delete your account and personal data instead, use Delete my account and data.' }),
+      h('div', {}, h('button', { class: 'btn btn--danger', type: 'button', onclick: async () => { try { await api('/me/withdraw', { password: pin.value, reason: why.value }); toast('Your membership is closed', 'You can come back by writing to WODDI HQ.', 'ok'); signOut(); } catch (e) { toast('Not closed', e.message, 'bad'); } } }, 'Close my membership')));
     life.replaceChildren(h('div', { style: 'display:grid;gap:14px' }, h('div', { class: 'kv' }, h('div', {}, h('span', { text: 'My membership now' }), h('b', { text: d.text })), h('div', {}, h('span', { text: 'My Person ID' }), h('b', { text: u.person_id || '' }))),
       d.history.length ? h('div', { class: 'list' }, d.history.map((x) => h('div', {}, h('div', { class: 'grow' }, h('b', { text: x.what })), h('small', { class: 'faint', text: fmtDate(x.at) })))) : null,
       h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' },
         h('button', { class: 'btn btn--ghost', type: 'button', onclick: async () => { try { await api('/me/pause', { pause: !d.paused }); toast(d.paused ? 'Welcome back' : 'Your membership is paused', d.paused ? '' : 'You will receive only security messages and replies from HQ.', 'ok'); loadLife(); } catch (e) { toast('Not saved', e.message, 'bad'); } } }, d.paused ? 'Come back to my membership' : 'Pause my membership'),
         h('button', { class: 'btn btn--ghost', type: 'button', onclick: async () => { try { const r = await api('/me/export'); const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })), download: 'my-wdos-record.json' }); document.body.append(a); a.click(); a.remove(); } catch (e) { toast('Not downloaded', e.message, 'bad'); } } }, 'Download everything WDOS holds about me'),
-        h('button', { class: 'btn btn--quiet', type: 'button', onclick: () => { closeBox.hidden = !closeBox.hidden; } }, 'Close my membership…')), closeBox));
+        h('button', { class: 'btn btn--quiet', type: 'button', onclick: () => { closeBox.hidden = !closeBox.hidden; delBox.hidden = true; } }, 'Close my membership…'),
+        h('button', { class: 'btn btn--quiet', type: 'button', onclick: () => { delBox.hidden = !delBox.hidden; closeBox.hidden = true; if (!delBox.hidden) delBox.load(); } }, 'Delete my account and data…')), closeBox, delBox));
   }
-  root.append(card('Answers you can use now', 'No call and no code needed', help), card('Send a private report', 'A complaint, a safeguarding concern, or a problem with your account', form), card('My private reports', 'Keep the reference. You can follow each one here.', mine), card('My membership', 'Pause, come back, download your record, or close your membership', life));
+  root.append(card('Answers you can use now', 'No call and no code needed', help), card('Send a private report', 'A complaint, a safeguarding concern, or a problem with your account', form), card('My private reports', 'Keep the reference. You can follow each one here.', mine), card('My membership', 'Pause, come back, download your record, close your membership, or delete your account and data', life));
   loadMine(); loadLife();
+}
+
+/* v109.125: she deletes her own account and personal data. Confirmed with her PIN or password (or a fresh Google sign-in),
+ * a box she ticks, and a second press. Erased after 14 days; signing in again before then cancels it. No pop-up dialogs. */
+function eraseBox() {
+  const box = h('div', { hidden: true, style: 'display:grid;gap:10px;margin-top:10px' });
+  box.load = async () => {
+    box.replaceChildren(sk.rows(2)); let d;
+    try { d = await api('/me/erase'); } catch (e) { box.replaceChildren(h('p', { class: 'err', text: e.message })); return; }
+    if (d.blocked) { box.replaceChildren(h('p', { class: 'muted', style: 'margin:0', text: d.blocked })); return; }
+    const pts = ['Your name, email, phone number, date of birth and photo', 'Your sign-ins, devices, notifications and settings', 'Your seven-day journey, courses, certificates and community posts', 'Your answers to polls and forms, and the record of what you opened or watched'];
+    const keep = ['Reports, tasks and meetings you took part in stay for the network, shown as "Deleted member"', 'Messages you sent to other people stay in their inboxes, shown as "Deleted member"', 'Private safeguarding reports are kept by WODDI HQ, as the privacy policy explains'];
+    const pin = input({ type: 'password', autocomplete: 'current-password', placeholder: 'Your PIN or password', style: 'max-width:240px' });
+    const ok = h('input', { type: 'checkbox' }); const err = h('p', { class: 'err', role: 'alert' });
+    let armed = false;
+    const go = h('button', { class: 'btn btn--danger', type: 'button', onclick: async () => {
+      err.textContent = ''; if (!ok.checked) { err.textContent = t('Tick the box to show you understand what will be deleted.'); return; }
+      if (d.uses_password && !pin.value) { err.textContent = t('Enter your PIN or password.'); pin.focus(); return; }
+      if (!armed) { armed = true; go.textContent = t('Press again to delete my account'); return; }
+      go.disabled = true;
+      try { const r = await api('/me/erase', { password: pin.value, understand: true }); toast('Your account will be deleted', tf('On {1}. Sign in before then if you change your mind.', fmtDate(r.erase_at)), 'ok'); setTimeout(signOut, 1800); }
+      catch (e) { err.textContent = e.message; armed = false; go.disabled = false; go.textContent = t('Delete my account and data'); }
+    } }, 'Delete my account and data');
+    box.replaceChildren(
+      h('p', { style: 'margin:0', text: tf('WDOS will delete your account and personal data {1} days after you ask. You are signed out at once. If you change your mind, just sign in again before then and nothing is deleted.', d.grace_days) }),
+      d.is_leader ? h('p', { class: 'err', style: 'margin:0', text: 'You hold a leadership seat. It becomes vacant on the day your data is deleted.' }) : null,
+      h('b', { text: 'What is deleted' }), h('ul', { style: 'margin:0' }, pts.map((x) => h('li', { text: x }))),
+      h('b', { text: 'What stays, without your name' }), h('ul', { style: 'margin:0' }, keep.map((x) => h('li', { text: x }))),
+      h('small', { class: 'muted', text: 'Tip: download your record first with Download everything WDOS holds about me.' }),
+      d.uses_password ? pin : (d.fresh_google ? null : h('p', { class: 'err', style: 'margin:0', text: 'For your safety, sign out, sign in again with Google, and come back here within 15 minutes.' })),
+      h('label', { style: 'display:flex;gap:10px;align-items:center;min-height:44px' }, ok, h('span', { text: 'I understand that my account and personal data will be deleted and cannot be brought back after that day.' })),
+      err, h('div', {}, go));
+  };
+  return box;
 }

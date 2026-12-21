@@ -48,4 +48,5 @@ echo "== t174 WDOS Live polls, breakout rooms, recording; WDOS demo accounts"; r
 echo "== t175 browser: polls, breakout rooms, recording, delete a meeting, the WDOS demo page"; run t175.py
 echo "== t176 announcements: big video, captions, polls, forms, groups, translation, tracked email, engagement reports, gentle follow-up"; run t176.py
 echo "== t177 browser: compose with video, captions, poll, form; leader in French; engagement report"; run t177.py
+echo "== t178 delete my account and data, privacy requests, keeping periods, privacy and data policy"; run t178.py
 echo "suites failed: $fails"; exit $fails
