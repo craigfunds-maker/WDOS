@@ -5,6 +5,7 @@
  * Leader side: the video with captions in her language (she can switch, or read the transcript instead), the polls and the form. */
 import { h, icon, toast, fmt, t, tf, LANG_NAMES } from './ui.js';
 import { api } from './api.js';
+import { app } from './app.js';
 
 const SEND_LANGS = ['en', 'ar', 'fr', 'pt', 'sw'];
 export const GROUPS = [['leaders:WGMN', 'WGMN leaders'], ['leaders:WNNN', 'WNNN leaders'], ['members:WGMN', 'WGMN members'], ['members:WNNN', 'WNNN members'], ['envoys', 'WODDI Envoys'], ['hq', 'WODDI HQ staff']];
@@ -177,29 +178,54 @@ export function pollsBox() {
   return { node, get: () => polls.map((p) => ({ question: p.q.value, options: p.opts.value.split('\n').map((s) => s.trim()).filter(Boolean), multi: p.multi.checked, show_results: p.show.checked })).filter((p) => p.question.trim() || p.options.length),
     clear: () => { polls.length = 0; list.replaceChildren(); node.open = false; } };
 }
-const QTYPES = [['text', 'Short answer'], ['long', 'Long answer'], ['choice', 'One choice'], ['multi', 'Several choices'], ['yesno', 'Yes or no'], ['number', 'A number'], ['date', 'A date']];
+const QTYPES = [['text', 'Short answer'], ['long', 'Long answer'], ['choice', 'One choice'], ['multi', 'Several choices'], ['yesno', 'Yes or no'], ['number', 'A number'], ['date', 'A date'], ['rows', 'A table (several rows)'], ['referral', 'Referrals (yes or no, with her invitation link)']];
+/* v109.127: the Founder's Leadership Commitment and Action Form (Video 1), ready to send. " !" marks an answer HQ must look at. */
+export const COMMITMENT_FORM = {
+  title: 'Leadership Commitment and Action Form',
+  intro: 'Thank you for watching the Founder\'s message. Please complete this form within 72 hours. Your name, network, country, leadership level and area are taken from WDOS.',
+  ack: 'Thank you for renewing your commitment. Ayo and the network officers will review your answers and contact you about the gaps, referrals, mobilisation targets and support you described. You can open this form again to update your answers.',
+  questions: [
+    { label: 'Are you committed to continuing your volunteer leadership role in 2027?', type: 'choice', required: true, options: ['Yes, I am ready to serve.', 'I am willing to serve but require support. !', 'My circumstances have changed, and I would like to discuss my role. !'] },
+    { label: 'What vacant or inactive leadership positions have you identified within your area of responsibility?', type: 'rows', required: true, help: 'Give the location, leadership level and current status of each one.', columns: ['Location', 'Leadership level: Country | State or region | LGA or district | Community cluster | Chapter', 'Current status: Vacant | Inactive'], none_label: 'No gaps identified' },
+    { label: 'Can you recommend suitable women for available leadership opportunities?', type: 'referral', required: true, help: 'Referrals go only through your official WDOS invitation link, so each woman agrees herself. Do not send anyone\'s details without her permission.' },
+    { label: 'What realistic number of verified new members can you support by 31 January 2027?', type: 'number', required: true },
+    { label: 'How many emerging or active chapters can you support by 31 January 2027, and in which communities?', type: 'long', required: true },
+    { label: 'Can you introduce WODDI to communities, associations, institutions or African and diaspora countries where our networks have limited or no presence? Please give the location and the nature of the introduction.', type: 'long', required: false, flag_any: true },
+    { label: 'What guidance, training, technical assistance or other support would enable you to deliver your agreed commitments?', type: 'long', required: false, flag_any: true },
+  ],
+};
 export function formBox() {
   const title = h('input', { class: 'input', maxlength: 190, placeholder: t('Form title') }), intro = h('textarea', { class: 'input', rows: 2, placeholder: t('A few words to explain the form (optional)') });
+  const ack = h('textarea', { class: 'input', rows: 2, maxlength: 1500, placeholder: t('What WDOS tells each leader once she sends it: thanks and the next steps (optional). Sent in the app and by email, in her language.') });
   const list = h('div', { style: 'display:grid;gap:10px' }); const qs = [];
-  const add = () => {
-    const label = h('input', { class: 'input', maxlength: 300, placeholder: t('Question') });
-    const type = h('select', { class: 'input' }, QTYPES.map(([v, l]) => h('option', { value: v, text: l })));
-    const opts = h('textarea', { class: 'input', rows: 3, placeholder: t('One choice on each line'), hidden: true });
-    const req = h('input', { type: 'checkbox', checked: true });
-    type.addEventListener('change', () => { opts.hidden = !['choice', 'multi'].includes(type.value); });
-    const q = { label, type, opts, req }; qs.push(q);
-    const el = h('div', { class: 'panel', style: 'display:grid;gap:8px' }, h('div', { class: 'grid2' }, label, type), opts,
-      h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, h('label', { style: 'display:flex;gap:8px;align-items:center' }, req, t('An answer is required')),
+  const add = (pre = {}) => {
+    const label = h('input', { class: 'input', maxlength: 300, placeholder: t('Question'), value: pre.label || '' });
+    const type = h('select', { class: 'input' }, QTYPES.map(([v, l]) => h('option', { value: v, text: l, selected: v === (pre.type || 'text') })));
+    const opts = h('textarea', { class: 'input', rows: 3, placeholder: t('One choice on each line. End a choice with " !" when HQ must follow it up.'), value: (pre.options || []).join('\n') });
+    const cols = h('textarea', { class: 'input', rows: 3, placeholder: t('One column on each line. For a choice: Status: Vacant | Inactive'), value: (pre.columns || []).join('\n') });
+    const none = h('input', { class: 'input', maxlength: 120, placeholder: t('A box for "none", for example: No gaps identified'), value: pre.none_label || '' });
+    const help = h('input', { class: 'input', maxlength: 400, placeholder: t('A short help line under the question (optional)'), value: pre.help || '' });
+    const req = h('input', { type: 'checkbox', checked: pre.required !== false }), any = h('input', { type: 'checkbox', checked: !!pre.flag_any });
+    const anyL = h('label', { style: 'display:flex;gap:8px;align-items:center' }, any, t('Any answer needs HQ\'s attention'));
+    const sync = () => { opts.hidden = !['choice', 'multi'].includes(type.value); cols.hidden = none.hidden = type.value !== 'rows'; anyL.hidden = !['text', 'long', 'number', 'rows'].includes(type.value); };
+    type.addEventListener('change', sync); sync();
+    const q = { label, type, opts, cols, none, help, req, any }; qs.push(q);
+    const el = h('div', { class: 'panel', style: 'display:grid;gap:8px' }, h('div', { class: 'grid2' }, label, type), help, opts, cols, none,
+      h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, h('label', { style: 'display:flex;gap:8px;align-items:center' }, req, t('An answer is required')), anyL,
         h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => { qs.splice(qs.indexOf(q), 1); el.remove(); } }, t('Remove'))));
     list.append(el);
   };
+  const lines = (el) => el.value.split('\n').map((x) => x.trim()).filter(Boolean);
+  const useTemplate = () => { qs.length = 0; list.replaceChildren(); title.value = t(COMMITMENT_FORM.title); intro.value = t(COMMITMENT_FORM.intro); ack.value = t(COMMITMENT_FORM.ack); COMMITMENT_FORM.questions.forEach((q) => add(q)); };
   const node = h('details', { class: 'panel' }, h('summary', { style: 'cursor:pointer;font-weight:650', text: t('Add a form') }),
     h('p', { class: 'muted', style: 'font-size:13.5px', text: t('Send it with the video, or alone. Each leader fills it in inside WDOS, in her own language; you download everyone\'s answers.') }),
-    h('div', { style: 'display:grid;gap:8px' }, title, intro), h('h4', { style: 'margin:12px 0 6px', text: t('Questions') }), list,
-    h('button', { class: 'btn btn--quiet btn--s', type: 'button', style: 'margin-top:8px', onclick: add }, '+ ', t('Add a question')));
+    h('div', {}, h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: useTemplate }, icon('tasks', 15), ' ', t('Use the Leadership Commitment and Action Form (Founder\'s Video 1)'))),
+    h('div', { style: 'display:grid;gap:8px;margin-top:8px' }, title, intro, ack), h('h4', { style: 'margin:12px 0 6px', text: t('Questions') }), list,
+    h('button', { class: 'btn btn--quiet btn--s', type: 'button', style: 'margin-top:8px', onclick: () => add() }, '+ ', t('Add a question')));
   node.addEventListener('toggle', () => { if (node.open && !qs.length) add(); });
-  return { node, get: () => { const q = qs.map((x) => ({ label: x.label.value, type: x.type.value, options: x.opts.value.split('\n').map((s) => s.trim()).filter(Boolean), required: x.req.checked })).filter((x) => x.label.trim()); return q.length || title.value.trim() ? { title: title.value, intro: intro.value, questions: q } : null; },
-    clear: () => { qs.length = 0; list.replaceChildren(); title.value = ''; intro.value = ''; node.open = false; } };
+  return { node, get: () => { const q = qs.map((x) => ({ label: x.label.value, type: x.type.value, options: lines(x.opts), columns: x.type.value === 'rows' ? lines(x.cols) : [], none_label: x.none.value, help: x.help.value, required: x.req.checked, flag_any: x.any.checked })).filter((x) => x.label.trim());
+      return q.length || title.value.trim() ? { title: title.value, intro: intro.value, ack: ack.value, questions: q } : null; },
+    clear: () => { qs.length = 0; list.replaceChildren(); title.value = ''; intro.value = ''; ack.value = ''; node.open = false; } };
 }
 
 /* ------------------------------------------------------------------ what a leader sees -- */
@@ -240,6 +266,27 @@ function pollView(a, p, hq, repaint) {
     btn.disabled = true; try { const r = await api(`/announcements/${a.id}/polls/${p.id}/vote`, { choice: ch }); toast(t('Thank you. Your answer is in.'), '', 'ok'); repaint(r); } catch (e) { toast(t(e.message), '', 'bad'); btn.disabled = false; } } }, t(p.mine ? 'Change my answer' : 'Submit'));
   return h('div', { class: 'panel', style: 'display:grid;gap:8px' }, h('b', { text: p.question }), p.multi ? h('small', { class: 'muted', text: t('Choose any') }) : null, ...inputs, h('div', {}, btn), p.mine && bars ? bars : null);
 }
+/** v109.127: a small table she fills in row by row (for example the leadership gaps in her area), or ticks "none". */
+function rowsInput(q, v) {
+  const box = h('div', { style: 'display:grid;gap:8px' }); const rows = h('div', { style: 'display:grid;gap:8px' }); const cells = [];
+  const none = q.none_label ? h('input', { type: 'checkbox', checked: v === 'none' }) : null;
+  const addRow = (vals = []) => {
+    const r = q.columns.map((c, i) => c.options && c.options.length
+      ? h('select', { class: 'input', 'aria-label': c.label }, [h('option', { value: '', text: c.label + '…' }), ...c.options.map((o, k) => h('option', { value: String(k), text: o, selected: vals[i] === k }))])
+      : h('input', { class: 'input', maxlength: 200, placeholder: c.label, 'aria-label': c.label, value: vals[i] ?? '' }));
+    cells.push(r);
+    const el = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr)) auto;gap:6px;align-items:center' }, ...r,
+      h('button', { class: 'btn btn--ghost btn--s', type: 'button', 'aria-label': t('Remove this row'), onclick: () => { cells.splice(cells.indexOf(r), 1); el.remove(); } }, '×'));
+    rows.append(el);
+  };
+  (Array.isArray(v) && v.length ? v : [[]]).forEach((x) => addRow(x));
+  const more = h('button', { class: 'btn btn--quiet btn--s', type: 'button', style: 'justify-self:start', onclick: () => addRow() }, '+ ', t('Add a row'));
+  const sync = () => { if (none) { rows.hidden = more.hidden = none.checked; } };
+  if (none) none.addEventListener('change', sync); sync();
+  box.append(rows, more, none ? h('label', { style: 'display:flex;gap:8px;align-items:center' }, none, q.none_label) : null);
+  box.read = () => (none && none.checked ? 'none' : cells.map((r) => r.map((el, i) => (q.columns[i].options && q.columns[i].options.length ? (el.value === '' ? '' : Number(el.value)) : el.value))).filter((r) => r.some((x) => x !== '')));
+  return box;
+}
 function formView(a, f, hq) {
   if (hq) return h('div', { class: 'panel' }, h('b', { text: t('Form') + ': ' + f.title }), h('p', { class: 'muted', style: 'margin:4px 0 0', text: tf('{1} responses so far. See them in the report.', fmt(f.responses || 0)) }));
   const mine = f.mine || {}; const inputs = {};
@@ -248,21 +295,29 @@ function formView(a, f, hq) {
     if (q.type === 'long') inp = h('textarea', { class: 'input', rows: 3, maxlength: 4000, value: v || '' });
     else if (q.type === 'number') inp = h('input', { class: 'input', type: 'number', value: v ?? '' });
     else if (q.type === 'date') inp = h('input', { class: 'input', type: 'date', value: v || '' });
+    else if (q.type === 'rows') inp = rowsInput(q, v);
+    else if (q.type === 'referral') inp = h('div', { style: 'display:grid;gap:8px' }, h('div', { style: 'display:flex;gap:10px' }, ['yes', 'no'].map((x) => h('label', { style: 'display:flex;gap:6px;align-items:center' }, h('input', { type: 'radio', name: `f${a.id}${q.id}`, value: x, checked: v === x }), t(x === 'yes' ? 'Yes' : 'No')))),
+      h('a', { class: 'btn btn--quiet btn--s', href: '#/referrals', style: 'justify-self:start' }, icon('send', 15), ' ', t('Open my invitation link to share it')));
     else if (q.type === 'yesno') inp = h('div', { style: 'display:flex;gap:10px' }, ['yes', 'no'].map((x) => h('label', { style: 'display:flex;gap:6px;align-items:center' }, h('input', { type: 'radio', name: `f${a.id}${q.id}`, value: x, checked: v === x }), t(x === 'yes' ? 'Yes' : 'No'))));
     else if (q.type === 'choice' || q.type === 'multi') inp = h('div', { style: 'display:grid;gap:6px' }, q.options.map((o, i) => h('label', { style: 'display:flex;gap:8px;align-items:center' }, h('input', { type: q.type === 'multi' ? 'checkbox' : 'radio', name: `f${a.id}${q.id}`, value: String(i), checked: q.type === 'multi' ? (v || []).includes(i) : v === i }), h('span', { text: o }))));
     else inp = h('input', { class: 'input', maxlength: 400, value: v || '' });
     inputs[q.id] = [q, inp];
-    return h('div', { class: 'field' }, h('span', {}, q.label, q.required ? h('b', { style: 'color:var(--brand,#D4006A)', 'aria-label': t('required'), text: ' *' }) : null), inp);
+    return h('div', { class: 'field' }, h('span', {}, q.label, q.required ? h('b', { style: 'color:var(--brand,#D4006A)', 'aria-label': t('required'), text: ' *' }) : null), q.help ? h('small', { class: 'muted', style: 'display:block;margin:2px 0 4px', text: q.help }) : null, inp);
   });
   const read = () => { const out = {}; for (const [id, [q, inp]] of Object.entries(inputs)) {
-    if (['choice', 'yesno'].includes(q.type)) { const c = inp.querySelector('input:checked'); if (c) out[id] = q.type === 'choice' ? Number(c.value) : c.value; }
+    if (q.type === 'rows') out[id] = inp.read();
+    else if (['choice', 'yesno', 'referral'].includes(q.type)) { const c = inp.querySelector('input:checked'); if (c) out[id] = q.type === 'choice' ? Number(c.value) : c.value; }
     else if (q.type === 'multi') out[id] = [...inp.querySelectorAll('input:checked')].map((c) => Number(c.value));
     else out[id] = inp.value; } return out; };
   const status = h('p', { role: 'status', class: 'okmsg' });
   const btn = h('button', { class: 'btn', type: 'button', disabled: f.closed, onclick: async () => { btn.disabled = true; status.className = 'okmsg'; status.textContent = '';
-    try { await api(`/announcements/${a.id}/form`, { answers: read() }); status.textContent = t('Thank you. Your answers are saved. You can change them here at any time.'); btn.textContent = t('Save my changes'); }
+    try { await api(`/announcements/${a.id}/form`, { answers: read() }); status.textContent = f.ack || t('Thank you. Your answers are saved. You can change them here at any time.'); btn.textContent = t('Save my changes'); }
     catch (e) { status.className = 'err'; status.textContent = t(e.message); } btn.disabled = false; } }, t(f.mine ? 'Save my changes' : 'Send my answers'));
-  return h('div', { class: 'panel', style: 'display:grid;gap:12px' }, h('b', { style: 'font-size:16px', text: f.title }), f.intro ? h('p', { style: 'margin:0;white-space:pre-wrap', text: f.intro }) : null, ...fields,
+  const u = app.user || {}; const seat = u.seat || null;      // v109.127: what WDOS already knows, shown so she does not type it again
+  const you = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px 14px;padding:10px 12px;border-radius:12px;background:var(--sunken,#f6f1f4);font-size:13.5px' },
+    [[t('Name'), [u.first_name, u.last_name].filter(Boolean).join(' ')], [t('Network'), (seat && seat.network) || u.network || ''], [t('Country'), u.country || ''], [t('Leadership role'), seat ? seat.title : t('Not a leader')], [t('Level'), seat ? t({ country: 'Country', state_region: 'State or region', lga: 'LGA or district', community_cluster: 'Community cluster', chapter: 'Chapter' }[seat.level] || seat.level || '') : '']]
+      .filter(([, v]) => v).map(([k, v]) => h('div', {}, h('small', { class: 'muted', style: 'display:block', text: k }), h('b', { text: v }))));
+  return h('div', { class: 'panel', style: 'display:grid;gap:12px' }, h('b', { style: 'font-size:16px', text: f.title }), f.intro ? h('p', { style: 'margin:0;white-space:pre-wrap', text: f.intro }) : null, u.id ? you : null, ...fields,
     f.closed ? h('p', { class: 'notice', text: t('This form is closed.') }) : h('div', {}, btn), status, f.mine ? h('small', { class: 'muted', text: t('You have already answered. Change anything and save again.') }) : null);
 }
 /** The video, polls and form of one announcement. */

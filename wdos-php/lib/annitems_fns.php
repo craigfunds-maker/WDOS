@@ -3,7 +3,7 @@ declare(strict_types=1);
 /* v109.124: polls and a form on an announcement (with or without a video, or alone), the message and them translated into the
  * languages of the people it reaches, and what one person sees of an announcement in her own language. */
 
-const ANN_Q_TYPES = ['text' => 'Short answer', 'long' => 'Long answer', 'choice' => 'One choice', 'multi' => 'Several choices', 'yesno' => 'Yes or no', 'number' => 'A number', 'date' => 'A date'];
+const ANN_Q_TYPES = ['text' => 'Short answer', 'long' => 'Long answer', 'choice' => 'One choice', 'multi' => 'Several choices', 'yesno' => 'Yes or no', 'number' => 'A number', 'date' => 'A date', 'rows' => 'A table (several rows)', 'referral' => 'Referrals (yes or no, with her invitation link)'];
 
 /** Polls from the request, checked. */
 function ann_polls_in(array $raw): array {
@@ -25,12 +25,29 @@ function ann_form_in($raw): ?array {
     if (!is_array($q)) continue; $label = mb_substr(trim((string) ($q['label'] ?? '')), 0, 300); if ($label === '') continue;
     $type = isset(ANN_Q_TYPES[$q['type'] ?? '']) ? $q['type'] : 'text';
     $opts = in_array($type, ['choice', 'multi'], true) ? array_values(array_filter(array_map(fn($o) => mb_substr(trim((string) $o), 0, 120), array_slice((array) ($q['options'] ?? []), 0, 12)), fn($o) => $o !== '')) : [];
+    // v109.127: an answer ending with " !" needs HQ's attention (an exception in the report); the mark itself is not shown
+    $flag = []; foreach ($opts as $k => $o) if (preg_match('/\s!$/u', $o)) { $flag[] = $k; $opts[$k] = rtrim(mb_substr($o, 0, -1)); }
+    foreach ((array) ($q['flag'] ?? []) as $k) if (isset($opts[(int) $k])) $flag[] = (int) $k;
     if (in_array($type, ['choice', 'multi'], true) && count($opts) < 2) fail(422, 'Give at least two choices for "' . mb_substr($label, 0, 60) . '".', 'form');
-    $qs[] = ['id' => 'q' . ($i + 1), 'label' => $label, 'type' => $type, 'options' => $opts, 'required' => !empty($q['required'])];
+    $x = ['id' => 'q' . ($i + 1), 'label' => $label, 'type' => $type, 'options' => $opts, 'required' => !empty($q['required'])];
+    if ($flag) $x['flag'] = array_values(array_unique($flag));
+    if (!empty($q['flag_any']) && in_array($type, ['text', 'long', 'number', 'rows'], true)) $x['flag_any'] = true;
+    $help = mb_substr(trim((string) ($q['help'] ?? '')), 0, 400); if ($help !== '') $x['help'] = $help;
+    if ($type === 'rows') {      // columns: "Location", or "Status: Vacant | Inactive" for a choice column
+      $cols = [];
+      foreach (array_slice((array) ($q['columns'] ?? []), 0, 6) as $c) {
+        if (is_array($c)) { $cl = mb_substr(trim((string) ($c['label'] ?? '')), 0, 80); $co = array_values(array_filter(array_map(fn($o) => mb_substr(trim((string) $o), 0, 60), (array) ($c['options'] ?? [])), fn($o) => $o !== '')); }
+        else { $parts = explode(':', (string) $c, 2); $cl = mb_substr(trim($parts[0]), 0, 80); $co = isset($parts[1]) ? array_values(array_filter(array_map(fn($o) => mb_substr(trim($o), 0, 60), explode('|', $parts[1])), fn($o) => $o !== '')) : []; }
+        if ($cl !== '') $cols[] = ['label' => $cl, 'options' => count($co) >= 2 ? $co : []];
+      }
+      if (!$cols) fail(422, 'Give the columns of the table for "' . mb_substr($label, 0, 60) . '".', 'form');
+      $x['columns'] = $cols; $none = mb_substr(trim((string) ($q['none_label'] ?? '')), 0, 120); if ($none !== '') $x['none_label'] = $none;
+    }
+    $qs[] = $x;
   }
   $title = mb_substr(trim((string) ($raw['title'] ?? '')), 0, 190);
   if (!$qs) { if ($title !== '') fail(422, 'Add at least one question to the form.', 'form'); return null; }
-  return ['title' => $title !== '' ? $title : 'Form', 'intro' => mb_substr(trim((string) ($raw['intro'] ?? '')), 0, 2000), 'questions' => $qs];
+  return ['title' => $title !== '' ? $title : 'Form', 'intro' => mb_substr(trim((string) ($raw['intro'] ?? '')), 0, 2000), 'questions' => $qs, 'ack' => mb_substr(trim((string) ($raw['ack'] ?? '')), 0, 1500)];
 }
 /** Attach the video, polls and form HQ prepared to a new announcement. */
 function ann_save_items(int $annId, array $me, ?array $video, array $polls, ?array $form): void {
@@ -41,7 +58,8 @@ function ann_save_items(int $annId, array $me, ?array $video, array $polls, ?arr
     q('UPDATE ann_videos SET announcement_id=?, title=COALESCE(NULLIF(?,\'\'), title) WHERE id=?', [$annId, mb_substr(trim((string) ($video['title'] ?? '')), 0, 190), (int) $v['id']]);
   }
   foreach ($polls as $p) q('INSERT INTO ann_polls (announcement_id,question,options,multi,show_results,created_by,created_at) VALUES (?,?,?,?,?,?,?)', [$annId, $p['question'], json_encode($p['options'], JSON_UNESCAPED_UNICODE), $p['multi'], $p['show_results'], (int) $me['id'], now()]);
-  if ($form) q('INSERT INTO ann_forms (announcement_id,title,intro,questions,created_by,created_at) VALUES (?,?,?,?,?,?)', [$annId, $form['title'], $form['intro'], json_encode($form['questions'], JSON_UNESCAPED_UNICODE), (int) $me['id'], now()]);
+  if ($form) { $fid = ins('INSERT INTO ann_forms (announcement_id,title,intro,questions,created_by,created_at) VALUES (?,?,?,?,?,?)', [$annId, $form['title'], $form['intro'], json_encode($form['questions'], JSON_UNESCAPED_UNICODE), (int) $me['id'], now()]);
+    if (($form['ack'] ?? '') !== '') { try { q('UPDATE ann_forms SET ack_text=? WHERE id=?', [$form['ack'], $fid]); } catch (PDOException $e) { /* before migration 075 */ } } }
 }
 
 /* ---- translation ---- */
@@ -58,17 +76,17 @@ function ann_ai_translate(string $lang, array $src): ?array {
 function ann_tr_source(string $title, string $body, array $polls, ?array $form): array {
   $s = ['title' => $title, 'body' => $body];
   if ($polls) $s['polls'] = array_map(fn($p) => ['question' => $p['question'], 'options' => $p['options']], $polls);
-  if ($form) $s['form'] = ['title' => $form['title'], 'intro' => $form['intro'], 'questions' => array_map(fn($q) => ['label' => $q['label'], 'options' => $q['options']], $form['questions'])];
+  if ($form) $s['form'] = ['title' => $form['title'], 'intro' => $form['intro'], 'ack' => (string) ($form['ack'] ?? ''), 'questions' => array_map(fn($q) => ['label' => $q['label'], 'options' => $q['options']] + (isset($q['help']) ? ['help' => $q['help']] : []) + (isset($q['columns']) ? ['columns' => array_map(fn($c) => ['label' => $c['label'], 'options' => $c['options']], $q['columns']), 'none_label' => (string) ($q['none_label'] ?? '')] : []), $form['questions'])];
   return $s;
 }
 /** Translate a stored announcement into the languages it still lacks. Versions HQ wrote by hand are kept. Returns the languages done. */
 function ann_translate_stored(int $annId, array $langs): array {
   $a = row('SELECT title, body FROM announcements WHERE id=?', [$annId]); if (!$a) return [];
   $polls = rows('SELECT id, question, options FROM ann_polls WHERE announcement_id=? ORDER BY id', [$annId]);
-  $form = row('SELECT id, title, intro, questions FROM ann_forms WHERE announcement_id=? LIMIT 1', [$annId]);
+  $form = row('SELECT * FROM ann_forms WHERE announcement_id=? LIMIT 1', [$annId]);
   $pp = array_map(fn($p) => ['question' => $p['question'], 'options' => json_decode((string) $p['options'], true) ?: []], $polls);
   $vid = row("SELECT id, title FROM ann_videos WHERE announcement_id=? AND status='ready' AND title<>'' LIMIT 1", [$annId]);
-  $ff = $form ? ['title' => $form['title'], 'intro' => $form['intro'], 'questions' => json_decode((string) $form['questions'], true) ?: []] : null;
+  $ff = $form ? ['title' => $form['title'], 'intro' => $form['intro'], 'ack' => (string) ($form['ack_text'] ?? ''), 'questions' => json_decode((string) $form['questions'], true) ?: []] : null;
   $done = [];
   foreach (array_diff($langs, ['en']) as $l) {
     $have = row('SELECT title, body FROM announcement_texts WHERE announcement_id=? AND lang=?', [$annId, $l]);
@@ -85,7 +103,7 @@ function ann_translate_stored(int $annId, array $langs): array {
     if ($form && is_array($t['form'] ?? null)) {
       $qs = json_decode((string) $form['questions'], true) ?: []; $tq = (array) ($t['form']['questions'] ?? []); $ok = count($tq) === count($qs);
       foreach ($qs as $i => $q) if (count((array) ($tq[$i]['options'] ?? [])) !== count($q['options'])) $ok = false;
-      if ($ok) q("REPLACE INTO ann_item_texts (owner,owner_id,lang,json) VALUES ('form',?,?,?)", [(int) $form['id'], $l, json_encode(['title' => (string) ($t['form']['title'] ?? $form['title']), 'intro' => (string) ($t['form']['intro'] ?? ''), 'questions' => array_map(fn($x) => ['label' => (string) ($x['label'] ?? ''), 'options' => array_map('strval', (array) ($x['options'] ?? []))], $tq)], JSON_UNESCAPED_UNICODE)]);
+      if ($ok) q("REPLACE INTO ann_item_texts (owner,owner_id,lang,json) VALUES ('form',?,?,?)", [(int) $form['id'], $l, json_encode(['title' => (string) ($t['form']['title'] ?? $form['title']), 'intro' => (string) ($t['form']['intro'] ?? ''), 'ack' => (string) ($t['form']['ack'] ?? ''), 'questions' => array_map(fn($x) => ['label' => (string) ($x['label'] ?? ''), 'options' => array_map('strval', (array) ($x['options'] ?? [])), 'help' => (string) ($x['help'] ?? ''), 'columns' => array_map(fn($c) => ['label' => (string) ($c['label'] ?? ''), 'options' => array_map('strval', (array) ($c['options'] ?? []))], (array) ($x['columns'] ?? [])), 'none_label' => (string) ($x['none_label'] ?? '')], $tq)], JSON_UNESCAPED_UNICODE)]);
     }
     $done[] = $l;
   }
@@ -137,9 +155,15 @@ function ann_extras(array $u, int $annId): array {
     $f = row('SELECT * FROM ann_forms WHERE announcement_id=? LIMIT 1', [$annId]);
     if ($f) {
       $qs = json_decode((string) $f['questions'], true) ?: []; $tr = ann_item_text('form', (int) $f['id'], $lang);
-      foreach ($qs as $i => &$q) { $t = $tr['questions'][$i] ?? null; if ($t) { if (trim((string) ($t['label'] ?? '')) !== '') $q['label'] = $t['label']; if (count((array) ($t['options'] ?? [])) === count($q['options'])) $q['options'] = $t['options']; } } unset($q);
+      foreach ($qs as $i => &$q) { $t = $tr['questions'][$i] ?? null; if ($t) { if (trim((string) ($t['label'] ?? '')) !== '') $q['label'] = $t['label']; if (count((array) ($t['options'] ?? [])) === count($q['options'])) $q['options'] = $t['options'];
+        if (isset($q['help']) && trim((string) ($t['help'] ?? '')) !== '') $q['help'] = $t['help'];
+        if (isset($q['none_label']) && trim((string) ($t['none_label'] ?? '')) !== '') $q['none_label'] = $t['none_label'];
+        if (isset($q['columns'])) foreach ($q['columns'] as $ci => &$c) { $tc = $t['columns'][$ci] ?? null; if (!$tc) continue; if (trim((string) ($tc['label'] ?? '')) !== '') $c['label'] = $tc['label']; if (count((array) ($tc['options'] ?? [])) === count($c['options'])) $c['options'] = $tc['options']; } unset($c); }
+        unset($q['flag'], $q['flag_any']); }      // which answers HQ watches is not shown to her
+      unset($q);
       $ans = $hq ? null : val('SELECT answers FROM ann_form_answers WHERE form_id=? AND user_id=?', [(int) $f['id'], $uid]);
       $out['form'] = ['id' => (int) $f['id'], 'title' => (string) ($tr['title'] ?? $f['title']), 'intro' => (string) ($tr['intro'] ?? $f['intro']), 'questions' => $qs,
+        'ack' => trim((string) ($tr['ack'] ?? '')) !== '' ? (string) $tr['ack'] : (string) ($f['ack_text'] ?? ''),
         'mine' => $ans !== null ? (json_decode((string) $ans, true) ?: []) : null, 'closed' => $f['closes_at'] !== null && strtotime($f['closes_at'] . ' UTC') < time(),
         'responses' => $hq ? (int) val('SELECT COUNT(*) FROM ann_form_answers WHERE form_id=?', [(int) $f['id']]) : null];
     }
@@ -155,7 +179,17 @@ function ann_form_check(array $qs, array $in): array {
     switch ($q['type']) {
       case 'choice': $i = (int) $v; if (!isset($q['options'][$i])) fail(422, 'Choose one of the answers for: ' . mb_substr($q['label'], 0, 120), 'answer_' . $q['id']); $out[$q['id']] = $i; break;
       case 'multi': $vs = array_values(array_unique(array_map('intval', (array) $v))); foreach ($vs as $i) if (!isset($q['options'][$i])) fail(422, 'Choose among the answers for: ' . mb_substr($q['label'], 0, 120), 'answer_' . $q['id']); $out[$q['id']] = $vs; break;
-      case 'yesno': $out[$q['id']] = ($v === 'yes' || $v === true || $v === 1 || $v === '1') ? 'yes' : 'no'; break;
+      case 'yesno': case 'referral': $out[$q['id']] = ($v === 'yes' || $v === true || $v === 1 || $v === '1') ? 'yes' : 'no'; break;
+      case 'rows':      // v109.127: up to 20 rows of short cells, or "none"
+        if ($v === 'none') { $out[$q['id']] = 'none'; break; }
+        $rs = [];
+        foreach (array_slice((array) $v, 0, 20) as $r) {
+          if (!is_array($r)) continue; $cells = []; $any = false;
+          foreach ($q['columns'] ?? [] as $ci => $c) { $x = $r[$ci] ?? ''; if ($c['options']) { $x = ($x === '' || $x === null) ? '' : (int) $x; if ($x !== '' && !isset($c['options'][$x])) fail(422, 'Choose among the answers for: ' . mb_substr($q['label'], 0, 120), 'answer_' . $q['id']); } else $x = mb_substr(trim((string) $x), 0, 200); if ($x !== '') $any = true; $cells[] = $x; }
+          if ($any) $rs[] = $cells;
+        }
+        if (!$rs) { if (!empty($q['required'])) fail(422, 'Please answer: ' . mb_substr($q['label'], 0, 120), 'answer_' . $q['id']); break; }
+        $out[$q['id']] = $rs; break;
       case 'number': if (!is_numeric($v)) fail(422, 'Write a number for: ' . mb_substr($q['label'], 0, 120), 'answer_' . $q['id']); $out[$q['id']] = 0 + $v; break;
       case 'date': if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v)) fail(422, 'Choose a date for: ' . mb_substr($q['label'], 0, 120), 'answer_' . $q['id']); $out[$q['id']] = (string) $v; break;
       default: $out[$q['id']] = mb_substr(trim((string) $v), 0, $q['type'] === 'long' ? 4000 : 400);

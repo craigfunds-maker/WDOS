@@ -32,6 +32,8 @@ async function detail(root, kind, id) {
   let d; try { d = await api(`/hq/engagement/${kind}/${id}`); } catch (e) { box.replaceChildren(empty('x', t('This report did not load'), e.message)); return; }
   const s = d.summary, n = s.recipients, it = d.item;
   const smart = h('input', { type: 'checkbox', checked: it.smart, onchange: async (e) => { try { await api(`/hq/engagement/${kind}/${id}/smart`, { on: e.target.checked }); toast(e.target.checked ? t('Automatic follow-up is on') : t('Automatic follow-up is off'), '', 'ok'); } catch (x) { toast(t(x.message), '', 'bad'); e.target.checked = !e.target.checked; } } });
+  const waitSel = h('select', { class: 'input', style: 'width:auto', 'aria-label': t('First reminder after'), onchange: async (e) => { try { await api(`/hq/engagement/${kind}/${id}/smart`, { on: smart.checked, after_h: Number(e.target.value) }); toast(t('Saved'), '', 'ok'); } catch (x) { toast(t(x.message), '', 'bad'); } } },
+    [[24, '1 day'], [48, '2 days'], [72, '3 days (72 hours)'], [96, '4 days']].map(([v, l]) => h('option', { value: String(v), text: t(l), selected: v === (it.first_after_h || 48) })));      // v109.127
   let armed = false; const remind = h('button', { class: 'btn btn--quiet', type: 'button', onclick: async () => {
     if (!armed) { armed = true; remind.textContent = tf('Tap again to remind the {1} who have not done it', fmt(n - s.goal)); setTimeout(() => { armed = false; remind.textContent = t('Remind those who have not done it'); }, 5000); return; }
     remind.disabled = true; try { const r = await api(`/hq/engagement/${kind}/${id}/remind`, {}); toast(tf('Reminded: {1}', fmt(r.reminded)), r.reminded ? t('In the app, by phone notification, and by email to those who had not opened the email.') : t('Nobody was due a reminder (each person gets at most one a day and three in all).'), 'ok'); } catch (x) { toast(t(x.message), '', 'bad'); }
@@ -44,7 +46,8 @@ async function detail(root, kind, id) {
       d.form ? h('a', { class: 'btn btn--quiet', href: `/api/hq/engagement/announcement/${id}/form.csv` }, icon('download', 16), ' ', t('Form answers (spreadsheet)')) : null,
       h('a', { class: 'btn btn--quiet', href: it.url }, icon('eye', 16), ' ', t('Open what was sent')), remind),
     h('label', { style: 'display:flex;gap:10px;align-items:flex-start;margin-top:10px;cursor:pointer' }, smart, h('span', {}, h('b', { text: t('Follow up gently if too few respond') }),
-      h('small', { class: 'muted', style: 'display:block', text: t('After 2 days, one reminder to those who have not done it; after 5 days a second only while fewer than 60% have. Never at night where she lives, never more than 3 reminders a week.') })))));
+      h('small', { class: 'muted', style: 'display:block', text: t('One reminder to those who have not done it, after the wait you choose; three days later a second only while fewer than 60% have. Never at night where she lives, never more than 3 reminders a week.') }),
+      h('span', { style: 'display:flex;gap:6px;align-items:center;margin-top:6px;font-size:13.5px' }, t('First reminder after'), waitSel)))));
   const tiles = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:16px' },
     tile(t('Sent to'), fmt(n), tf('{1} read a language other than English', fmt(s.other_langs))), tile(t(it.goal_label), pct(s.goal, n), tf('{1} of {2}', fmt(s.goal), fmt(n))),
     tile(t('Engaged in any way'), pct(s.engaged, n), tf('{1} not reached yet', fmt(s.not_reached))), tile(t('Emailed'), fmt(s.emailed), tf('opened: {1} · pressed the button: {2}', fmt(s.email_opened), fmt(s.email_clicked))),
@@ -56,19 +59,19 @@ async function detail(root, kind, id) {
     h('tbody', {}, rows.map((r) => h('tr', {}, h('td', { text: r.name }), h('td', { text: fmt(r.recipients) }), h('td', { text: `${fmt(r.engaged)} (${pct(r.engaged, r.recipients)})` }), h('td', { text: `${fmt(r.goal)} (${pct(r.goal, r.recipients)})` }))))));
   const pollCards = d.polls.map((p) => h('div', { style: 'display:grid;gap:6px' }, h('b', { text: p.question }), ...p.options.map((o, i) => barRow(o, p.counts[i] || 0, Math.max(1, p.voters))), h('small', { class: 'muted', text: tf('{1} answered', fmt(p.voters)) })));
   const formCard = d.form ? h('div', { style: 'display:grid;gap:12px' }, h('p', { text: tf('{1} responses. Download them for every written answer.', fmt(d.form.responses)) }),
-    ...d.form.questions.map((q) => h('div', { style: 'display:grid;gap:6px' }, h('b', { text: q.label }), q.counts ? q.options.map((o, i) => barRow(t(o), q.counts[i] || 0, Math.max(1, q.answered), 'var(--lime,#7CB518)')) : h('small', { class: 'muted', text: tf('{1} answered', fmt(q.answered)) })))) : null;
+    ...d.form.questions.map((q) => h('div', { style: 'display:grid;gap:6px' }, h('b', { text: q.label }), q.counts ? q.options.map((o, i) => barRow(t(o), q.counts[i] || 0, Math.max(1, q.answered), 'var(--lime,#7CB518)')) : h('small', { class: 'muted', text: q.type === 'rows' ? tf('{1} answered · {2} rows listed · {3} said none', fmt(q.answered), fmt(q.rows || 0), fmt(q.none || 0)) : tf('{1} answered', fmt(q.answered)) })))) : null;
   // the people, with filters
-  const filt = h('select', { class: 'input', style: 'width:auto' }, [['all', 'Everyone'], ['not_done', 'Not done yet'], ['not_reached', 'Not reached at all'], ['done', 'Done'], ['other', 'Read another language'], ['reminded', 'Reminded']].map(([v, l]) => h('option', { value: v, text: l })));
+  const filt = h('select', { class: 'input', style: 'width:auto' }, [['all', 'Everyone'], ['not_done', 'Not done yet'], ['exception', 'Needs HQ attention'], ['not_reached', 'Not reached at all'], ['done', 'Done'], ['other', 'Read another language'], ['reminded', 'Reminded']].map(([v, l]) => h('option', { value: v, text: l })));
   const q = h('input', { class: 'input', type: 'search', placeholder: t('Search a name or country'), style: 'max-width:260px' });
   const tbody = h('tbody'); const count = h('small', { class: 'muted' });
   const yes = (v) => (v ? '✓' : '');
   const paint = () => {
     const f = filt.value, s2 = q.value.trim().toLowerCase();
-    const rows = d.people.filter((p) => (f === 'all' || (f === 'not_done' && !p.done) || (f === 'not_reached' && !p.engaged) || (f === 'done' && p.done) || (f === 'other' && p.other_langs) || (f === 'reminded' && p.reminders > 0))
+    const rows = d.people.filter((p) => (f === 'all' || (f === 'not_done' && !p.done) || (f === 'exception' && p.exception) || (f === 'not_reached' && !p.engaged) || (f === 'done' && p.done) || (f === 'other' && p.other_langs) || (f === 'reminded' && p.reminders > 0))
       && (!s2 || (p.name + ' ' + p.country + ' ' + p.group).toLowerCase().includes(s2)));
     count.textContent = tf('{1} people', fmt(rows.length));
     tbody.replaceChildren(...rows.slice(0, 1500).map((p) => h('tr', {}, h('td', {}, h('b', { text: p.name }), p.title ? h('small', { class: 'muted', style: 'display:block', text: p.title }) : null),
-      h('td', { text: p.group }), h('td', { text: p.country }), h('td', { text: p.langs.map((l) => LANG_NAMES[l] || l).join(', ') }),
+      h('td', { text: p.group }), h('td', { text: t(p.level || '') }), h('td', { text: p.country }), h('td', { text: p.langs.map((l) => LANG_NAMES[l] || l).join(', ') }),
       h('td', { text: p.email_opened ? t('opened') : (['queued', 'sent'].includes(p.email) ? t('sent') : t({ no_email: 'no email', no_credits: 'no credits left', mail_off: 'email off', not_sent: 'not sent' }[p.email] || '')) }),
       h('td', { text: p.seen ? when(p.seen) : '' }), d.video ? h('td', { text: p.video ? p.video + '%' : (p.video_started ? t('started') : '') }) : null,
       d.polls.length ? h('td', { text: yes(p.voted) }) : null, d.form ? h('td', { text: yes(p.form) }) : null, kind === 'announcement' ? h('td', { text: yes(p.confirmed) }) : null,
@@ -76,11 +79,16 @@ async function detail(root, kind, id) {
   };
   filt.addEventListener('change', paint); q.addEventListener('input', paint); paint();
   const people = h('div', {}, h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px' }, filt, q, count),
-    h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...[t('Name'), t('Group'), t('Country'), t('Reads'), t('Email'), t('Seen'), d.video ? t('Video') : null, d.polls.length ? t('Poll') : null, d.form ? t('Form') : null, kind === 'announcement' ? t('Confirmed') : null, t('Reminders'), t('Status')].filter(Boolean).map((x) => h('th', { text: x })))), tbody)));
+    h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...[t('Name'), t('Group'), t('Level'), t('Country'), t('Reads'), t('Email'), t('Seen'), d.video ? t('Video') : null, d.polls.length ? t('Poll') : null, d.form ? t('Form') : null, kind === 'announcement' ? t('Confirmed') : null, t('Reminders'), t('Status')].filter(Boolean).map((x) => h('th', { text: x })))), tbody)));
   box.replaceChildren(head, tiles, h('div', { class: 'row row--2', style: 'margin-top:16px' }, card(t('How far it went'), t('Out of everyone it was sent to'), funnel),
     card(t('By group'), '', byTable(d.by.group, t('Group')))),
+    h('div', { class: 'row row--2' }, card(t('By network'), t('Responded and not yet, per network'), byTable(d.by.network || [], t('Network'))), card(t('By leadership level'), '', byTable((d.by.level || []).map((r) => ({ ...r, name: t(r.name) })), t('Level')))),
+    (d.exceptions || []).length ? card(tf('Needs HQ attention ({1})', fmt(d.exceptions.length)), t('Answers the form marks for follow-up: a leader who needs support or whose circumstances changed, support requests and introductions. Ayo assigns the follow-up.'),
+      h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, [t('Name'), t('Network'), t('Country'), t('Level'), t('What she said')].map((x) => h('th', { text: x })))),
+        h('tbody', {}, d.exceptions.map((x) => h('tr', {}, h('td', { text: x.name }), h('td', { text: x.network }), h('td', { text: x.country }), h('td', { text: t(x.level) }),
+          h('td', {}, x.reasons.map((r) => h('div', { style: 'margin-bottom:6px' }, h('small', { class: 'muted', style: 'display:block', text: r.question }), h('span', { text: r.answer })))))))))) : null,
     h('div', { class: 'row row--2' }, card(t('By country'), '', byTable(d.by.country.slice(0, 40), t('Country'))), card(t('By the languages they read'), t('Each person reads the language she chose in WDOS and those of her country'), byTable(d.by.lang, t('Languages')))),
     pollCards.length ? card(t('Poll results'), '', h('div', { style: 'display:grid;gap:16px' }, pollCards)) : null, formCard ? card(t('Form: ') + d.form.title, '', formCard) : null,
-    d.reminders.length ? card(t('Reminders WDOS sent'), '', h('ul', {}, d.reminders.map((r) => h('li', { text: tf('{1}: {2} people, from {3}', t({ 1: 'First reminder (after 2 days)', 2: 'Second reminder (after 5 days, engagement low)', 3: 'Sent by HQ' }[r.stage] || r.stage), fmt(r.n), when(r.first_at)) })))) : null,
+    d.reminders.length ? card(t('Reminders WDOS sent'), '', h('ul', {}, d.reminders.map((r) => h('li', { text: tf('{1}: {2} people, from {3}', t({ 1: 'First reminder', 2: 'Second reminder (three days later, engagement low)', 3: 'Sent by HQ' }[r.stage] || r.stage), fmt(r.n), when(r.first_at)) })))) : null,
     card(t('Each person'), t('Email opening is counted only where her email service allows it, so the real number may be higher.'), people));
 }

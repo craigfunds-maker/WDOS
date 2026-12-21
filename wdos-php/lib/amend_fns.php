@@ -454,7 +454,8 @@ function announcement_deliver(int $id): int {
   if (function_exists('ann_snapshot')) { try { ann_snapshot($id, $w, $p); } catch (PDOException $e) { error_log('[wdos] recipients list: ' . $e->getMessage()); } }
   // v109.124: the list of who it went to, with what each one does with it; then the message in the languages they read
   $eng = function_exists('eng_register');
-  if ($eng) { try { eng_register('announcement', $id, (string) $a['title'], $w, $p, (int) $a['author_id'], (int) ($a['smart_followup'] ?? 0) === 1);
+  if ($eng) { try { eng_register('announcement', $id, (string) $a['title'], $w, $p, (int) $a['author_id'], (int) ($a['smart_followup'] ?? 0) >= 1);
+    if ((int) ($a['smart_followup'] ?? 0) > 1) q('UPDATE eng_items SET first_after_h=? WHERE kind=? AND ref_id=?', [(int) $a['smart_followup'], 'announcement', $id]);      // v109.127: e.g. 72 hours for Video 1
     if ((int) ($a['auto_translate'] ?? 0) === 1) { $need = []; foreach (rows('SELECT DISTINCT langs FROM eng_recipients WHERE kind=? AND ref_id=?', ['announcement', $id]) as $r) foreach (explode(',', (string) $r['langs']) as $l) if ($l !== '' && $l !== 'en') $need[$l] = true;
       ann_translate_stored($id, array_keys($need)); }
   } catch (PDOException $e) { error_log('[wdos engagement] ' . $e->getMessage()); $eng = false; } }
@@ -489,7 +490,7 @@ function announcement_send(array $me): array {
   if (function_exists('ann_attach')) ann_attach($id, $me);      // v109.111: documents, pictures, audio and video
   if ($hq && function_exists('ann_save_items')) {      // v109.124
     ann_save_items($id, $me, $video, $polls, $form);
-    try { q('UPDATE announcements SET audience_groups=?, smart_followup=?, auto_translate=? WHERE id=?', [implode(',', $a['groups']), array_key_exists('smart', $b) && !$b['smart'] ? 0 : 1, array_key_exists('translate', $b) && !$b['translate'] ? 0 : 1, $id]); } catch (PDOException $e) { /* before migration 072 */ }
+    try { q('UPDATE announcements SET audience_groups=?, smart_followup=?, auto_translate=? WHERE id=?', [implode(',', $a['groups']), array_key_exists('smart', $b) && !$b['smart'] ? 0 : (in_array((int) ($b['followup_after_h'] ?? 0), [24, 72, 96], true) ? (int) $b['followup_after_h'] : 1), array_key_exists('translate', $b) && !$b['translate'] ? 0 : 1, $id]); } catch (PDOException $e) { /* before migration 072 */ }
   }
   if (!empty(body()['by_email'])) { try { q('UPDATE announcements SET by_email=1 WHERE id=?', [$id]); } catch (PDOException $e) { /* before migration 028 */ } }
   if ((body()['kind'] ?? '') === 'newsletter' && is_hq($me)) { try { q("UPDATE announcements SET kind='newsletter' WHERE id=?", [$id]); } catch (PDOException $e) { /* before migration 021 */ } }

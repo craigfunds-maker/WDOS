@@ -80,7 +80,7 @@ try:
     chk('she fills in the form', sql(f"select count(*) from ann_form_answers where user_id={fr_id}")=='1')
     L.screenshot(path=SHOTS+'/3-leader.png', full_page=True)
     # ---- HQ reads the report ----
-    A.goto(O+'/#/hq/engagement'); A.wait_for_selector(f'text=A word from the Founder {X}', timeout=10000)
+    A.goto(O+'/#/hq/engagement'); A.wait_for_selector(f'a.panel:has-text("A word from the Founder {X}")', timeout=10000)      # the list itself, not the screen left from before
     chk('the report is listed with its figures', 'Filled in the form' in A.inner_text('body') and 'Sent to 2' in A.inner_text('body'), A.inner_text('main')[:700] if A.locator('main').count() else A.inner_text('body')[-900:])
     A.click(f'text=A word from the Founder {X}'); A.wait_for_selector('text=Each person', timeout=10000); A.wait_for_timeout(800)
     body=A.inner_text('body')

@@ -21,7 +21,7 @@ const ERASE_DELETE = [
   ['user_photos', 'user_id'], ['birthday_media', 'user_id'], ['dob_asks', 'user_id'], ['detail_asks', 'user_id'], ['signin_packs', 'user_id'],
   ['idem_keys', 'user_id'], ['upload_parts', 'user_id'], ['dm_drafts', 'user_id'], ['course_drafts', 'user_id'], ['course_notes', 'user_id'],
   ['course_place', 'user_id'], ['course_progress', 'user_id'], ['course_attempts', 'user_id'], ['course_starts', 'user_id'], ['certificates', 'user_id'],
-  ['onboarding_progress', 'user_id'], ['member_journey_steps', 'user_id'], ['member_journeys', 'user_id'], ['engagement_nudges', 'user_id'],
+  ['onboarding_progress', 'user_id'], ['member_journey_steps', 'user_id'], ['member_journeys', 'user_id'], ['engagement_nudges', 'user_id'], ['intakes', 'user_id'],
   ['eng_recipients', 'user_id'], ['eng_events', 'user_id'], ['announcement_reads', 'user_id'], ['announcement_recipients', 'user_id'],
   ['announcement_acks', 'user_id'], ['ann_poll_votes', 'user_id'], ['ann_form_answers', 'user_id'], ['envoy_accept_nudges', 'user_id'],
   ['leader_doc_nudges', 'user_id'], ['assistant_feedback', 'user_id'], ['room_reads', 'user_id'], ['space_members', 'user_id'],

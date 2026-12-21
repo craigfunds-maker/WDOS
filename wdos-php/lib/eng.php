@@ -46,9 +46,11 @@ route('POST', '/announcements/(\d+)/form', function ($id) {
   $f = row('SELECT * FROM ann_forms WHERE announcement_id=? LIMIT 1', [(int) $id]); if (!$f) fail(404, 'That form was not found.', 'not_found');
   if ($f['closes_at'] !== null && strtotime($f['closes_at'] . ' UTC') < time()) fail(409, 'This form is closed.', 'closed');
   $ans = ann_form_check(json_decode((string) $f['questions'], true) ?: [], (array) (body()['answers'] ?? []));
+  $first = !val('SELECT 1 FROM ann_form_answers WHERE form_id=? AND user_id=?', [(int) $f['id'], (int) $u['id']]);
   q('INSERT INTO ann_form_answers (form_id,user_id,answers,answered_at,updated_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE answers=VALUES(answers), updated_at=VALUES(updated_at)', [(int) $f['id'], (int) $u['id'], json_encode($ans, JSON_UNESCAPED_UNICODE), now(), now()]);
   eng_event('announcement', (int) $id, (int) $u['id'], 'form', (string) (int) $f['id']);
-  return ['ok' => true];
+  if ($first) { try { eng_form_ack($u, (int) $id, $f); } catch (Throwable $e) { error_log('[wdos form ack] ' . $e->getMessage()); } }      // v109.127: acknowledged once, with the next steps
+  return ['ok' => true, 'first' => $first];
 });
 
 /* ---- HQ: before sending ---- */
@@ -80,8 +82,8 @@ route('GET', '/hq/engagement/(announcement|minutes)/(\d+)/people\.csv', function
   while (ob_get_level()) ob_end_clean();
   header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="engagement-' . $k . '-' . (int) $id . '.csv"');
   $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
-  fputcsv($o, ['Name', 'Group', 'Leadership role', 'Network', 'Country', 'Reads', 'Email', 'Email opened', 'Email button pressed', 'Seen in WDOS', 'Video started', 'Video watched %', 'Captions', 'Read transcript', 'Answered poll', 'Filled form', 'Confirmed read', 'Files opened', 'Reminders', 'Last reminder', 'Done', 'Last activity']);
-  foreach ($d['people'] as $x) fputcsv($o, [$x['name'], $x['group'], $x['title'], $x['network'], $x['country'], implode(' ', $x['langs']), $x['email'], $x['email_opened'] ?? '', $x['email_clicked'] ?? '', $x['seen'] ?? '', $x['video_started'] ? 'yes' : '', $x['video'] ?: '', $x['captions'], $x['transcript'] ? 'yes' : '', $x['voted'] ?? '', $x['form'] ?? '', $x['confirmed'] ?? '', $x['files'], $x['reminders'], $x['last_reminder'] ?? '', $x['done'] ? 'yes' : 'no', $x['last_activity'] ?? '']);
+  fputcsv($o, ['Name', 'Group', 'Level', 'Needs HQ attention', 'Leadership role', 'Network', 'Country', 'Reads', 'Email', 'Email opened', 'Email button pressed', 'Seen in WDOS', 'Video started', 'Video watched %', 'Captions', 'Read transcript', 'Answered poll', 'Filled form', 'Confirmed read', 'Files opened', 'Reminders', 'Last reminder', 'Done', 'Last activity']);
+  foreach ($d['people'] as $x) fputcsv($o, [$x['name'], $x['group'], $x['level'], $x['exception'] ? 'yes' : '', $x['title'], $x['network'], $x['country'], implode(' ', $x['langs']), $x['email'], $x['email_opened'] ?? '', $x['email_clicked'] ?? '', $x['seen'] ?? '', $x['video_started'] ? 'yes' : '', $x['video'] ?: '', $x['captions'], $x['transcript'] ? 'yes' : '', $x['voted'] ?? '', $x['form'] ?? '', $x['confirmed'] ?? '', $x['files'], $x['reminders'], $x['last_reminder'] ?? '', $x['done'] ? 'yes' : 'no', $x['last_activity'] ?? '']);
   fclose($o); exit;
 });
 /** Everyone's answers to the form, one row each. */
@@ -94,7 +96,7 @@ route('GET', '/hq/engagement/announcement/(\d+)/form\.csv', function ($id) {
   fputcsv($o, array_merge(['Name', 'Network', 'Country', 'Answered'], array_column($qs, 'label')));
   foreach (rows('SELECT a.answers, a.updated_at, u.first_name, u.last_name, u.network, u.country_code, u.is_demo FROM ann_form_answers a JOIN users u ON u.id=a.user_id WHERE a.form_id=? ORDER BY a.answered_at', [(int) $f['id']]) as $a) {
     $v = json_decode((string) $a['answers'], true) ?: []; $row = [trim($a['first_name'] . ' ' . $a['last_name']) . ((int) $a['is_demo'] ? ' (demo)' : ''), $a['network'], function_exists('country_name') ? country_name((string) $a['country_code']) : $a['country_code'], $a['updated_at']];
-    foreach ($qs as $q) { $x = $v[$q['id']] ?? ''; $row[] = in_array($q['type'], ['choice', 'multi'], true) ? implode('; ', array_map(fn($i) => $q['options'][(int) $i] ?? '', (array) $x)) : (string) (is_array($x) ? implode('; ', $x) : $x); }
+    foreach ($qs as $q) { $x = $v[$q['id']] ?? ''; $row[] = eng_answer_text($q, $x); }
     fputcsv($o, $row);
   }
   fclose($o); exit;
@@ -110,6 +112,7 @@ route('POST', '/hq/engagement/(announcement|minutes)/(\d+)/remind', function ($k
 route('POST', '/hq/engagement/(announcement|minutes)/(\d+)/smart', function ($k, $id) {
   require_hq(); eng_item($k, (int) $id); $on = !empty(body()['on']);
   q('UPDATE eng_items SET smart=? WHERE kind=? AND ref_id=?', [$on ? 1 : 0, $k, (int) $id]);
+  if (in_array((int) (body()['after_h'] ?? 0), [24, 48, 72, 96], true)) q('UPDATE eng_items SET first_after_h=? WHERE kind=? AND ref_id=?', [(int) body()['after_h'], $k, (int) $id]);      // v109.127
   if ($k === 'announcement') q('UPDATE announcements SET smart_followup=? WHERE id=?', [$on ? 1 : 0, (int) $id]);
   return ['ok' => true, 'smart' => $on];
 });

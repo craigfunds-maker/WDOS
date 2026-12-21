@@ -135,7 +135,8 @@ function eng_url(string $kind, int $ref): string { return $kind === 'minutes' ? 
 function eng_report(string $kind, int $ref): array {
   $it = eng_item($kind, $ref); $demo = eng_demo_clause($kind, $ref); [$goal] = eng_goal($kind, $ref);
   $people = rows("SELECT r.user_id, r.langs, r.email_status, r.reminders, r.last_reminder_at, u.first_name, u.last_name, u.network, u.country_code, u.lang, u.role, u.is_demo,
-                         (SELECT s.position_code FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL LIMIT 1) seat
+                         (SELECT s.position_code FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL LIMIT 1) seat,
+                         (SELECT p.level FROM seats s JOIN positions p ON p.code=s.position_code WHERE s.user_id=u.id AND s.ends_at IS NULL ORDER BY p.rank_no LIMIT 1) lvl
                   FROM eng_recipients r JOIN users u ON u.id=r.user_id WHERE r.kind=? AND r.ref_id=? $demo ORDER BY u.network, u.country_code, u.first_name LIMIT 20000", [$kind, $ref]);
   $ev = []; foreach (rows('SELECT user_id, event, detail, first_at, last_at, times FROM eng_events WHERE kind=? AND ref_id=?', [$kind, $ref]) as $e) $ev[(int) $e['user_id']][] = $e;
   $polls = $kind === 'announcement' ? rows('SELECT id, question, options, multi FROM ann_polls WHERE announcement_id=? ORDER BY id', [$ref]) : [];
@@ -143,7 +144,10 @@ function eng_report(string $kind, int $ref): array {
   $video = $kind === 'announcement' ? row("SELECT id, title, seconds, speech_lang FROM ann_videos WHERE announcement_id=? AND status='ready' LIMIT 1", [$ref]) : null;
   $sum = ['recipients' => 0, 'emailed' => 0, 'email_opened' => 0, 'email_clicked' => 0, 'seen' => 0, 'engaged' => 0, 'video_started' => 0, 'video_half' => 0, 'video_end' => 0, 'transcript' => 0,
     'voted' => 0, 'form' => 0, 'confirmed' => 0, 'goal' => 0, 'reminded' => 0, 'not_reached' => 0, 'other_langs' => 0];
-  $by = ['group' => [], 'country' => [], 'lang' => []]; $list = [];
+  $by = ['group' => [], 'network' => [], 'level' => [], 'country' => [], 'lang' => []]; $list = [];
+  $formQs = $form ? (json_decode((string) $form['questions'], true) ?: []) : []; $answersBy = [];
+  if ($form) foreach (rows('SELECT user_id, answers FROM ann_form_answers WHERE form_id=?', [(int) $form['id']]) as $a) $answersBy[(int) $a['user_id']] = json_decode((string) $a['answers'], true) ?: [];
+  $exceptions = [];
   foreach ($people as $p) {
     $uid = (int) $p['user_id']; $mine = $ev[$uid] ?? []; $has = function (string $e, ?array $details = null) use ($mine) { foreach ($mine as $x) if ($x['event'] === $e && ($details === null || in_array($x['detail'], $details, true))) return $x; return null; };
     $q = 0; foreach ($mine as $x) if ($x['event'] === 'video_q') $q = max($q, (int) $x['detail']);
@@ -155,10 +159,12 @@ function eng_report(string $kind, int $ref): array {
     $sum['recipients']++; if (in_array($p['email_status'], ['queued', 'sent'], true)) $sum['emailed']++; if ($has('email_open')) $sum['email_opened']++; if ($has('email_click')) $sum['email_clicked']++;
     if ($seenAt) $sum['seen']++; if ($engaged) $sum['engaged']++; else $sum['not_reached']++; if ($has('video_play')) $sum['video_started']++; if ($q >= 50) $sum['video_half']++; if ($q >= 100) $sum['video_end']++;
     if ($has('transcript')) $sum['transcript']++; if ($has('poll')) $sum['voted']++; if ($has('form')) $sum['form']++; if ($has('confirmed')) $sum['confirmed']++; if ($done) $sum['goal']++; if ((int) $p['reminders'] > 0) $sum['reminded']++; if ($other) $sum['other_langs']++;
-    foreach (['group' => $grp, 'country' => function_exists('country_name') ? country_name((string) $p['country_code']) : (string) $p['country_code'], 'lang' => implode(' + ', array_map(fn($x) => ENG_LANG_NAMES[$x]['en'] ?? $x, $langs ?: ['en']))] as $k => $v) {
+    $lvl = ['country' => 'Country', 'state_region' => 'State or region', 'lga' => 'LGA or district', 'community_cluster' => 'Community cluster', 'chapter' => 'Chapter'][$p['lvl'] ?? ''] ?? ($p['seat'] ? 'Other leadership role' : 'Not a leader');
+    if (isset($answersBy[$uid]) && ($ex = eng_exceptions($formQs, $answersBy[$uid]))) $exceptions[] = ['id' => $uid, 'name' => trim($p['first_name'] . ' ' . $p['last_name']), 'network' => $p['network'], 'country' => function_exists('country_name') ? country_name((string) $p['country_code']) : $p['country_code'], 'level' => $lvl, 'demo' => (int) $p['is_demo'] === 1, 'reasons' => $ex];
+    foreach (['group' => $grp, 'network' => (string) ($p['network'] ?: 'No network'), 'level' => $lvl, 'country' => function_exists('country_name') ? country_name((string) $p['country_code']) : (string) $p['country_code'], 'lang' => implode(' + ', array_map(fn($x) => ENG_LANG_NAMES[$x]['en'] ?? $x, $langs ?: ['en']))] as $k => $v) {
       $by[$k][$v] ??= ['name' => $v, 'recipients' => 0, 'engaged' => 0, 'goal' => 0]; $by[$k][$v]['recipients']++; if ($engaged) $by[$k][$v]['engaged']++; if ($done) $by[$k][$v]['goal']++;
     }
-    $list[] = ['id' => $uid, 'name' => trim($p['first_name'] . ' ' . $p['last_name']), 'group' => $grp, 'title' => $p['seat'] && function_exists('dm_title_of') ? dm_title_of($uid) : '', 'network' => $p['network'],
+    $list[] = ['id' => $uid, 'name' => trim($p['first_name'] . ' ' . $p['last_name']), 'group' => $grp, 'level' => $lvl, 'exception' => isset($answersBy[$uid]) && (bool) eng_exceptions($formQs, $answersBy[$uid]), 'title' => $p['seat'] && function_exists('dm_title_of') ? dm_title_of($uid) : '', 'network' => $p['network'],
       'country' => function_exists('country_name') ? country_name((string) $p['country_code']) : $p['country_code'], 'langs' => $langs, 'other_langs' => $other, 'demo' => (int) $p['is_demo'] === 1,
       'email' => $p['email_status'], 'email_opened' => $has('email_open')['first_at'] ?? null, 'email_clicked' => $has('email_click')['first_at'] ?? null, 'seen' => $seenAt,
       'video' => $q, 'video_started' => (bool) $has('video_play'), 'captions' => implode(',', array_column(array_filter($mine, fn($x) => $x['event'] === 'captions'), 'detail')), 'transcript' => (bool) $has('transcript'),
@@ -178,16 +184,17 @@ function eng_report(string $kind, int $ref): array {
     $summary = [];
     foreach ($qs as $qq) {
       $s = ['id' => $qq['id'], 'label' => $qq['label'], 'type' => $qq['type'], 'answered' => 0];
-      if (in_array($qq['type'], ['choice', 'multi', 'yesno'], true)) { $opts = $qq['type'] === 'yesno' ? ['Yes', 'No'] : ($qq['options'] ?? []); $s['options'] = $opts; $s['counts'] = array_fill(0, count($opts), 0); }
+      if (in_array($qq['type'], ['choice', 'multi', 'yesno', 'referral'], true)) { $opts = in_array($qq['type'], ['yesno', 'referral'], true) ? ['Yes', 'No'] : ($qq['options'] ?? []); $s['options'] = $opts; $s['counts'] = array_fill(0, count($opts), 0); }
       foreach ($answers as $a) { $v = (json_decode((string) $a['answers'], true) ?: [])[$qq['id']] ?? null; if ($v === null || $v === '' || $v === []) continue; $s['answered']++;
-        if (isset($s['counts'])) foreach ((array) $v as $c) { $i = $qq['type'] === 'yesno' ? ($c === 'yes' || $c === true ? 0 : 1) : (int) $c; if (isset($s['counts'][$i])) $s['counts'][$i]++; } }
+        if ($qq['type'] === 'rows') { $s['rows'] = ($s['rows'] ?? 0) + ($v === 'none' ? 0 : count((array) $v)); if ($v === 'none') $s['none'] = ($s['none'] ?? 0) + 1; }
+        if (isset($s['counts'])) foreach ((array) $v as $c) { $i = in_array($qq['type'], ['yesno', 'referral'], true) ? ($c === 'yes' || $c === true ? 0 : 1) : (int) $c; if (isset($s['counts'][$i])) $s['counts'][$i]++; } }
       $summary[] = $s;
     }
     $formOut = ['id' => (int) $form['id'], 'title' => $form['title'], 'responses' => count($answers), 'questions' => $summary];
   }
   $goalLabel = ['form' => 'Filled in the form', 'poll' => 'Answered the poll', 'video' => 'Watched at least half the video', 'seen' => 'Opened it (in WDOS or by email)'][$goal];
   return ['item' => ['kind' => $kind, 'id' => $ref, 'title' => $it['title'], 'sent_at' => $it['sent_at'], 'smart' => (int) $it['smart'] === 1, 'tracked_email' => (int) $it['tracked_email'] === 1, 'url' => eng_url($kind, $ref),
-      'goal' => $goal, 'goal_label' => $goalLabel, 'demo_only' => $demo === ''], 'summary' => $sum, 'by' => $by, 'polls' => $pollOut, 'form' => $formOut,
+      'goal' => $goal, 'goal_label' => $goalLabel, 'demo_only' => $demo === '', 'first_after_h' => (int) ($it['first_after_h'] ?? 48)], 'summary' => $sum + ['exceptions' => count($exceptions)], 'by' => $by, 'exceptions' => $exceptions, 'polls' => $pollOut, 'form' => $formOut,
     'video' => $video ? ['id' => (int) $video['id'], 'title' => $video['title'], 'seconds' => (int) $video['seconds'], 'caption_langs' => array_column(rows('SELECT DISTINCT lang FROM ann_video_cues WHERE video_id=?', [(int) $video['id']]), 'lang')] : null,
     'reminders' => rows("SELECT detail stage, COUNT(*) n, MIN(first_at) first_at FROM eng_events WHERE kind=? AND ref_id=? AND event='reminded' GROUP BY detail ORDER BY detail", [$kind, $ref]), 'people' => $list];
 }
@@ -252,10 +259,12 @@ function eng_remind(string $kind, int $ref, int $stage, int $limit = 300, bool $
 function eng_followups(array &$done): void {
   try {
     // the time it really went out: an announcement's own send time (it may have been scheduled), otherwise the item's
-    foreach (rows("SELECT * FROM (SELECT i.kind, i.ref_id, COALESCE(CASE WHEN i.kind='announcement' THEN (SELECT a.sent_at FROM announcements a WHERE a.id=i.ref_id) END, i.sent_at) sent_at FROM eng_items i WHERE i.smart=1) x WHERE x.sent_at BETWEEN ? AND ?", [gmdate('Y-m-d H:i:s', time() - 14 * 86400), gmdate('Y-m-d H:i:s', time() - 48 * 3600)]) as $i) {
-      $kind = (string) $i['kind']; $ref = (int) $i['ref_id']; $age = time() - strtotime($i['sent_at'] . ' UTC');
+    // v109.127: the first reminder after the item's own wait (48 hours by default; 72 for the Founder's Video 1), the second 72 hours later
+    foreach (rows("SELECT * FROM (SELECT i.kind, i.ref_id, i.first_after_h h, COALESCE(CASE WHEN i.kind='announcement' THEN (SELECT a.sent_at FROM announcements a WHERE a.id=i.ref_id) END, i.sent_at) sent_at FROM eng_items i WHERE i.smart=1) x WHERE x.sent_at BETWEEN ? AND ?", [gmdate('Y-m-d H:i:s', time() - 14 * 86400), gmdate('Y-m-d H:i:s', time() - 24 * 3600)]) as $i) {
+      $kind = (string) $i['kind']; $ref = (int) $i['ref_id']; $age = time() - strtotime($i['sent_at'] . ' UTC'); $wait = max(24, (int) ($i['h'] ?? 48)) * 3600;
+      if ($age < $wait) continue;
       $n = eng_remind($kind, $ref, 1, 200);
-      if ($age >= 5 * 86400) {
+      if ($age >= $wait + 72 * 3600) {
         [, $goalSql] = eng_goal($kind, $ref); $demo = eng_demo_clause($kind, $ref);
         $c = row("SELECT COUNT(*) n, COALESCE(SUM($goalSql),0) d FROM eng_recipients r JOIN users u ON u.id=r.user_id WHERE r.kind=? AND r.ref_id=? $demo", [$kind, $ref]);
         if ((int) $c['n'] > 0 && (int) $c['d'] / (int) $c['n'] < eng_policy_rate()) $n += eng_remind($kind, $ref, 2, 200);
@@ -303,4 +312,48 @@ function eng_pdf(string $kind, int $ref): never {
     array_map(fn($x) => [$x['name'] . ($x['other_langs'] ? ' (' . implode('/', $x['langs']) . ')' : ''), $x['group'], (string) $x['country'], $x['email_opened'] ? 'opened' : (in_array($x['email'], ['queued', 'sent'], true) ? 'sent' : ($x['email'] ?: '-')),
       $mark($x['seen']), $x['video'] ? $x['video'] . '%' : ($x['video_started'] ? 'started' : '-'), $mark($x['voted']), $mark($x['form']), $mark($x['confirmed']), (string) $x['reminders'], $x['done'] ? 'yes' : 'no'], $d['people']), true, 7);
   $p->output('WDOS engagement ' . $kind . ' ' . $ref . '.pdf'); exit;
+}
+
+/* ---- v109.127: the form's answers as text, the acknowledgement, and what needs HQ's attention ---- */
+/** One answer as readable text (CSV, report, exceptions). */
+function eng_answer_text(array $q, $x): string {
+  if ($x === '' || $x === null || $x === []) return '';
+  switch ($q['type']) {
+    case 'choice': case 'multi': return implode('; ', array_map(fn($i) => $q['options'][(int) $i] ?? '', (array) $x));
+    case 'yesno': case 'referral': return $x === 'yes' ? 'Yes' : 'No';
+    case 'rows': if ($x === 'none') return (string) ($q['none_label'] ?? 'None');
+      return implode('; ', array_map(fn($r) => implode(' / ', array_map(fn($ci, $c) => ($q['columns'][$ci]['options'] ?? []) ? (string) ($q['columns'][$ci]['options'][(int) $c] ?? '') : (string) $c, array_keys((array) $r), (array) $r)), (array) $x));
+    default: return (string) (is_array($x) ? implode('; ', $x) : $x);
+  }
+}
+/** Why one person's answers need HQ's attention: answers HQ marked with " !" and questions where any answer counts. */
+function eng_exceptions(array $qs, array $ans): array {
+  $out = [];
+  foreach ($qs as $q) {
+    $v = $ans[$q['id']] ?? null; if ($v === null || $v === '' || $v === [] || $v === 'none') continue;
+    $hit = !empty($q['flag_any']) || (isset($q['flag']) && in_array($q['type'], ['choice', 'multi'], true) && array_intersect(array_map('intval', (array) $v), $q['flag']));
+    if ($hit) $out[] = ['question' => $q['label'], 'answer' => mb_substr(eng_answer_text($q, $v), 0, 500)];
+  }
+  return $out;
+}
+const ENG_ACK = ['en' => ['t' => 'We received your answers', 'b' => 'Thank you. Your answers are saved in WDOS. You can open the form again to change them.'],
+  'fr' => ['t' => 'Nous avons reçu vos réponses', 'b' => 'Merci. Vos réponses sont enregistrées dans WDOS. Vous pouvez rouvrir le formulaire pour les modifier.'],
+  'pt' => ['t' => 'Recebemos as suas respostas', 'b' => 'Obrigada. As suas respostas estão guardadas no WDOS. Pode abrir o formulário outra vez para as alterar.'],
+  'ar' => ['t' => 'تلقّينا إجاباتك', 'b' => 'شكرًا لك. إجاباتك محفوظة في WDOS. يمكنك فتح الاستمارة مرة أخرى لتغييرها.'],
+  'sw' => ['t' => 'Tumepokea majibu yako', 'b' => 'Asante. Majibu yako yamehifadhiwa kwenye WDOS. Unaweza kufungua fomu tena kuyabadilisha.']];
+/** Tell her, in the app and by email, that her answers arrived and what happens next (the form's own words, in her language). */
+function eng_form_ack(array $u, int $annId, array $f): void {
+  $l = eng_first_lang($u); $tr = ann_item_text('form', (int) $f['id'], $l);
+  $ack = trim((string) ($tr['ack'] ?? '')) !== '' ? (string) $tr['ack'] : trim((string) ($f['ack_text'] ?? ''));
+  $title = (string) ($tr['title'] ?? $f['title']); $head = ENG_ACK[$l]['t'] . ': ' . mb_substr($title, 0, 120);
+  $body = $ack !== '' ? $ack : ENG_ACK[$l]['b'];
+  $GLOBALS['wdos_no_twin'] = true;
+  try { notify((int) $u['id'], 'announcement', $head, mb_substr($body, 0, 400), '#/announcements/' . $annId); } finally { $GLOBALS['wdos_no_twin'] = false; }
+  if (!empty($u['email']) && filter_var($u['email'], FILTER_VALIDATE_EMAIL) && mail_configured()) {
+    $e = fn($x) => htmlspecialchars((string) $x);
+    $html = '<div' . ($l === 'ar' ? ' dir="rtl"' : '') . ' style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#231019">' . mail_logo() . '<div style="border-top:6px solid #D4006A;border-bottom:3px solid #7CB518;padding:18px 4px">'
+      . '<p>' . $e(eng_w($l, 'dear') . ' ' . $u['first_name']) . ',</p><p><b>' . $e($head) . '</b></p><p style="white-space:pre-wrap">' . $e($body) . '</p>'
+      . '<p style="margin:22px 0"><a href="' . $e(app_origin() . '/#/announcements/' . $annId) . '" style="background:#D4006A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;display:inline-block">' . $e(eng_w($l, 'open')) . '</a></p></div></div>';
+    if (mail_queue((string) $u['email'], (string) $u['first_name'], 'WDOS: ' . mb_substr($head, 0, 170), $html)) after_response(fn() => mail_drain(6));
+  }
 }
