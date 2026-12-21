@@ -54,7 +54,7 @@ route('GET', '/hq/live', function () {
   $list = array_map(function ($m) use ($u) { $s = live_shape($m, $u);
     $s['attended'] = (int) val('SELECT COUNT(DISTINCT participant_id) FROM live_attendance WHERE meeting_id=?', [(int) $m['id']]); return $s; },
     rows("SELECT * FROM live_meetings WHERE $where ORDER BY $order LIMIT 200"));
-  return ['meetings' => $list, 'audiences' => LIVE_AUD, 'relay' => live_sfu_on(), 'ai' => (int) (class_exists('Ai') && Ai::enabled()) === 1 && (policy('live_ai_minutes') ?: 'on') === 'on'];
+  return ['meetings' => $list, 'audiences' => LIVE_AUD, 'relay' => live_sfu_on(), 'ai' => (int) (class_exists('Ai') && Ai::enabled()) === 1 && (policy('live_ai_minutes') ?: 'on') === 'on' && (!function_exists('priv_switch') || priv_switch('ai_minutes', '')), 'recording_on' => !function_exists('priv_switch') || priv_switch('recording', '')];
 });
 route('POST', '/hq/live', function () { $u = live_hq(); $m = live_create($u, false); return ['meeting' => live_shape($m, $u)]; });
 route('POST', '/hq/live/instant', function () { $u = live_hq(); $m = live_create($u, true); return ['meeting' => live_shape($m, $u)]; });
@@ -157,7 +157,7 @@ function live_room_info(array $m): array {
   $u = current_user(); $mine = $u ? (live_can_manage($u, $m) || live_is_invited($u, $m)) : false;
   return ['code' => $m['code'], 'title' => $m['title'], 'kind' => $m['kind'], 'starts_at' => $m['starts_at'] . 'Z', 'ends_at' => $m['ends_at'] . 'Z', 'host' => live_host_name($m),
     'flier' => live_flier_url($m), 'agenda' => (string) $m['agenda'], 'open' => live_open_state($m), 'opens_at' => gmdate('Y-m-d H:i:s', strtotime($m['starts_at'] . ' UTC') - LIVE_OPEN_EARLY) . 'Z',
-    'relay' => live_sfu_on(), 'need_pass' => !$mine, 'guests' => (int) $m['allow_guests'] === 1, 'ai' => (int) $m['ai_minutes'] === 1 && (policy('live_ai_minutes') ?: 'on') === 'on',
+    'relay' => live_sfu_on(), 'need_pass' => !$mine, 'guests' => (int) $m['allow_guests'] === 1, 'ai' => live_ai_allowed($m), 'can_record' => live_rec_allowed($m),
     'me' => $u ? ['name' => trim($u['first_name'] . ' ' . $u['last_name']), 'invited' => $mine, 'id' => (int) $u['id']] : null];
 }
 route('GET', '/live/r/([a-z0-9-]{6,16})', fn($code) => ['room' => live_room_info(live_by_code($code))]);
@@ -203,7 +203,7 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/join', function ($code) {
   $m = live_get((int) $m['id']);
   return ['pid' => $pid, 'token' => $pid . '.' . $token, 'state' => $wait ? 'waiting' : 'in', 'role' => $role, 'name' => $name, 'ice' => live_ice(),
     'meeting' => ['id' => (int) $m['id'], 'title' => $m['title'], 'kind' => $m['kind'], 'code' => $m['code'], 'host' => live_host_name($m), 'started_at' => $m['started_at'] ? $m['started_at'] . 'Z' : null,
-      'mute_on_entry' => (int) $m['mute_on_entry'] === 1, 'ai' => (int) $m['ai_minutes'] === 1 && (policy('live_ai_minutes') ?: 'on') === 'on', 'relay' => live_sfu_on(),
+      'mute_on_entry' => (int) $m['mute_on_entry'] === 1, 'ai' => live_ai_allowed($m), 'can_record' => live_rec_allowed($m), 'relay' => live_sfu_on(),
       'invite' => in_array($role, ['host', 'cohost'], true) ? ['link' => live_link($m), 'passcode' => $m['passcode']] : ['link' => live_link($m, false)]],
     'last_event' => (int) val('SELECT COALESCE(MAX(id),0) FROM live_events WHERE meeting_id=?', [(int) $m['id']])];
 });
@@ -389,7 +389,7 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/relay/close', function ($code) {
 /* ---- what was said: her own speech, for live captions and the minutes ----------------------------------------------------- */
 route('POST', '/live/r/([a-z0-9-]{6,16})/speech', function ($code) {
   [$m, $p] = live_ctx($code);
-  if ((int) $m['ai_minutes'] !== 1 || (policy('live_ai_minutes') ?: 'on') === 'off') return ['ok' => false, 'reason' => 'off'];
+  if (!live_ai_allowed($m)) return ['ok' => false, 'reason' => 'off'];
   if ((int) $p['audio_on'] !== 1) return ['ok' => false, 'reason' => 'muted'];
   $bin = base64_decode((string) (body()['audio'] ?? ''), true);
   if ($bin === false || strlen($bin) < 3000 || strlen($bin) > 1600000 || substr($bin, 0, 4) !== 'RIFF') fail(422, 'That sound could not be read.', 'audio');

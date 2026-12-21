@@ -33,11 +33,12 @@ try:
   def login(e,p):
     sql("delete from login_attempts"); s=S(); r=s.post(B+'/auth/login',json={'email':e,'password':p}); assert r.ok,(e,r.text[:200]); return s
   hq=login('hq@test.local','hq-password-1'); hq_id=int(sql("select id from users where email='hq@test.local'"))
+  sql("insert into privacy_switches (feature,country_code,state,updated_at) values ('email_tracking','','on',utc_timestamp()),('reminders','','on',utc_timestamp()),('recording','','on',utc_timestamp()),('ai_minutes','','on',utc_timestamp()) on duplicate key update state='on'")      # v109.126: these features are off unless HQ switches them on
   ng=int(sql("select id from org_units where level='country' and country_code='NG'")); ak=int(sql(f"select id from org_units where parent_id={ng} and name='Akwa Ibom'"))
   def reg(first, net='WGMN', seat=True, lang='en'):
     sql("delete from login_attempts"); s=S(); e=f'{first.lower()}.{X}@example.org'
     r=s.post(B+'/auth/register',json={'network':net,'first_name':first,'last_name':'Tx'+X,'dob':('2001-03-04' if net=='WNNN' else '1985-03-04'),'phone':f'+234819{X}{len(first):02d}','country_id':ng,'state_id':ak,'lga':'Uyo','community':'Etoi 1','password':'member-pass-1','consent':True,'email':e,'lang':lang})
-    assert r.ok, r.text[:300]; uid=r.json()['user']['id']
+    assert r.ok, r.text[:300]; uid=r.json()['user']['id']; sql(f"insert into consents (user_id,purpose,granted,notice_version,source,created_at) values ({uid},'email_tracking',1,'t','test',utc_timestamp()),({uid},'reminders',1,'t','test',utc_timestamp())")      # v109.126: she said yes
     if seat: assert hq.post(B+f'/hq/members/{uid}/seat',json={'position':'state_coordinator' if first.startswith('Ada') else 'assistant_state_coordinator','org_unit_id':ak,'network':net}).ok; sql(f"update seats set acceptance='accepted' where user_id={uid}")
     sql(f"update users set lang='{lang}' where id={uid}")
     return s, uid, e

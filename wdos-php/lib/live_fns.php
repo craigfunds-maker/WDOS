@@ -286,7 +286,7 @@ function live_minutes_build(array $m): array {
   $tr = implode("\n", array_map(fn($l) => '[' . sprintf('%02d:%02d', intdiv((int) $l['at_ms'], 60000), intdiv((int) $l['at_ms'] % 60000, 1000)) . '] ' . $l['name'] . ': ' . $l['text'], $lines));
   $ch = implode("\n", array_map(fn($c) => $c['_n'] . ': ' . $c['text'], $chat));
   $ai = null; $note = '';
-  if ((int) $m['ai_minutes'] !== 1) $note = 'AI minutes were switched off for this meeting.';
+  if (!live_ai_allowed($m)) $note = 'AI minutes were switched off for this meeting.';      // v109.126: also when HQ has not switched them on for the country
   elseif (trim($tr) === '' && trim($ch) === '') $note = 'No speech was transcribed and no chat was written, so the discussion could not be minuted.';
   else {
     $ctx = 'Meeting: ' . $m['title'] . "\nAgenda:\n" . ($m['agenda'] ?: '(none given)') . "\nPeople present: " . implode(', ', array_map(fn($a) => $a['name'], $att));
@@ -390,7 +390,7 @@ function live_finish(int $mid, bool $resend = false): string {
     foreach (rows("SELECT u.id, u.email, u.first_name, u.lang FROM users u WHERE u.status='active' AND u.email<>'' AND u.email NOT LIKE '%.invalid' AND $who LIMIT 5000", $ps) as $r) {
       $l = (string) $r['lang']; $html[$l] ??= live_md_html(live_minutes_in($mid, $l));
       $lw = LIVE_MAIL_WORDS[$l] ?? LIVE_MAIL_WORDS['en']; [$tt] = ($l !== 'en' && isset(LIVE_MAIL_WORDS[$l]) && function_exists('note_in') ? note_in($l, $title, 'The meeting has ended and its minutes are ready. Open them to read the decisions and action points.') : null) ?? [$title];
-      $t = $tok[(int) $r['id']] ?? '';
+      $t = $tok[(int) $r['id']] ?? ''; if ($t !== '' && function_exists('priv_allowed') && !priv_allowed('email_tracking', (int) $r['id'])) { $t = ''; }      // v109.126: no tracking without her yes
       $ok = mail_queue($r['email'], $r['first_name'], $tt, mail_wrap($lw['dear'] . ' ' . $r['first_name'] . ',', $html[$l] . ($t !== '' ? eng_pixel($t) : ''), $lw['Open in WDOS'], $t !== '' ? eng_link($t) : $link));
       if ($t !== '') q('UPDATE eng_recipients SET email_status=? WHERE kind=? AND ref_id=? AND user_id=?', [$ok ? 'queued' : 'not_sent', 'minutes', $mid, (int) $r['id']]);
       if ($ok) $mails++;
@@ -433,3 +433,10 @@ function live_automations(array &$done): void {
     q("DELETE FROM live_events WHERE kind='sig' AND created_at<?", [gmdate('Y-m-d H:i:s', $now - 6 * 3600)]);
   } catch (PDOException $e) { error_log('[wdos live] ' . $e->getMessage()); }
 }
+
+/** v109.126 (D05): AI minutes and recording only where HQ switched them on, for the meeting's country (or for all countries). */
+function live_ai_allowed(array $m): bool {
+  if ((int) ($m['ai_minutes'] ?? 0) !== 1 || (function_exists('policy') ? (policy('live_ai_minutes') ?: 'on') : 'on') === 'off') return false;
+  return !function_exists('priv_switch') || priv_switch('ai_minutes', (string) ($m['country_code'] ?? ''));
+}
+function live_rec_allowed(array $m): bool { return !function_exists('priv_switch') || priv_switch('recording', (string) ($m['country_code'] ?? '')); }

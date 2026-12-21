@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /* ---- the email links: the picture that says it was opened, and the button ---- */
 route('GET', '/t/o/([a-f0-9]{24})\.gif', function ($tok) {
-  try { $r = row('SELECT kind, ref_id, user_id FROM eng_recipients WHERE token=?', [$tok]); if ($r) eng_event((string) $r['kind'], (int) $r['ref_id'], (int) $r['user_id'], 'email_open'); } catch (PDOException $e) { }
+  try { $r = row('SELECT kind, ref_id, user_id FROM eng_recipients WHERE token=?', [$tok]); if ($r && (!function_exists('priv_allowed') || priv_allowed('email_tracking', (int) $r['user_id']))) eng_event((string) $r['kind'], (int) $r['ref_id'], (int) $r['user_id'], 'email_open'); } catch (PDOException $e) { }
   while (ob_get_level()) ob_end_clean();
   header('Content-Type: image/gif'); header('Cache-Control: no-store, max-age=0');
   echo base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'); exit;
@@ -12,7 +12,7 @@ route('GET', '/t/o/([a-f0-9]{24})\.gif', function ($tok) {
 route('GET', '/t/c/([a-f0-9]{24})', function ($tok) {
   $to = app_origin() . '/#/';
   try { $r = row('SELECT kind, ref_id, user_id FROM eng_recipients WHERE token=?', [$tok]);
-    if ($r) { eng_event((string) $r['kind'], (int) $r['ref_id'], (int) $r['user_id'], 'email_click'); eng_event((string) $r['kind'], (int) $r['ref_id'], (int) $r['user_id'], 'email_open'); $to = app_origin() . '/' . eng_url((string) $r['kind'], (int) $r['ref_id']); } } catch (PDOException $e) { }
+    if ($r) { if (!function_exists('priv_allowed') || priv_allowed('email_tracking', (int) $r['user_id'])) { eng_event((string) $r['kind'], (int) $r['ref_id'], (int) $r['user_id'], 'email_click'); eng_event((string) $r['kind'], (int) $r['ref_id'], (int) $r['user_id'], 'email_open'); } $to = app_origin() . '/' . eng_url((string) $r['kind'], (int) $r['ref_id']); } } catch (PDOException $e) { }
   while (ob_get_level()) ob_end_clean();
   header('Location: ' . $to, true, 302); header('Cache-Control: no-store'); exit;
 });

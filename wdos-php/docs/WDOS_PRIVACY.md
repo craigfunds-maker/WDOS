@@ -29,3 +29,21 @@
 - Meeting recordings have no automatic keeping period yet (HQ deletes them). Decide one, for example 12 months.
 - Decided (Azeez, 21 Dec 2026): woddingo@gmail.com is the privacy contact for all requests. It is named in the Contact section of every language. A named data protection officer is still to be decided.
 - WODDI's registered address and, where required, local representatives and regulator registrations (for example Nigeria's NDPC) follow from the global expansion legal research.
+
+# v109.126 (21 Dec 2026): section 10B (D01 to D08) of the Four-Video Office Execution Checklist
+
+| Item | What WDOS now does | Where |
+|---|---|---|
+| D01 | Country legal profiles for the 24 countries (law, regulator, WODDI's role, registration, DPO or representative, reviewer, review expiry, six activities each Unverified, Cleared, Conditional or Hold, conditions, evidence). Seeded from desk research and marked "Not confirmed". A Hold on recruitment or processing refuses new sign-ups from that country with a neutral message. | HQ > Data protection > Countries |
+| D02 | Processing inventory (10 activities seeded: purpose, data, legal basis, sensitivity, access, retention, impact assessment). | Processing inventory |
+| D03 | Sign-up has two separate required boxes (membership guidance and Code of Conduct; privacy and data policy read) and three optional choices, never ticked. Every choice is stored with notice version, language, source and time; history is kept; Settings > Your privacy choices changes them. | `consents` table |
+| D04 | Provider and transfer register (10 seeded, all unverified, including the earlier Supabase/Netlify WDOS and Walex Biz for deletion). | Providers and transfers |
+| D05 | Email open/click tracking, gentle reminders, meeting recording and AI minutes are OFF unless a super administrator switches them on, for all countries or one country. Tracking and reminders also need the person's own yes. Photo on celebration cards needs her yes. Enforced on the server. | Overview and switches |
+| D06 | Privacy request log with a 30-day due date and a warning 5 days before. Requests made in WDOS (Help > Ask WODDI about your data, download, deletion, withdrawing a choice) are logged by themselves. Requests cannot be deleted. Unfinished sign-ups are erased after 6 months. | Privacy requests |
+| D07 | Two-step sign-in for HQ staff (authenticator app, 8 one-time backup codes, no SMS), optional or required under System rules; super administrator reset; owner cleared by break-glass. HQ staff opening a member record, case, privacy register entry or any CSV/PDF/export is written to the staff audit. Access reviews every 90 days with a reminder. Incident register with the 72-hour deadline and a warning 24 hours before. | Staff access, Incidents |
+| D08 | Government request log; election register with a non-partisan reminder to that country's leaders 14 days before. | Government requests, Elections |
+
+Schema: `migrations/074_privacy_controls.sql` (additive): `consents`, `privacy_switches`, `privacy_register`, `users.two_step_*`, `sessions.mfa_ok`. Rollback: drop the three tables; the columns can stay.
+Tests: `ci/full/t179.py` (82 checks). t172, t174, t175, t176 and t177 now switch the features on first, because they test those features.
+
+Still outside WDOS (needs people, not code): qualified local legal confirmation per country, provider contracts and storage locations, backup encryption and tested restores on QServers, deletion confirmations from earlier providers, SMS or phone fallback for internet shutdowns (no SMS provider is connected), and register field labels on the HQ page are in English only.

@@ -18,6 +18,7 @@ const HQ_FEATURES = [
   'administration' => 'System rules, registers, AI, voices and integrations',
   'strategy' => 'Command centre, strategic targets, readiness, quality and official letters',
   'programmes' => 'Programmes, resource requests, impact, stakeholders and Institute cohorts',
+  'privacy' => 'Data protection: registers, privacy requests, incidents and switches',
 ];
 /** Which API paths belong to which feature. Paths a person uses for herself (her profile, her notifications) are never gated. */
 const HQ_FEATURE_PATHS = [
@@ -32,6 +33,7 @@ const HQ_FEATURE_PATHS = [
   'documents' => '#^/hq/(documents|leader-docs)#',
   'strategy' => '#^/hq/(targets|readiness|quality|policies|delivery-watch|translations|letters|command|briefing|adoption|register|oversight|ai/executive|ai/leader)#',
   'programmes' => '#^/hq/(programmes|finance|impact|cohorts)#',
+  'privacy' => '#^/hq/privacy#',      // v109.126
   'administration' => '#^/(hq/handoff|hq/health|hq/workflows|hq/ai|hq/guide-audio|hq/integrations|hq/operations|hq/sources|hq/content-import|decisions|policy)#',
 ];
 const STAFF_ROSTER = [

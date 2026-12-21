@@ -15,7 +15,8 @@ require __DIR__ . '/../lib/agenda_fns.php';       // v109.85: the agenda in each
 require __DIR__ . '/../lib/documents_fns.php';
 require __DIR__ . '/../lib/seattrack_fns.php';
 require __DIR__ . '/../lib/staffadmin_fns.php';
-require __DIR__ . '/../lib/erase_fns.php';        // v109.125: before sign-in, so signing in cancels a pending deletion; the timer uses it too
+require __DIR__ . '/../lib/erase_fns.php';
+require __DIR__ . '/../lib/privacy_fns.php';      // v109.126: consents, switches, registers, two-step sign-in for HQ        // v109.125: before sign-in, so signing in cancels a pending deletion; the timer uses it too
 require __DIR__ . '/../lib/opsfw_fns.php';
 require __DIR__ . '/../lib/cohortdrive_fns.php';   // v109.109: Institute cohort referral drive
 require __DIR__ . '/../lib/world_fns.php';        // v109.71: the 197 countries, five levels, coverage
@@ -76,7 +77,8 @@ if (str_starts_with($PATH, '/setup')) { require __DIR__ . '/../lib/setup.php'; e
 
 /* An HQ login limited to some areas is refused the others here, before any route answers. Every reply then releases due messages. */
 hq_feature_guard($METHOD, $PATH);
-if (function_exists('staff_audit_begin')) staff_audit_begin($METHOD, $PATH);      // v109.120: every change an HQ login makes is written down
+if (function_exists('staff_audit_begin')) staff_audit_begin($METHOD, $PATH);
+if (function_exists('priv_view_log')) priv_view_log($METHOD, $PATH);      // v109.126: what HQ staff open and download is written down too      // v109.120: every change an HQ login makes is written down
 if (str_starts_with($PATH, '/reporting') && function_exists('rpx_seed')) rpx_seed();      // v109.71: the Monthly Report form is in place before any report opens
 if ($PATH !== '/config') after_response(fn() => outbox_tick());
 /* v109.3: an account made with Google is held at "finish your profile" until she has filled in her details, in both
@@ -161,6 +163,7 @@ function finish_signup(int $id, array $f): void {
   notify($id, 'welcome', 'Welcome to ' . $f['network'] . ', ' . $f['first_name'], "Your membership number is $no. You are now part of the $netName. Add your photograph and switch on notifications to finish setting up.", '#/settings');
   notify_hq('registration', 'New ' . $f['network'] . ' member: ' . $f['first_name'] . ' ' . $f['last_name'], $f['state_region'] . ', ' . country_name($f['country_code']) . ". Membership number $no.", '#/members/' . $id);
   log_activity($id, $id, 'registered', $f['network'] . ' · ' . $f['state_region'] . ', ' . $f['country_code']);
+  if (function_exists('consent_signup')) consent_signup($id);      // v109.126: terms, privacy notice and her optional choices, each recorded
   $aid = referral_attach($id, $f, body()['referral'] ?? null);
   // automatic from here: a chapter near her, and the seven-day journey. A leadership candidate follows the referral activation instead.
   $fresh = row('SELECT * FROM users WHERE id=?', [$id]); if ($fresh) chapter_place_user($fresh);
@@ -178,6 +181,7 @@ route('POST', '/auth/register', function () {
   throttle('reg:' . client_ip(), 12, 3600);
   $email = strtolower(str_in('email', 190));
   $f = validate_profile_fields(true);
+  if (function_exists('priv_signup_gate')) priv_signup_gate((string) $f['country_code']);      // v109.126: a country HQ put on hold
   // The same request sent again after a lost reply returns the account it already made, not an error and not a second account (T04, T29).
   $idem = (string) (body()['idem'] ?? '');
   if (($again = idem_existing($idem, $f['password']))) { session_start_for((int) $again['id'], 'password'); return ['ok' => true, 'user' => public_user($again), 'resumed' => true]; }
@@ -206,6 +210,7 @@ route('POST', '/auth/complete-profile', function () {
   $u = require_user();
   if ($u['status'] !== 'pending_profile') fail(409, 'Your profile is already complete.', 'already_complete');
   $f = validate_profile_fields(false);
+  if (function_exists('priv_signup_gate')) priv_signup_gate((string) $f['country_code']);
   q("UPDATE users SET first_name=?, last_name=?, phone=?, dob=?, network=?, country_code=?, org_unit_id=?, state_region=?, lga=?, community=?, status='active' WHERE id=?",
     [$f['first_name'], $f['last_name'], $f['phone'], $f['dob'], $f['network'], $f['country_code'], $f['org_unit_id'], $f['state_region'], $f['lga'], $f['community'], (int) $u['id']]);
   finish_signup((int) $u['id'], $f);
@@ -232,6 +237,7 @@ route('POST', '/auth/login', function () {
   if ($u['status'] === 'suspended') fail(403, 'This account is suspended. Contact WODDI HQ.', 'suspended');
   if ($u['status'] === 'withdrawn') fail(403, 'This membership was closed at your request. Write to WODDI HQ to come back.', 'withdrawn');
   session_start_for((int) $u['id'], 'password');
+  if (function_exists('two_step_needed') && ($ts = two_step_needed($u)) !== '') return ['ok' => true, 'two_step' => $ts];      // v109.126: HQ staff enter a code next
   return ['ok' => true, 'user' => public_user($u)];
 });
 
@@ -239,7 +245,7 @@ route('POST', '/auth/logout', function () { session_end(); return ['ok' => true]
 
 route('GET', '/me', function () {
   $u = current_user();
-  return ['user' => $u ? public_user($u) : null];
+  return ['user' => $u ? public_user($u) : null] + (!$u && !empty($GLOBALS['wdos_two_step']) ? ['two_step' => $GLOBALS['wdos_two_step']] : []);
 });
 
 /* Google sign-in: plain OAuth redirect, so it needs no extra script on the page. */
@@ -485,6 +491,7 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   if (function_exists('fw_auto_seat_due')) try { fw_auto_seat_due(); } catch (Throwable $e) { error_log('[wdos auto-seat] ' . $e->getMessage()); }       // v109.120: also when no one is signed in
   if (function_exists('ld_nudge_tick')) try { ld_nudge_tick(); } catch (Throwable $e) { error_log('[wdos repository reminders] ' . $e->getMessage()); }
   if (function_exists('live_automations')) live_automations($auto);      // v109.121: WDOS Live countdown, empty rooms, minutes
+  if (function_exists('priv_automations')) try { priv_automations($auto); } catch (Throwable $e) { error_log('[wdos privacy] ' . $e->getMessage()); }   // v109.126
   if (function_exists('erase_automations')) try { erase_automations($auto); } catch (Throwable $e) { error_log('[wdos erase] ' . $e->getMessage()); }   // v109.125
   out(['ok' => true, 'automations' => $auto, 'push' => push_drain(150), 'time' => now()]);
 }
@@ -494,7 +501,8 @@ require __DIR__ . '/../lib/inspire.php';
 require __DIR__ . '/../lib/annmedia.php';
 require __DIR__ . '/../lib/annvideo.php';
 require __DIR__ . '/../lib/eng.php';
-require __DIR__ . '/../lib/erase.php';            // v109.125: delete my account and data; keeping periods
+require __DIR__ . '/../lib/erase.php';
+require __DIR__ . '/../lib/privacy.php';          // v109.126: data protection            // v109.125: delete my account and data; keeping periods
 require __DIR__ . '/../lib/v120.php';
 require __DIR__ . '/../lib/live.php';            // v109.121: WDOS Live routes
 require __DIR__ . '/../lib/live_extra.php';

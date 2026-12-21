@@ -97,6 +97,7 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/polls/(\d+)/vote', function ($code, $id
 route('POST', '/live/r/([a-z0-9-]{6,16})/record', function ($code) {
   [$m, $p] = live_ctx($code); live_host_only($p); $on = !empty(body()['on']); $mid = (int) $m['id']; $cur = live_rec_state($m);
   if ($on) {
+    if (!live_rec_allowed($m)) fail(403, 'Recording is switched off for this meeting\'s country in WODDI HQ\'s data protection settings.', 'recording_off');      // v109.126
     if ($cur) fail(409, 'The meeting is already being recorded.', 'already');
     $mime = preg_match('#^(video|audio)/(webm|mp4)(;[a-z0-9=.,\s-]+)?$#i', (string) (body()['mime'] ?? '')) ? (string) body()['mime'] : 'video/webm';
     $rid = ins('INSERT INTO live_recordings (meeting_id,started_by,mime,status,started_at) VALUES (?,?,?,?,?)', [$mid, $p['user_id'] ? (int) $p['user_id'] : null, mb_substr($mime, 0, 60), 'recording', now()]);

@@ -76,7 +76,7 @@ function bday_card(int $uid, int $year, bool $fresh = false, bool $live = false)
   $im = imagecreatefromjpeg($tpl); if (!$im) return null;
   imagealphablending($im, true);
   $cx = 540; $cy = 600; $R = 186; $D = $R * 2;
-  $p = row('SELECT bytes FROM user_photos WHERE user_id=?', [$uid]);
+  $p = (!function_exists('priv_consent') || priv_consent($uid, 'photo_publication')) ? row('SELECT bytes FROM user_photos WHERE user_id=?', [$uid]) : null;      // v109.126: her photo only with her yes
   $ph = $p ? @imagecreatefromstring((string) $p['bytes']) : false;
   if ($ph) {
     // her photo, cropped square from the centre, then cut to a circle with a soft edge

@@ -78,4 +78,42 @@ export async function render(root) {
   root.append(h('div', { class: 'setgrid' }, card('Your profile', u.member_no ? 'Membership number ' + u.member_no : null, pForm), card('Sign-in and security', null, security),
     card('Notifications', 'Choose what reaches you, and where', h('div', { style: 'display:grid;gap:16px' }, devRow, soundRow, prefs)), ambCard, card('Appearance', 'Saved on this device', h('div', { style: 'display:grid;gap:16px' }, themeSeg, h('label', { class: 'field' }, h('span', { text: 'Language' }), langPicker(setLanguage), h('small', { text: 'The screens are translated. Some long notices, and messages written by HQ, are still in English.' })))), card('Privacy and your data', 'What WDOS keeps about you, who can see it, how long it is kept, and your rights. You can download or delete your data yourself.', h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, h('a', { class: 'btn btn--quiet', href: '/privacy?lang=' + (document.documentElement.lang || 'en'), target: '_blank', rel: 'noopener' }, 'Read the privacy and data policy'), h('a', { class: 'btn btn--quiet', href: '#/help' }, 'Download or delete my data')))));
   loadFp(); paintDevice(); loadPrefs();
+  root.append(choicesCard()); if (app.user.is_hq) root.append(twoStepCard());      // v109.126
+}
+
+/* v109.126 (D03, D05): her optional choices, each with a switch, and the record of every change. */
+function choicesCard() {
+  const body = h('div', { style: 'display:grid;gap:12px' }, sk.rows(2));
+  const paint = (d) => {
+    body.replaceChildren(
+      ...d.choices.map((c) => { const box = h('input', { type: 'checkbox', checked: c.granted });
+        box.onchange = async () => { box.disabled = true; try { paint(await api('/me/consents', { purpose: c.purpose, granted: box.checked })); toast(t(box.checked ? 'Saved: yes' : 'Saved: no'), '', 'ok'); } catch (e) { toast(t('Not saved'), e.message, 'bad'); box.checked = !box.checked; box.disabled = false; } };
+        return h('label', { class: 'check' }, box, h('span', { text: c.label })); }),
+      h('small', { class: 'muted', text: 'Saying no takes effect at once and does not change your membership.' }),
+      d.history.length ? h('details', {}, h('summary', { style: 'cursor:pointer', text: t('Record of your choices') }), h('div', { class: 'list' }, d.history.map((x) => h('div', {}, h('div', { class: 'grow' }, h('b', { text: t(LABELS[x.purpose] || x.purpose) + ': ' + t(x.granted ? 'Yes' : 'No') }), h('small', { class: 'faint', text: agoIn(x.created_at) + ' · ' + t('notice version') + ' ' + x.notice_version + ' · ' + (x.lang || '') })))))) : null);
+  };
+  api('/me/consents').then(paint).catch((e) => body.replaceChildren(h('p', { class: 'err', text: e.message })));
+  return card('Your privacy choices', 'Optional. Nothing here is switched on unless you say yes.', body);
+}
+const LABELS = { terms: 'Membership guidance and Code of Conduct', privacy_notice: 'Privacy and data policy read', email_tracking: 'Email open and click tracking', reminders: 'Gentle reminders', photo_publication: 'Photo on celebration cards' };
+
+/* v109.126 (D07): two-step sign-in for an HQ login. */
+function twoStepCard() {
+  const body = h('div', { style: 'display:grid;gap:12px' }, sk.rows(1));
+  const load = async () => {
+    let d; try { d = await api('/me/two-step'); } catch (e) { body.replaceChildren(h('p', { class: 'err', text: e.message })); return; }
+    if (!d.on) {
+      body.replaceChildren(h('p', { style: 'margin:0', text: d.policy === 'required' ? t('WODDI requires two-step sign-in for HQ staff.') : t('Protect your HQ login: after your password, WDOS also asks for a code from an authenticator app on your phone.') }),
+        h('div', {}, h('button', { class: 'btn', type: 'button', onclick: async () => { const tw = await import('./twostep.js'); let s; try { s = await api('/auth/two-step/start', {}); } catch (e) { toast(t('Not started'), e.message, 'bad'); return; }
+          body.replaceChildren(...tw.setupSteps(s, (codes) => tw.showCodes(body, codes, load))); } }, 'Set up two-step sign-in')));
+      return;
+    }
+    const pw = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: t('Your WDOS password'), style: 'max-width:260px' });
+    body.replaceChildren(h('p', { style: 'margin:0' }, h('b', { text: t('Two-step sign-in is on.') }), ' ', tf('{1} backup codes left.', d.backup_left)), pw,
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        h('button', { class: 'btn btn--ghost', type: 'button', onclick: async () => { try { const r = await api('/me/two-step/codes', { confirm_password: pw.value }); const tw = await import('./twostep.js'); tw.showCodes(body, r.backup_codes, load); } catch (e) { toast(t('Not done'), e.message, 'bad'); } } }, 'New backup codes'),
+        d.policy === 'required' ? null : h('button', { class: 'btn btn--quiet', type: 'button', onclick: async () => { try { await api('/me/two-step/off', { confirm_password: pw.value }); toast(t('Two-step sign-in is off'), '', 'ok'); load(); } catch (e) { toast(t('Not done'), e.message, 'bad'); } } }, 'Turn it off')));
+  };
+  load();
+  return card('Two-step sign-in', 'For HQ staff logins', body);
 }

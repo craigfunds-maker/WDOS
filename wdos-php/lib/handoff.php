@@ -97,7 +97,7 @@ route('POST', '/me/withdraw', function () {
   session_end(); after_response(fn() => push_drain(10));
   return ['ok' => true];
 });
-route('GET', '/me/export', function () { $u = require_user(); throttle('exp:' . (int) $u['id'], 10, 3600); throttle_hit('exp:' . (int) $u['id']); log_activity((int) $u['id'], (int) $u['id'], 'own_data_downloaded'); return member_export($u); });
+route('GET', '/me/export', function () { $u = require_user(); throttle('exp:' . (int) $u['id'], 10, 3600); throttle_hit('exp:' . (int) $u['id']); log_activity((int) $u['id'], (int) $u['id'], 'own_data_downloaded'); if (function_exists('priv_rights_log')) priv_rights_log((int) $u['id'], 'access', 'done', 'Downloaded everything WDOS holds about her', 'WDOS Help page'); return member_export($u) + (function_exists('consent_view') ? ['privacy_choices' => consent_view((int) $u['id'])] : []); });
 
 /* ------------------------------------------------ protected registration drafts -- */
 /* The phone keeps only an opaque token. The details sit here for two days and are removed when the membership is made. The PIN is never part of a draft. */

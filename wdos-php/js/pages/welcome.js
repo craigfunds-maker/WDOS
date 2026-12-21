@@ -10,7 +10,9 @@ export function pubBar(right, withLang = true) {
   const tb = h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Switch between dark and light', onclick: () => { theme.toggle(); tb.replaceChildren(icon(theme.get() === 'light' ? 'moon' : 'sun')); } }, icon(theme.get() === 'light' ? 'moon' : 'sun'));
   return h('div', { class: 'pubtop' }, withLang ? langPills(setLanguage) : null, h('header', { class: 'pubbar' }, h('a', { href: '#/', 'aria-label': 'WODDI home' }, h('img', { src: '/assets/logos/woddi-disc.png', alt: 'WODDI, The Nurturer' })), h('div', { class: 'grow' }), tb, right || null));
 }
-export const pubFoot = () => h('footer', { class: 'pubfoot' }, h('span', { text: 'WODDI Digital Operating System' }), h('span', { text: 'No Woman Is Left Out' }), h('a', { href: '/privacy?lang=' + (i18n.lang || 'en'), text: 'Privacy notice' }), h('span', { class: 'num', text: 'Build ' + (app.config.build || '') }));
+/* v109.126: the optional choices offered at sign-up (same words as Settings) */
+const OPT_CHOICES = { email_tracking: 'Let WODDI HQ see when I open or use the emails WDOS sends me', reminders: 'Send me a gentle reminder when I have missed an important announcement or minutes', photo_publication: 'Use my photograph on my birthday card and celebration messages' };
+export const pubFoot = () => h('footer', { class: 'pubfoot' }, h('span', { text: 'WODDI Digital Operating System' }), h('span', { text: 'No Woman Is Left Out' }), h('a', { href: '/privacy?lang=' + (i18n.lang || 'en'), text: 'Privacy and data policy' }), h('span', { class: 'num', text: 'Build ' + (app.config.build || '') }));
 
 const NET_ABOUT = {
   WGMN: ['For Women Aged 30 and Above', 'A network for women to grow in purpose, strengthen family and societal influence, and build a lasting legacy.'],
@@ -235,6 +237,8 @@ export async function render(root, params) {
     const ageNote = h('small', {});
     const submit = h('button', { class: 'btn btn--block', type: 'submit', text: complete ? tf('Finish joining {1}', chosen) : candidate ? 'Create my account and begin my Referral Activation' : 'Create my account' });
     const consent = F.consent || (F.consent = h('input', { type: 'checkbox', id: 'f-consent' }));
+    const privAck = F.privAck || (F.privAck = h('input', { type: 'checkbox', id: 'f-privack' }));
+    const choiceBoxes = F.choices || (F.choices = Object.fromEntries(Object.keys(OPT_CHOICES).map((k) => [k, h('input', { type: 'checkbox', id: 'f-ch-' + k })])));
     let refBlock = null;
     if (candidate && refMeta) {
       F.position = F.position || h('select', { class: 'input', id: 'f-position' }); F.refCat = F.refCat || h('select', { class: 'input', id: 'f-refcat' }, h('option', { value: '', text: 'Choose' }), Object.entries(refMeta.categories).map(([v, l]) => h('option', { value: v, text: l }))); F.refName = F.refName || h('input', { class: 'input', id: 'f-refname', maxlength: 160 });
@@ -263,7 +267,11 @@ export async function render(root, params) {
       refBlock,
       h('fieldset', { 'data-eyebrow': 'Your agreement' }, h('legend', { text: 'Your agreement' }), h('p', { class: 'muted', style: 'margin:0 0 6px', text: 'A simple summary of membership and privacy information. Press Listen to hear it.' }),
         h('div', { class: 'panel', style: 'margin-bottom:14px' }, h('b', { text: 'Membership summary' }), h('p', { style: 'margin:6px 0 0', text: 'WODDI uses information to manage membership, learning, chapters and approved communications. Participation is voluntary. Unauthorised dues, local accounts and fundraising are not permitted.' }), h('p', { class: 'muted', style: 'margin:6px 0 0;font-size:14px', text: 'WODDI keeps your name, phone number and location so your chapter and your leaders can reach you. WODDI does not sell or share them outside WODDI.' })),
-        h('label', { class: 'check' }, consent, h('span', { text: 'I agree to the membership guidance and privacy notice, and to the WODDI Code of Conduct.' })),
+        h('label', { class: 'check' }, consent, h('span', { text: 'I agree to the membership guidance and the WODDI Code of Conduct.' })),
+        h('label', { class: 'check' }, privAck, h('span', {}, t('I have read the privacy and data policy.') + ' ', h('a', { href: '/privacy?lang=' + (i18n.lang || 'en'), target: '_blank', rel: 'noopener', text: t('Read it') }))),
+        /* v109.126 (D03): optional choices, separate and never ticked for her. Saying no changes nothing else. */
+        h('div', { class: 'panel', style: 'margin-top:12px;display:grid;gap:6px' }, h('b', { text: 'Your choices (optional)' }), h('small', { class: 'muted', text: 'You can change these at any time in Settings. Saying no does not change your membership.' }),
+          ...Object.entries(OPT_CHOICES).map(([k, label]) => h('label', { class: 'check' }, choiceBoxes[k], h('span', { text: label })))),
         link || leaderForm ? null : h('div', { class: 'panel', style: 'margin-top:16px;display:grid;gap:12px' }, F.vol = choices('f-vol', 'Would you like to volunteer with WODDI?', [['', 'Not now. I am joining as a member'], ['volunteer', 'Yes, I want to volunteer in my chapter'], ['lead', 'Yes, and I am interested in a leadership role']], (v) => { volRoleBox.hidden = v !== 'lead'; }),
           volRoleBox = h('label', { class: 'field', for: 'f-volrole', hidden: true }, h('span', { text: 'Which role are you interested in?' }), F.volRole = h('select', { class: 'input', id: 'f-volrole', style: 'font-size:15px' }, h('option', { value: '', text: 'Choose a role' })), h('small', { class: 'muted', text: 'This records your interest. WODDI Headquarters appoints leaders after you are an active member.' }))),
         link ? null : h('label', { class: 'field', for: 'f-source', style: 'margin-top:16px' }, h('span', { text: 'How did you hear about WODDI? (optional)' }), F.source = h('select', { class: 'input', id: 'f-source' }, h('option', { value: '', text: 'Choose one' }))),
@@ -286,12 +294,13 @@ export async function render(root, params) {
       e.preventDefault(); err.textContent = '';
       if (!checkAge()) { err.textContent = 'Your date of birth does not match this network. Use the switch link under the date.'; F.dob.focus(); return; }
       const body = { network: chosen, first_name: F.first_name.value, last_name: F.last_name.value, dob: F.dob.value, phone: F.contact.value, country_id: Number(F.country.value) || 0,
-        state_id: stateMode === 'select' && /^\d+$/.test(F.state.value) ? Number(F.state.value) : 0, state_region: stateMode === 'select' && /^\d+$/.test(F.state.value) ? '' : stateName(), lga: lgaMode === 'select' ? F.lgaSel.value : F.lga.value, community: F.community.value, ward: diaspora() ? '' : F.ward.value, consent: consent.checked };
+        state_id: stateMode === 'select' && /^\d+$/.test(F.state.value) ? Number(F.state.value) : 0, state_region: stateMode === 'select' && /^\d+$/.test(F.state.value) ? '' : stateName(), lga: lgaMode === 'select' ? F.lgaSel.value : F.lga.value, community: F.community.value, ward: diaspora() ? '' : F.ward.value, consent: consent.checked, privacy_ack: privAck.checked, choices: Object.fromEntries(Object.entries(choiceBoxes).map(([k, b]) => [k, b.checked])) };
       if (stateMode === 'list' && !body.state_region) { err.textContent = t('Choose your') + ' ' + t(lvl('state_region', 'state or region')).toLowerCase() + '.'; F.state.focus(); return; }
       if (lgaMode === 'select' && !body.lga) { err.textContent = 'Choose your LGA.'; F.lgaSel.focus(); return; }
       if (F.vol) body.volunteer_interest = F.vol.value === 'lead' ? F.volRole.value : F.vol.value;
       if (complete && !consent.checked) { err.textContent = t('Please confirm you agree to the Code of Conduct.'); return; }
       if (!complete) { body.email = F.email.value.trim(); body.password = F.password.value; const last = checkStep(steps[steps.length - 1]); if (last) { err.textContent = last; return; } if (!consent.checked) { err.textContent = 'Please review and accept the membership guidance.'; consent.focus(); return; } }
+      if (!privAck.checked) { err.textContent = t('Please confirm you have read the privacy and data policy.'); privAck.focus(); return; }
       body.lang = i18n.lang; if (!complete) { body.idem = draft.key(); body.draft = draft.ref().t; }
       if (F.source && F.source.value) body.source = F.source.value;
       { const c = new URLSearchParams(location.search).get('c'); if (c) body.campaign = c.slice(0, 40); }

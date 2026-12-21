@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Configuration comes from environment variables (Render) or from
  * config.local.php beside index.html (shared hosting / cPanel). */
 
-const WDOS_BUILD = 'v109.125';
+const WDOS_BUILD = 'v109.126';
 
 function cfg(string $key, ?string $default = null): ?string {
   static $local = null;
@@ -123,6 +123,7 @@ function session_start_for(int $userId, string $method = 'password'): void {
     [hash('sha256', $tok), $userId, $method, mb_substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 250), now(), gmdate('Y-m-d H:i:s', time() + SESSION_DAYS * 86400)]);
   setcookie(SESSION_COOKIE, $tok, ['expires' => time() + SESSION_DAYS * 86400, 'path' => '/', 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Lax']);
   q('UPDATE users SET last_seen_at=? WHERE id=?', [now(), $userId]);
+  if ($method === 'fingerprint' || $method === 'demo') { try { q('UPDATE sessions SET mfa_ok=1 WHERE token_hash=?', [hash('sha256', $tok)]); } catch (PDOException $e) { } }      // v109.126: a fingerprint or face is already a second step
   if ($method !== 'demo' && function_exists('erase_cancel_on_signin')) erase_cancel_on_signin($userId);   // v109.125: signing in again cancels a deletion she asked for
   try { q('INSERT IGNORE INTO user_days (user_id,day) VALUES (?,?)', [$userId, gmdate('Y-m-d')]); } catch (PDOException $e) { /* migration 050 */ }
 }
@@ -137,10 +138,12 @@ function current_user(): ?array {
   $u = null;
   $tok = $_COOKIE[SESSION_COOKIE] ?? '';
   if (!$tok) return null;
-  $s = row('SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>?', [hash('sha256', $tok), now()]);
+  $s = row('SELECT * FROM sessions WHERE token_hash=? AND expires_at>?', [hash('sha256', $tok), now()]);
   if (!$s) return null;
   $u = row('SELECT * FROM users WHERE id=?', [(int) $s['user_id']]);
   if ($u && in_array($u['status'], ['suspended', 'withdrawn', 'deleted'], true)) { $u = null; return null; }
+  // v109.126: an HQ login with two-step sign-in is signed in only once the code is entered
+  if ($u && function_exists('two_step_needed') && empty($s['mfa_ok']) && ($ts = two_step_needed($u)) !== '') { $GLOBALS['wdos_two_step'] = $ts; $u = null; return null; }
   // v109.47: refreshed every two minutes, so a green "online" dot (seen in the last five minutes) is true; one row a day for "most active"
   if ($u && (!$u['last_seen_at'] || strtotime($u['last_seen_at'] . ' UTC') < time() - 120)) {
     q('UPDATE users SET last_seen_at=? WHERE id=?', [now(), (int) $u['id']]);

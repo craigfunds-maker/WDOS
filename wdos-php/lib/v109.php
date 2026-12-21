@@ -493,6 +493,7 @@ route('POST', '/envoy/join', function () {
   if (mb_strlen($first) < 2 || mb_strlen($last) < 2) fail(422, 'Enter your first name and surname.', 'name');
   if (strlen(ltrim($phone, '+')) < 8) fail(422, 'Enter your phone number with the country code, for example +2348012345678.', 'phone');
   $cc = strtoupper(str_in('country_code', 2)); if (!preg_match('/^[A-Z]{2}$/', $cc) || !val("SELECT 1 FROM org_units WHERE level='country' AND country_code=?", [$cc])) fail(422, 'Choose your country.', 'country');
+  if (function_exists('priv_signup_gate')) priv_signup_gate($cc);      // v109.126: a country HQ put on hold
   $state = str_in('state_region', 120); $city = str_in('city', 120); $org = str_in('organisation', 160); $plan = str_in('reach_plan', 1000); $heard = str_in('heard_from', 160);
   if (mb_strlen($state) < 2) fail(422, 'Enter your state or region.', 'state_region');
   if (mb_strlen($plan) < 10) fail(422, 'Tell us in a sentence where you will share your link, for example your church women\'s group or your market association.', 'reach_plan');
@@ -508,6 +509,7 @@ route('POST', '/envoy/join', function () {
   if (val('SELECT 1 FROM envoys WHERE user_id=?', [$id])) fail(409, 'This envoy account is already set up.', 'already');
   throttle_hit('envoy-join:' . client_ip());
   $live = true;                         // every envoy who signs up gets her link at once; HQ can pause her later
+  if (function_exists('consent_signup')) consent_signup($id);      // v109.126
   $lid = ins("INSERT INTO referral_links (code,owner_id,kind,network,label,campaign,active,created_at) VALUES (?,?,'envoy','',?,'envoy',?,?)", [ref_new_code(), $id, 'WODDI Envoy: ' . $first . ' ' . $last, $live ? 1 : 0, now()]);
   q('INSERT INTO envoys (user_id,link_id,country_code,status,created_by,created_at,state_region,city,organisation,reach_plan,heard_from,source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [$id, $lid, $cc, $live ? 'active' : 'pending', $id, now(), $state, $city ?: null, $org ?: null, $plan, $heard ?: null, 'self']);
   log_activity($id, $id, 'envoy_signed_up', $google ? 'google' : 'email');

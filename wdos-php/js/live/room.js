@@ -359,7 +359,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     if (window.innerWidth <= 760 || !host()) items.push(mi(t('Polls'), () => openPanel('polls')));
     if (!host() && bo && bo.open && bo.choose) items.push(mi(t('Breakout rooms'), () => openPanel('bo')));
     if (host()) items.push(h('hr'), mi(t(locked ? 'Unlock meeting' : 'Lock meeting'), () => hostDo(locked ? 'unlock' : 'lock')), mi(t('Host settings'), () => openPanel('settings')));
-    if (host() && window.innerWidth <= 760) items.push(mi(t('Breakout rooms'), () => openPanel('bo')), mi(t(recorder ? 'Stop recording' : 'Record'), () => setRecord(!recorder)));
+    if (host() && window.innerWidth <= 760) { items.push(mi(t('Breakout rooms'), () => openPanel('bo'))); if (M.can_record !== false) items.push(mi(t(recorder ? 'Stop recording' : 'Record'), () => setRecord(!recorder))); }
     menu(anchor, items);
   }
   function endMenu(anchor) {
@@ -613,7 +613,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
       if (r.me) { me.role = r.me.role; me.name = r.me.name; }
       if (!startedAt && r.started_at) startedAt = new Date(r.started_at);
       for (const e of r.events) { last = Math.max(last, e.id); handle(e); }
-      endBtn.firstChild.textContent = t(host() ? 'End' : 'Leave'); boBtn.hidden = !host(); recBtn.hidden = !host();
+      endBtn.firstChild.textContent = t(host() ? 'End' : 'Leave'); boBtn.hidden = !host(); recBtn.hidden = !host() || M.can_record === false;      // v109.126: only where recording is switched on
       layout(); paintPanel(); serial(syncMedia);
     } catch (e) {
       if (e.status === 410) return exit(t('This meeting has ended.'));

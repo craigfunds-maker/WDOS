@@ -19,11 +19,12 @@ try:
   def S(): s=requests.Session(); s.headers.update(H); return s
   def login(e,p): sql("delete from login_attempts"); s=S(); r=s.post(B+'/auth/login',json={'email':e,'password':p}); assert r.ok,r.text; return s
   hq=login('hq@test.local','hq-password-1')
+  sql("insert into privacy_switches (feature,country_code,state,updated_at) values ('email_tracking','','on',utc_timestamp()),('reminders','','on',utc_timestamp()),('recording','','on',utc_timestamp()),('ai_minutes','','on',utc_timestamp()) on duplicate key update state='on'")      # v109.126: these features are off unless HQ switches them on
   ng=int(sql("select id from org_units where level='country' and country_code='NG'")); ak=int(sql(f"select id from org_units where parent_id={ng} and name='Akwa Ibom'"))
   def reg(first, lang):
     sql("delete from login_attempts"); s=S(); e=f'{first.lower()}.{X}@example.org'
     r=s.post(B+'/auth/register',json={'network':'WGMN','first_name':first,'last_name':'Tx'+X,'dob':'1985-03-04','phone':f'+234817{X}{len(first):02d}','country_id':ng,'state_id':ak,'lga':'Uyo','community':'Etoi 1','password':'member-pass-1','consent':True,'email':e,'lang':lang})
-    assert r.ok, r.text; uid=r.json()['user']['id']
+    assert r.ok, r.text; uid=r.json()['user']['id']; sql(f"insert into consents (user_id,purpose,granted,notice_version,source,created_at) values ({uid},'email_tracking',1,'t','test',utc_timestamp()),({uid},'reminders',1,'t','test',utc_timestamp())")      # v109.126: she said yes
     assert hq.post(B+f'/hq/members/{uid}/seat',json={'position':'state_coordinator' if lang=='en' else 'assistant_state_coordinator','org_unit_id':ak,'network':'WGMN'}).ok
     sql(f"update seats set acceptance='accepted' where user_id={uid}; update users set lang='{lang}', profile_done_at=UTC_TIMESTAMP() where id={uid}"); return s, uid
   en, en_id = reg('Adaeze', 'en'); frl, fr_id = reg('Bintou', 'fr')

@@ -16,6 +16,7 @@ errors=[]
 try:
   sql("delete from login_attempts")
   hq=requests.Session(); hq.headers.update(H); assert hq.post(B+'/auth/login',json={'email':'hq@test.local','password':'hq-password-1'}).ok
+  sql("insert into privacy_switches (feature,country_code,state,updated_at) values ('email_tracking','','on',utc_timestamp()),('reminders','','on',utc_timestamp()),('recording','','on',utc_timestamp()),('ai_minutes','','on',utc_timestamp()) on duplicate key update state='on'")      # v109.126: these features are off unless HQ switches them on
   m=hq.post(B+'/hq/live/instant',json={'kind':'video','audience':['leaders:WGMN'],'waiting_room':0,'allow_guests':1}).json()['meeting']
   with sync_playwright() as p:
     br = p.chromium.launch(args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--autoplay-policy=no-user-gesture-required'])

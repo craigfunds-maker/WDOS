@@ -103,6 +103,11 @@ function eng_mail_html(array $p, array $texts, string $button, string $prefix = 
   }
   if ($blocks === '' && isset($texts['en'])) $blocks = '<p style="font-size:17px"><b>' . htmlspecialchars((string) $texts['en'][0]) . '</b></p>' . $texts['en'][1];
   if ($prefix !== '') $blocks = '<p style="color:#D4006A;font-weight:600">' . htmlspecialchars(eng_w($l, $prefix)) . '</p>' . $blocks;
+  // v109.126: the tracking picture and tracked link only for someone who said yes, where HQ switched tracking on for her country
+  if (function_exists('priv_allowed') && !priv_allowed('email_tracking', (int) ($p['user_id'] ?? 0))) {
+    $to = app_origin() . '/'; try { $r = row('SELECT kind, ref_id FROM eng_recipients WHERE token=?', [(string) $p['token']]); if ($r) $to .= eng_url((string) $r['kind'], (int) $r['ref_id']); } catch (PDOException $e) { }
+    return mail_wrap(eng_w($l, 'dear') . ' ' . $p['first_name'] . ',', $blocks . $extra, eng_w($l, $button), $to);
+  }
   return mail_wrap(eng_w($l, 'dear') . ' ' . $p['first_name'] . ',', $blocks . $extra . eng_pixel((string) $p['token']), eng_w($l, $button), eng_link((string) $p['token']));
 }
 
@@ -223,6 +228,7 @@ function eng_remind(string $kind, int $ref, int $stage, int $limit = 300, bool $
   foreach ($people as $p) {
     if ($n >= $limit) break;
     $uid = (int) $p['user_id'];
+    if (function_exists('priv_allowed') && !priv_allowed('reminders', $uid)) continue;            // v109.126: only someone who asked for reminders, where HQ switched them on
     if ($respectTime && !eng_daytime($uid)) continue;                                                     // not at night where she lives: the next run will find her
     $wk = gmdate('Y-m-d H:i:s', time() - 7 * 86400); $had = (int) val('SELECT COUNT(*) FROM eng_recipients WHERE user_id=? AND last_reminder_at > ?', [$uid, $wk]);
     try { $had += (int) val('SELECT COUNT(*) FROM engagement_nudges WHERE user_id=? AND sent_at > ?', [$uid, $wk]); } catch (PDOException $e) { /* before the operations framework */ }

@@ -27,7 +27,7 @@ const ERASE_DELETE = [
   ['leader_doc_nudges', 'user_id'], ['assistant_feedback', 'user_id'], ['room_reads', 'user_id'], ['space_members', 'user_id'],
   ['chapter_post_reports', 'user_id'], ['space_post_reports', 'user_id'], ['chapter_posts', 'user_id'], ['space_posts', 'user_id'],
   ['voice_group_people', 'user_id'], ['live_participants', 'user_id'], ['meeting_joins', 'user_id'], ['meeting_request_joins', 'user_id'],
-  ['policy_acks', 'user_id'], ['cohort_people', 'user_id'], ['programme_people', 'user_id'], ['ai_calls', 'user_id'],
+  ['policy_acks', 'user_id'], ['cohort_people', 'user_id'], ['programme_people', 'user_id'], ['ai_calls', 'user_id'], ['consents', 'user_id'],
 ];
 
 /** Who may delete her own account here, and why not. */
@@ -66,6 +66,7 @@ function erase_request(array $u): string {
   q('DELETE FROM sessions WHERE user_id=?', [$id]);
   try { q('DELETE FROM push_subscriptions WHERE user_id=?', [$id]); } catch (PDOException $e) { }
   log_activity($id, $id, 'erase_requested', 'Erasure on ' . substr($at, 0, 10));
+  if (function_exists('priv_rights_log')) priv_rights_log($id, 'deletion', 'open', 'Asked WDOS to delete her account and personal data. Erased on ' . substr($at, 0, 10) . ' unless she signs in again.', 'WDOS Help page');
   $seat = function_exists('current_seat') ? current_seat($id) : null;
   notify_hq('registration', 'A member asked WDOS to delete her account',
     ($u['member_no'] ?: ('Person ' . sprintf('WDP-%07d', $id))) . ' will be erased on ' . substr($at, 0, 10) . ' unless she signs in again before then.' . ($seat ? ' Her seat ' . seat_title($seat) . ' becomes vacant on that day.' : ''), '#/members/' . $id);
@@ -79,6 +80,7 @@ function erase_cancel_on_signin(int $id): void {
   if (!$u || !$u['erase_at']) return;
   q('UPDATE users SET paused_at=IF(paused_at=erase_requested_at, NULL, paused_at), erase_at=NULL, erase_requested_at=NULL WHERE id=?', [$id]);   // MariaDB sets left to right: paused_at first
   log_activity($id, $id, 'erase_cancelled', 'Signed in again');
+  try { q("UPDATE privacy_register SET status='done', done_at=?, data=JSON_SET(data, '$.outcome', 'Cancelled: she signed in again before the date', '$.responded_on', ?) WHERE kind='rights' AND user_id=? AND status='open' AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.request'))='deletion'", [now(), gmdate('Y-m-d'), $id]); } catch (PDOException $e) { }
   notify($id, 'account', 'Your account will not be deleted', 'You signed in again, so WDOS cancelled the deletion you asked for. Your account and history stay as they were.', '#/help');
   erase_mail($u, 'cancelled', '');
 }
@@ -103,6 +105,11 @@ function person_erase(int $id, ?int $byId, string $why): array {
        tz='', status='deleted', must_change_password=0, erase_at=NULL, erase_requested_at=NULL, erased_at=? WHERE id=?",
     ["erased-$id@deleted.wdos.invalid", $now, $id]);
   log_activity($byId, $id, 'personal_data_erased', mb_substr($why, 0, 120));
+  try {
+    if (!val("SELECT 1 FROM privacy_register WHERE kind='rights' AND user_id=? AND status='open' AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.request'))='deletion'", [$id]) && $byId) priv_rights_log($id, 'deletion', 'open', mb_substr($why, 0, 400), 'Outside WDOS, erased by a super administrator');
+    q("UPDATE privacy_register SET status='done', done_at=?, data=JSON_SET(data, '$.outcome', 'Personal data erased by WDOS', '$.responded_on', ?) WHERE kind='rights' AND user_id=? AND status='open' AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.request'))='deletion'", [$now, gmdate('Y-m-d'), $id]);
+  } catch (Throwable $e) { }
+  if (function_exists('priv_rights_anonymise')) priv_rights_anonymise($id);
   if ($chapter && function_exists('chapter_refresh')) try { chapter_refresh($chapter); } catch (Throwable $e) { }
   if (function_exists('lm_vacancy_scan')) after_response(function () { lm_vacancy_scan(); });
   return ['ok' => true, 'rows' => $n];
@@ -123,6 +130,9 @@ function erase_automations(array &$done): void {
     $w = 0; foreach (rows("SELECT id FROM users WHERE status='withdrawn' AND withdrawn_at IS NOT NULL AND withdrawn_at<? AND erased_at IS NULL AND is_owner=0 AND role NOT IN ('hq_admin','super_admin') LIMIT 200", [$cut(KEEP_WITHDRAWN_MONTHS)]) as $x)
       try { person_erase((int) $x['id'], null, 'Keeping period ended (membership closed 24 months ago)'); $w++; } catch (Throwable $e) { error_log('[wdos keep] ' . $e->getMessage()); }
     $out[] = $w . ' closed memberships erased';
+    $pp = 0; foreach (rows("SELECT id FROM users WHERE status='pending_profile' AND created_at<? AND erased_at IS NULL AND is_owner=0 AND role NOT IN ('hq_admin','super_admin') LIMIT 200", [$cut(6)]) as $x)
+      try { person_erase((int) $x['id'], null, 'Keeping period ended (sign-up never finished, 6 months)'); $pp++; } catch (Throwable $e) { }
+    $out[] = $pp . ' unfinished sign-ups erased';
     try { $out[] = q('DELETE FROM eng_events WHERE last_at<?', [$cut(KEEP_TRACKING_MONTHS)])->rowCount() . ' old tracking records'; } catch (PDOException $e) { }
     try { $out[] = q('DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at<?', [$cut(KEEP_READ_NOTIFICATIONS_MONTHS)])->rowCount() . ' old notifications'; } catch (PDOException $e) { }
     try { q('DELETE FROM password_resets WHERE expires_at<?', [now()]); } catch (PDOException $e) { }

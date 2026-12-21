@@ -47,7 +47,23 @@ export async function render(root) {
         h('button', { class: 'btn btn--quiet', type: 'button', onclick: () => { delBox.hidden = !delBox.hidden; closeBox.hidden = true; if (!delBox.hidden) delBox.load(); } }, 'Delete my account and data…')), closeBox, delBox));
   }
   root.append(card('Answers you can use now', 'No call and no code needed', help), card('Send a private report', 'A complaint, a safeguarding concern, or a problem with your account', form), card('My private reports', 'Keep the reference. You can follow each one here.', mine), card('My membership', 'Pause, come back, download your record, close your membership, or delete your account and data', life));
+  root.append(rightsCard());      // v109.126 (D06)
   loadMine(); loadLife();
+}
+
+/* v109.126 (D06): ask WODDI about your data. Every request is logged with the date it is due (30 days). */
+const RIGHTS = { access: 'A copy of my data', correction: 'Correct something about me', deletion: 'Delete my data', objection: 'Stop a use of my data', withdrawal: 'Take back a consent', portability: 'My data in a file to take elsewhere', review: 'A person to review an automatic decision about me', other: 'Something else about my data' };
+function rightsCard() {
+  const sel = h('select', { class: 'input' }, h('option', { value: '', text: t('Choose one') }), ...Object.entries(RIGHTS).map(([k, l]) => h('option', { value: k, text: t(l) })));
+  const txt = h('textarea', { class: 'input', rows: 3, maxlength: 4000, placeholder: t('Write what you are asking for') }); const err = h('p', { class: 'err', role: 'alert' }); const list = h('div', {}, sk.rows(1));
+  const load = async () => { try { const r = await api('/me/rights'); list.replaceChildren(r.items.length ? h('div', { class: 'list' }, r.items.map((x) => h('div', {}, h('div', { class: 'grow' }, h('b', { text: t(RIGHTS[x.request] || x.request) }), h('small', { text: t('Sent') + ' ' + fmtDate(x.received_on) + (x.status === 'open' ? ' · ' + t('answer due by') + ' ' + fmtDate(x.due_at) : '') + (x.outcome ? ' · ' + x.outcome : '') })), h('span', { class: 'tag ' + (x.status === 'open' ? 'tag--wgmn' : 'tag--wnnn'), text: t(x.status === 'open' ? 'Open' : 'Answered') })))) : h('small', { class: 'muted', text: t('You have made no privacy requests.') })); } catch (e) { list.replaceChildren(h('p', { class: 'err', text: e.message })); } };
+  const send = h('button', { class: 'btn btn--ghost', type: 'button', onclick: async () => {
+    err.textContent = ''; if (!sel.value) { err.textContent = t('Choose what you are asking for.'); return; }
+    send.disabled = true; try { await api('/me/rights', { request: sel.value, details: txt.value }); toast(t('Your privacy request was received'), t('WODDI HQ will answer within 30 days.'), 'ok'); txt.value = ''; sel.value = ''; load(); } catch (e) { err.textContent = e.message; } finally { send.disabled = false; }
+  } }, 'Send my request');
+  load();
+  return card('Ask WODDI about your data', 'Correction, objection, a person to review an automatic decision, or anything else. Answered within 30 days.',
+    h('div', { style: 'display:grid;gap:10px' }, h('p', { class: 'muted', style: 'margin:0', text: t('To download or delete your data yourself, use the buttons under My membership.') }), sel, txt, err, h('div', {}, send), list));
 }
 
 /* v109.125: she deletes her own account and personal data. Confirmed with her PIN or password (or a fresh Google sign-in),

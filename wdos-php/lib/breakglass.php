@@ -45,6 +45,7 @@ $r = lockdown_run($owner, 'Emergency recovery from the server', 'server', null);
 q("DELETE s FROM sessions s JOIN users u ON u.id=s.user_id WHERE u.role IN ('hq_admin','super_admin')");      // every HQ session, whatever state the login is in
 if ($email !== '') q('UPDATE users SET email=? WHERE id=?', [$email, $owner]);
 q("UPDATE users SET password_hash=NULL, google_sub=NULL, must_change_password=0, status='active', role='super_admin', is_owner=1, locked_by_lockdown=0 WHERE id=?", [$owner]);
+try { q('UPDATE users SET two_step_on=0, two_step_secret=NULL, two_step_codes=NULL WHERE id=?', [$owner]); } catch (PDOException $e) { }      // v109.126: the owner sets two-step up again
 q('UPDATE users SET is_owner=0 WHERE id<>?', [$owner]);
 foreach (['webauthn_credentials', 'push_subscriptions'] as $t) { try { q("DELETE FROM $t WHERE user_id=?", [$owner]); } catch (PDOException $e) { } }
 q('UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL', [now(), $owner]);
