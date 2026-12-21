@@ -19,7 +19,7 @@ const CAMP_CHANNELS = ['wa' => 'WhatsApp', 'yt' => 'YouTube / WODDI TV', 'fb' =>
 const CAMP_EVENTS = ['visit', 'play', 'q25', 'q50', 'q75', 'q100', 'captions', 'transcript', 'form_open', 'submit'];
 const INTAKE_STEPS = [
   'membership' => ['received' => 'Received', 'existing_member' => 'Already a member (told to sign in)', 'contacted' => 'Contacted', 'invited' => 'Sign-up link sent', 'registered' => 'Registered in WDOS', 'chapter' => 'Linked to a chapter or pool', 'not_eligible' => 'Not eligible', 'withdrawn' => 'Withdrawn', 'duplicate' => 'Duplicate'],
-  'eoi' => ['received' => 'Received', 'existing_member' => 'Already in WDOS', 'screening' => 'Screening', 'clarification' => 'Clarification asked', 'shortlisted' => 'Shortlisted', 'interview' => 'Interview or assessment', 'recommended' => 'Recommended to HQ', 'approved' => 'Approved by HQ', 'appointed' => 'Appointed (induction)', 'reserve' => 'Reserve', 'declined' => 'Declined', 'withdrawn' => 'Withdrawn', 'not_eligible' => 'Not eligible', 'duplicate' => 'Duplicate'],
+  'eoi' => ['received' => 'Received', 'existing_member' => 'Already in WDOS', 'invited' => 'Sign-up link sent', 'registered' => 'Registered in WDOS', 'screening' => 'Screening', 'clarification' => 'Clarification asked', 'shortlisted' => 'Shortlisted', 'interview' => 'Interview or assessment', 'recommended' => 'Recommended to HQ', 'approved' => 'Approved by HQ', 'appointed' => 'Appointed (induction)', 'reserve' => 'Reserve', 'declined' => 'Declined', 'withdrawn' => 'Withdrawn', 'not_eligible' => 'Not eligible', 'duplicate' => 'Duplicate'],
 ];
 const INTAKE_CLOSED = ['registered', 'chapter', 'appointed', 'declined', 'withdrawn', 'not_eligible', 'duplicate', 'existing_member'];
 const INTAKE_INTEREST = ['country_presence' => 'Establishing a country presence', 'country_lead' => 'Country leadership', 'state_lead' => 'State, region or city leadership', 'local_lead' => 'District, community or chapter leadership', 'other' => 'Another volunteer leadership opportunity'];
@@ -208,6 +208,8 @@ function intake_shape(array $r, bool $full = false): array {
     'assigned_to' => $r['assigned_to'] !== null ? (int) $r['assigned_to'] : null, 'user_id' => $r['user_id'] !== null ? (int) $r['user_id'] : null, 'submissions' => (int) $r['submissions'], 'test' => (int) $r['is_test'] === 1,
     'created_at' => $r['created_at'], 'updated_at' => $r['updated_at'], 'campaign_id' => $r['campaign_id'] !== null ? (int) $r['campaign_id'] : null,
     'overdue' => !in_array($r['status'], INTAKE_CLOSED, true) && strtotime($r['status_at'] . ' UTC') < time() - 3 * 86400];
+  if ($full) $o += ['dob' => (string) ($r['dob'] ?? ''), 'form_key' => (string) ($r['form_key'] ?? ''), 'heard' => (string) ($r['heard'] ?? ''), 'referred_by' => (string) ($r['referred_by'] ?? ''),
+    'extra' => json_decode((string) ($r['extra'] ?? ''), true) ?: [], 'link_ready' => ($r['invite_token'] ?? null) !== null];      // v109.128
   if ($full) $o += ['email' => $r['email'], 'phone' => $r['phone'], 'contact_method' => $r['contact_method'], 'motivation' => (string) $r['motivation'], 'capacity' => (string) $r['capacity'], 'languages' => $r['languages'], 'notice_version' => $r['notice_version'],
     'log' => array_map(fn($x) => ['at' => $x['at'], 'status' => $x['status'], 'label' => intake_steps((string) $r['kind'])[$x['status']] ?? $x['status'], 'note' => $x['note'], 'by' => $x['by_name'] ?: ($x['by_id'] ? 'HQ' : 'WDOS')],
       rows("SELECT l.*, TRIM(CONCAT(COALESCE(u.first_name,''),' ',COALESCE(u.last_name,''))) by_name FROM intake_log l LEFT JOIN users u ON u.id=l.by_id WHERE l.intake_id=? ORDER BY l.at, l.id", [(int) $r['id']])),
@@ -244,11 +246,18 @@ function intake_set_status(array $me, int $id, string $status, string $note, $as
   return intake_shape(row('SELECT * FROM intakes WHERE id=?', [$id]), true);
 }
 /** The membership sign-up link, emailed to her in her language, with the campaign kept for the source report. */
-function intake_invite(array $me, int $id): array {
-  $r = row('SELECT * FROM intakes WHERE id=?', [$id]); if (!$r || $r['kind'] !== 'membership') fail(404, 'That form was not found.', 'not_found');
+function intake_invite(array $me, int $id, bool $mark = true): array {
+  $r = row('SELECT * FROM intakes WHERE id=?', [$id]); if (!$r) fail(404, 'That form was not found.', 'not_found');
+  if ($r['user_id']) fail(409, 'She already has a WDOS account.', 'has_account');
   if ($r['email'] === '') fail(422, 'She gave no email. Send her the sign-up link on WhatsApp or by text instead: ' . intake_signup_link($r), 'no_email');
   $l = in_array($r['lang'], CAMP_LANGS, true) ? $r['lang'] : 'en';
-  $t = ['en' => ['WODDI: complete your membership', 'Your place is ready. Open the link below and create your WDOS account to complete your membership. It takes a few minutes, in your language.', 'Complete my membership'],
+  $lead = $r['kind'] !== 'membership';      // v109.128: leadership forms too; her answers fill in the form
+  $t = $lead ? ['en' => ['WODDI: complete your volunteer leadership application', 'Thank you for applying. Open the link below to create your WDOS account: your details are already filled in. Choose a password and the leadership position you are applying for, and WDOS does the rest.', 'Complete my application'],
+    'fr' => ['WODDI : finalisez votre candidature de responsable bénévole', 'Merci pour votre candidature. Ouvrez le lien ci-dessous pour créer votre compte WDOS : vos informations sont déjà remplies. Choisissez un mot de passe et le poste visé, WDOS fait le reste.', 'Finaliser ma candidature'],
+    'pt' => ['WODDI: conclua a sua candidatura a líder voluntária', 'Obrigada pela candidatura. Abra o link abaixo para criar a sua conta WDOS: os seus dados já estão preenchidos. Escolha uma palavra-passe e o cargo a que se candidata, e o WDOS faz o resto.', 'Concluir a minha candidatura'],
+    'ar' => ['WODDI: أكملي طلبك للقيادة التطوعية', 'شكرًا على طلبك. افتحي الرابط أدناه لإنشاء حسابك في WDOS: بياناتك معبّأة مسبقًا. اختاري كلمة مرور والمنصب الذي تتقدمين له، ويتولى WDOS الباقي.', 'إكمال طلبي'],
+    'sw' => ['WODDI: kamilisha ombi lako la uongozi wa kujitolea', 'Asante kwa kuomba. Fungua kiungo hapa chini kufungua akaunti yako ya WDOS: taarifa zako zimeshajazwa. Chagua nenosiri na nafasi ya uongozi unayoomba, WDOS itafanya mengine.', 'Kamilisha ombi langu']][$l]
+  : ['en' => ['WODDI: complete your membership', 'Your place is ready. Open the link below and create your WDOS account to complete your membership. It takes a few minutes, in your language.', 'Complete my membership'],
     'fr' => ['WODDI : finalisez votre adhésion', 'Votre place est prête. Ouvrez le lien ci-dessous et créez votre compte WDOS pour finaliser votre adhésion. Cela prend quelques minutes, dans votre langue.', 'Finaliser mon adhésion'],
     'pt' => ['WODDI: conclua a sua adesão', 'O seu lugar está pronto. Abra o link abaixo e crie a sua conta WDOS para concluir a sua adesão. Leva poucos minutos, na sua língua.', 'Concluir a minha adesão'],
     'ar' => ['WODDI: أكملي عضويتك', 'مكانك جاهز. افتحي الرابط أدناه وأنشئي حسابك في WDOS لإكمال عضويتك. يستغرق ذلك دقائق قليلة، بلغتك.', 'إكمال عضويتي'],
@@ -260,11 +269,14 @@ function intake_invite(array $me, int $id): array {
     . '<p style="color:#7a6a72;font-size:12.5px;margin-top:26px">' . $e(INTAKE_MAIL[$l]['foot']) . ' ' . $e($r['ref']) . '</p></div></div>';
   if (!mail_queue((string) $r['email'], (string) $r['full_name'], $t[0] . ' (' . $r['ref'] . ')', $html)) fail(503, 'Email is not working right now. Send her the link on WhatsApp or by text: ' . intake_signup_link($r), 'mail_off');
   after_response(fn() => mail_drain(6));
+  if (!$mark && !in_array($r['status'], ['received', 'contacted'], true)) { q('INSERT INTO intake_log (intake_id,at,by_id,status,note) VALUES (?,?,?,?,?)', [$id, now(), (int) $me['id'], $r['status'], 'Sign-up link emailed.']); return intake_shape(row('SELECT * FROM intakes WHERE id=?', [$id]), true); }
   return intake_set_status($me, $id, 'invited', 'Sign-up link emailed.');
 }
 function intake_signup_link(array $r): string {
+  // v109.128: her own token fills in her details; leadership forms open the volunteer leader sign-up of her network
   $code = $r['campaign_id'] ? (string) (val('SELECT code FROM campaigns WHERE id=?', [(int) $r['campaign_id']]) ?? '') : '';
-  return app_origin() . '/' . ($code !== '' ? '?c=' . rawurlencode($code) : '') . '#/';
+  $q = []; if ($code !== '') $q[] = 'c=' . rawurlencode($code); if (function_exists('intake_token')) $q[] = 'i=' . intake_token((int) $r['id']);
+  return app_origin() . '/' . ($q ? '?' . implode('&', $q) : '') . ($r['kind'] === 'membership' ? '#/' : '#/join/' . $r['network']);
 }
 
 /** One campaign's figures: the funnel, by channel, by day; and what came of the forms (by stage, network, country). */

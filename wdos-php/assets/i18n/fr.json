@@ -5559,5 +5559,10 @@
 "Add a row": "Ajouter une ligne",
 "Open my invitation link to share it": "Ouvrir mon lien d'invitation pour le partager",
 "Leadership role": "Rôle de direction",
-"Not a leader": "Pas responsable"
+"Not a leader": "Pas responsable",
+"You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. When the seat is free, you are appointed as soon as your account is made.": "Vous avez été invitée par {1}, Envoyée WODDI. Choisissez le poste pour lequel vous souhaitez être considérée. Si le poste est libre, vous êtes nommée dès la création de votre compte.",
+"{1} ({2}) invited you to join WODDI as a volunteer leader. Choose the position you are joining for. When the seat is free, you are appointed as soon as your account is made.": "{1} ({2}) vous a invitée à rejoindre WODDI comme responsable bénévole. Choisissez le poste que vous rejoignez. Si le poste est libre, vous êtes nommée dès la création de votre compte.",
+"To apply for the position of {1} in {2} ({3}). A referral records who invited you. When the seat is free, you are appointed as soon as your account is made.": "Pour postuler au poste de {1} à {2} ({3}). Le parrainage enregistre qui vous a invitée. Si le poste est libre, vous êtes nommée dès la création de votre compte.",
+"Thank you for applying. Your answers from the WODDI form are filled in: check them, choose the position you are applying for and where you will serve, then create your WDOS account. When the seat is free, you are appointed at once.": "Merci pour votre candidature. Vos réponses au formulaire WODDI sont déjà remplies : vérifiez-les, choisissez le poste visé et le lieu où vous servirez, puis créez votre compte WDOS. Si le poste est libre, vous êtes nommée tout de suite.",
+"You have been referred by a WODDI leader for volunteer leadership consideration. Tell us who you are, the position you are being considered for and where you will serve, then create your WDOS account. When the seat is free, you are appointed at once.": "Une responsable WODDI vous a recommandée pour un poste de responsable bénévole. Dites-nous qui vous êtes, le poste envisagé et où vous servirez, puis créez votre compte WDOS. Si le poste est libre, vous êtes nommée tout de suite."
 }

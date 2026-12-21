@@ -2,6 +2,7 @@
 # the 197-country structure with five levels and coverage; the chapter framework; the Monthly Report; HQ task assignments; AI oversight.
 # Synthetic data only.
 import requests, subprocess, datetime, json
+import subprocess as _sp; _sp.run(['bash','-c','. /tmp/env.sh; mariadb --socket=/tmp/mdb.sock -uroot "$DB_NAME" -e "DELETE FROM policy_rules WHERE rule_key=\'leader_activation\'; INSERT INTO policy_rules (rule_key,rule_value,effective_from,note,created_at) VALUES (\'leader_activation\',\'on\',\'2020-01-01\',\'these tests cover the activation\',UTC_TIMESTAMP())"'])      # v109.128: the activation is off by default now
 exec(open('/home/claude/t128.py').read().split("hq=login(")[0])
 def cron(): return subprocess.run(['bash','-c','. /tmp/env.sh; cd /home/claude/wdos-php; php lib/cron_cli.php'],capture_output=True,text=True).stdout
 hq=login('hq@test.local','hq-password-1'); ld=login('leader@test.local','leader-pass-1')
@@ -50,7 +51,7 @@ b2=dict(base,country_id=int(ngid),email='syn.cand@example.org',phone='+234800000
 r=requests.post(B+'/auth/register',json=b2,headers={'X-WDOS':'1'}); chk('a cluster candidate must give her ward or community cluster', r.status_code==422 and r.json().get('error')=='community', r.text[:200])
 
 # ---- 4. activation: named by days, with birthday, profile picture and notifications on Day 1
-chk('routes are named by days', json.loads(subprocess.run(['php','-r',"require '/home/claude/wdos-php/lib/core.php'; require '/home/claude/wdos-php/lib/journey_fns.php'; echo json_encode(array_column(ACT_ROUTES,'label'));"],capture_output=True,text=True).stdout or '[]')==['Referral activation, Day 1 to Day 3','Open activation, Day 1 to Day 7'])
+chk('routes are named by days', json.loads(subprocess.run(['php','-r',"require '/home/claude/wdos-php/lib/core.php'; require '/home/claude/wdos-php/lib/journey_fns.php'; echo json_encode(array_column(ACT_ROUTES,'label'));"],capture_output=True,text=True).stdout or '[]')==['Referral activation, Day 1 to Day 3','Open activation, Day 1 to Day 7', 'Direct appointment (no activation)'])
 b3=dict(b2,email='syn.cand2@example.org',phone='+2348000000998',community='Allen',referral={'position':'cluster_coordinator','name':'A Referrer'})
 r=requests.post(B+'/auth/register',json=b3,headers={'X-WDOS':'1'}); chk('the candidate registers', r.ok, r.text[:200])
 cand=login('syn.cand2@example.org','Strong-pass-77'); a=cand.get(B+'/activation').json()

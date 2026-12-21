@@ -5559,5 +5559,10 @@
 "Add a row": "Ongeza safu",
 "Open my invitation link to share it": "Fungua kiungo changu cha mwaliko ili kukishiriki",
 "Leadership role": "Jukumu la uongozi",
-"Not a leader": "Si kiongozi"
+"Not a leader": "Si kiongozi",
+"You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. When the seat is free, you are appointed as soon as your account is made.": "Ulialikwa na {1}, Mjumbe wa WODDI. Chagua nafasi ambayo ungependa kufikiriwa. Ikiwa nafasi iko wazi, unateuliwa mara tu akaunti yako inapofunguliwa.",
+"{1} ({2}) invited you to join WODDI as a volunteer leader. Choose the position you are joining for. When the seat is free, you are appointed as soon as your account is made.": "{1} ({2}) amekualika kujiunga na WODDI kama kiongozi wa kujitolea. Chagua nafasi unayojiunga nayo. Ikiwa nafasi iko wazi, unateuliwa mara tu akaunti yako inapofunguliwa.",
+"To apply for the position of {1} in {2} ({3}). A referral records who invited you. When the seat is free, you are appointed as soon as your account is made.": "Kuomba nafasi ya {1} katika {2} ({3}). Rufaa inarekodi nani alikualika. Ikiwa nafasi iko wazi, unateuliwa mara tu akaunti yako inapofunguliwa.",
+"Thank you for applying. Your answers from the WODDI form are filled in: check them, choose the position you are applying for and where you will serve, then create your WDOS account. When the seat is free, you are appointed at once.": "Asante kwa kuomba. Majibu yako ya fomu ya WODDI yameshajazwa: yaangalie, chagua nafasi unayoomba na mahali utakapotumikia, kisha fungua akaunti yako ya WDOS. Ikiwa nafasi iko wazi, unateuliwa mara moja.",
+"You have been referred by a WODDI leader for volunteer leadership consideration. Tell us who you are, the position you are being considered for and where you will serve, then create your WDOS account. When the seat is free, you are appointed at once.": "Umependekezwa na kiongozi wa WODDI kwa uongozi wa kujitolea. Tuambie wewe ni nani, nafasi unayofikiriwa na mahali utakapotumikia, kisha fungua akaunti yako ya WDOS. Ikiwa nafasi iko wazi, unateuliwa mara moja."
 }

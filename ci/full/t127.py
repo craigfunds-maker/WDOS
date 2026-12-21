@@ -1,6 +1,7 @@
 # v109.34: an envoy's candidate chooses from every leadership role, adds her photo, does the 3-day activation and is scored;
 # HQ and the envoy see the same score; only a candidate who passed can be approved; approval tells her and the envoy. Synthetic data.
 import requests, subprocess, json, time, base64, io
+import subprocess as _sp; _sp.run(['bash','-c','. /tmp/env.sh; mariadb --socket=/tmp/mdb.sock -uroot "$DB_NAME" -e "DELETE FROM policy_rules WHERE rule_key=\'leader_activation\'; INSERT INTO policy_rules (rule_key,rule_value,effective_from,note,created_at) VALUES (\'leader_activation\',\'on\',\'2020-01-01\',\'these tests cover the activation\',UTC_TIMESTAMP())"'])      # v109.128: the activation is off by default now
 X=str(int(time.time()))[-6:]; B='http://localhost:8080/api'; H={'X-WDOS':'1'}; ok=0; bad=0
 def chk(n,c,x=''):
   global ok,bad

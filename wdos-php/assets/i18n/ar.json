@@ -5559,5 +5559,10 @@
 "Add a row": "إضافة صف",
 "Open my invitation link to share it": "افتحي رابط الدعوة الخاص بي لمشاركته",
 "Leadership role": "الدور القيادي",
-"Not a leader": "ليست قائدة"
+"Not a leader": "ليست قائدة",
+"You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. When the seat is free, you are appointed as soon as your account is made.": "دعتكِ {1}، مبعوثة WODDI. اختاري المنصب الذي ترغبين في الترشح له. إذا كان المنصب شاغرًا، تُعيَّنين فور إنشاء حسابك.",
+"{1} ({2}) invited you to join WODDI as a volunteer leader. Choose the position you are joining for. When the seat is free, you are appointed as soon as your account is made.": "دعتكِ {1} ({2}) للانضمام إلى WODDI كقائدة متطوعة. اختاري المنصب الذي تنضمين إليه. إذا كان المنصب شاغرًا، تُعيَّنين فور إنشاء حسابك.",
+"To apply for the position of {1} in {2} ({3}). A referral records who invited you. When the seat is free, you are appointed as soon as your account is made.": "للتقدّم لمنصب {1} في {2} ({3}). تسجّل الإحالة من دعاكِ. إذا كان المنصب شاغرًا، تُعيَّنين فور إنشاء حسابك.",
+"Thank you for applying. Your answers from the WODDI form are filled in: check them, choose the position you are applying for and where you will serve, then create your WDOS account. When the seat is free, you are appointed at once.": "شكرًا على طلبك. إجاباتك في استمارة WODDI معبّأة مسبقًا: راجعيها، واختاري المنصب الذي تتقدمين له ومكان خدمتك، ثم أنشئي حسابك في WDOS. إذا كان المنصب شاغرًا، تُعيَّنين فورًا.",
+"You have been referred by a WODDI leader for volunteer leadership consideration. Tell us who you are, the position you are being considered for and where you will serve, then create your WDOS account. When the seat is free, you are appointed at once.": "رشّحتكِ قائدة من WODDI للقيادة التطوعية. أخبرينا من أنتِ والمنصب المرشحة له ومكان خدمتك، ثم أنشئي حسابك في WDOS. إذا كان المنصب شاغرًا، تُعيَّنين فورًا."
 }

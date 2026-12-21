@@ -4,7 +4,7 @@ declare(strict_types=1);
  * (in api/index.php) records the referral and opens the activation. Wording that a candidate reads is
  * taken from the current WDOS; programme content (days, questions, assessment) is data. */
 
-const ACT_ROUTES = ['ref3' => ['label' => 'Referral activation, Day 1 to Day 3', 'days' => 3], 'open7' => ['label' => 'Open activation, Day 1 to Day 7', 'days' => 7]];      // v109.71: named by its days, never "3-Day" or "7-Day"
+const ACT_ROUTES = ['ref3' => ['label' => 'Referral activation, Day 1 to Day 3', 'days' => 3], 'open7' => ['label' => 'Open activation, Day 1 to Day 7', 'days' => 7], 'direct' => ['label' => 'Direct appointment (no activation)', 'days' => 0]];      // v109.128: 'direct' when the activation is switched off      // v109.71: named by its days, never "3-Day" or "7-Day"
 const ACT_NOTICE = 'Referral and activation are important steps in the process, but they do not guarantee appointment. Activation helps assess readiness for the role.';
 const REF_CATS = ['envoy' => 'A WODDI Envoy', 'focal_person' => 'A WODDI focal person or referral lead', 'volunteer_leader' => 'An existing WODDI volunteer leader', 'individual' => 'An individual who knows WODDI', 'other' => 'Other'];
 const ACT_OUTCOMES = ['selected' => 'Selected', 'reserve' => 'Reserve', 'further_review' => 'Further review', 'alternative_role' => 'Alternative role offered', 'not_selected' => 'Not selected'];
@@ -89,6 +89,7 @@ function act_close_seated(?int $userId = null): int {
 }
 function activation_start(int $userId, string $route, string $network, string $position, int $unitId, string $area, string $referrer, array $place = []): int {
   if (current_seat($userId) || val('SELECT 1 FROM seats WHERE user_id=? AND ends_at IS NULL LIMIT 1', [$userId])) { act_close_seated($userId); return 0; }      // v109.85: seated, no activation
+  if (act_direct_on()) $route = 'direct';      // v109.128: no Day 1 to 3 or Day 1 to 7 activation; she is seated at once (see act_direct_seat)
   $open = row("SELECT id FROM activations WHERE user_id=? AND status IN ('in_progress','returned','submitted') ORDER BY id DESC LIMIT 1", [$userId]);
   if ($open) return (int) $open['id'];
   $deadline = (new DateTimeImmutable('now', new DateTimeZone('Africa/Lagos')))->modify('+' . ACT_ROUTES[$route]['days'] . ' days')->format('Y-m-d');
@@ -97,6 +98,7 @@ function activation_start(int $userId, string $route, string $network, string $p
     [$userId, $route, $network, $position, $unitId, mb_substr($area, 0, 120), mb_substr($referrer, 0, 160), 'in_progress', $deadline, now()]);
   try { q("UPDATE activations SET scheme='fw' WHERE id=?", [$id]); } catch (PDOException $e) { /* migration 049 */ }     // v109.46: every new activation follows the framework
   if ($place) try { q('UPDATE activations SET lga=?, community=?, chapter_id=? WHERE id=?', [mb_substr((string) ($place['lga'] ?? ''), 0, 120), mb_substr((string) ($place['community'] ?? ''), 0, 120), !empty($place['chapter_id']) ? (int) $place['chapter_id'] : null, $id]); } catch (PDOException $e) { /* migration 048 */ }
+  if ($route === 'direct') { q("UPDATE activations SET scheme='', status='submitted', submitted_at=? WHERE id=?", [now(), $id]); try { act_direct_seat($id); } catch (Throwable $e) { error_log('[wdos direct seat] ' . $e->getMessage()); } }
   return $id;
 }
 /** Called when someone joins. $ref comes from the joining form: {code, position, category, name}. Never blocks the signup. */
@@ -116,7 +118,7 @@ function referral_attach(int $userId, array $f, $ref): ?int {
     q('DELETE FROM referrals WHERE user_id=?', [$userId]);
     q('INSERT INTO referrals (user_id,link_id,referrer_id,category,referrer_name,position_code,created_at) VALUES (?,?,?,?,?,?,?)', [$userId, $link ? (int) $link['id'] : null, $link ? (int) $link['owner_id'] : null, $cat, $name, $pos ? $pos['code'] : '', now()]);
     $who = trim($f['first_name'] . ' ' . $f['last_name']);
-    if ($link) notify((int) $link['owner_id'], 'activation', $who . ' registered through your link', $pos ? 'Joining as a volunteer leader: ' . position_title($pos['code'], $f['network']) . '. Her three-day activation has started.' : 'Joined ' . $f['network'] . ' as a member.', '#/referrals');
+    if ($link) notify((int) $link['owner_id'], 'activation', $who . ' registered through your link', $pos ? 'Joining as a volunteer leader: ' . position_title($pos['code'], $f['network']) . (act_direct_on() ? '. WDOS appoints her at once when the seat is free.' : '. Her three-day activation has started.') : 'Joined ' . $f['network'] . ' as a member.', '#/referrals');
     if (!$pos) return null;
     return ref_lead_begin($userId, $f, $pos, $leadSeat ? null : $link, $name, $who);
   } catch (Throwable $e) { error_log('[wdos referral] ' . $e->getMessage()); return null; }
@@ -197,7 +199,7 @@ function activation_approve(array $a, int $byId, bool $auto = false): string {
   $u = row('SELECT * FROM users WHERE id=?', [$uid]);
   $site = function_exists('app_origin') ? app_origin() : '';
   if ($u && filter_var($u['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local|example)$/', $u['email'])) {
-    $body = '<p>Dear ' . htmlspecialchars($u['first_name']) . ',</p><p>' . ($auto ? 'You completed your referral activation (Day 1 to Day 3) and you are now <b>' : 'You passed your referral activation (Day 1 to Day 3) and WODDI Headquarters has approved you as <b>') . htmlspecialchars($title) . '</b>.</p>'
+    $body = '<p>Dear ' . htmlspecialchars($u['first_name']) . ',</p><p>' . (($a['route'] ?? '') === 'direct' ? 'You are now <b>' : ($auto ? 'You completed your referral activation (Day 1 to Day 3) and you are now <b>' : 'You passed your referral activation (Day 1 to Day 3) and WODDI Headquarters has approved you as <b>')) . htmlspecialchars($title) . '</b>.</p>'
       . '<p>Sign in to WDOS to read and accept your Volunteer Leadership Agreement. Your leader dashboard opens straight after.</p><p>No Woman Is Left Out.</p>';
     mail_queue($u['email'], trim($u['first_name'] . ' ' . $u['last_name']), 'You are now a WODDI volunteer leader', mail_wrap('Congratulations, you are approved', $body, 'Open WDOS', $site . '/#/appointment'));
   }
@@ -322,6 +324,11 @@ function lead_invite_send(): int {
   $n = 0; $site = function_exists('app_origin') ? app_origin() : '';
   foreach (lead_invite_waiting() as ['user' => $u, 'offer' => $o]) {
     $L = LEAD_INVITE[$u['lang'] ?? 'en'] ?? LEAD_INVITE['en'];
+    if (act_direct_on()) { $M = ['en' => '{1} brought you into WODDI as a volunteer leader. Open WDOS and choose your position: you are appointed at once when the seat is free.',
+      'fr' => '{1} vous a fait entrer à WODDI comme responsable bénévole. Ouvrez WDOS et choisissez votre poste : vous êtes nommée tout de suite si le poste est libre.',
+      'pt' => '{1} trouxe-a para a WODDI como líder voluntária. Abra o WDOS e escolha o seu cargo: é nomeada de imediato se o lugar estiver livre.',
+      'ar' => 'أحضرتكِ {1} إلى WODDI كقائدة متطوعة. افتحي WDOS واختاري منصبك: تُعيَّنين فورًا إذا كان المنصب شاغرًا.',
+      'sw' => '{1} amekuleta WODDI kama kiongozi wa kujitolea. Fungua WDOS na uchague nafasi yako: unateuliwa mara moja ikiwa nafasi iko wazi.']; $L[1] = $M[$u['lang'] ?? 'en'] ?? $M['en']; }      // v109.128
     $ref = $o['referrer'] . ($o['referrer_title'] !== '' ? ' (' . $o['referrer_title'] . ')' : '');
     $body = str_replace('{1}', $ref, $L[1]);
     notify((int) $u['id'], 'activation', $L[0], $body, LEAD_INVITE_URL);
@@ -333,4 +340,49 @@ function lead_invite_send(): int {
     $n++;
   }
   return $n;
+}
+
+
+/* v109.128 (Azeez, 21 Dec 2026): "completely remove the 3 days and 7 days activation, so that it will be easy to get them onboard",
+ * and, asked how: "appointed at once". Policy leader_activation (HQ > Policies), default off:
+ *   off - a woman who applies for, or is referred to, a free volunteer leadership seat is appointed to it at once by WDOS. She then reads and
+ *         accepts the Volunteer Leadership Agreement as every leader does. No days, no tasks, no HQ approval.
+ *         If the seat is already held by a serving leader, WDOS never puts two women in one seat: she waits in the HQ register (Direct
+ *         appointment, Awaiting review) and HQ places her, or WDOS seats her by itself on the next tick once the seat is free.
+ *   on  - the Day 1 to 3 and Day 1 to 7 activations as before.
+ * Nothing already recorded is deleted. Women still on an activation when it is switched off are seated by HQ with one button
+ * (Referrals > Activations > "Appoint everyone still on an activation"), because that sends each of them an appointment. */
+function act_direct_on(): bool { return !function_exists('policy') || policy('leader_activation') !== 'on'; }
+/** Seat her now if her seat is free. Returns the seat title, or null (seat held: HQ is told once). */
+function act_direct_seat(int $activationId): ?string {
+  $a = row('SELECT * FROM activations WHERE id=?', [$activationId]);
+  if (!$a || $a['status'] !== 'submitted' || current_seat((int) $a['user_id'])) return null;
+  if ($h = fw_seat_holder($a)) {
+    if (!val("SELECT 1 FROM activity_log WHERE action='activation_seat_held' AND ref_type='activation' AND ref_id=?", [$activationId])) {
+      log_activity(null, (int) $a['user_id'], 'activation_seat_held', 'Seat already held by ' . trim($h['first_name'] . ' ' . $h['last_name']), 'activation', $activationId);
+      notify_hq('activation', 'Place a leader: ' . trim((string) val("SELECT CONCAT(first_name,' ',last_name) FROM users WHERE id=?", [(int) $a['user_id']])), 'She applied for ' . position_title($a['position_code'], $a['network']) . ', but ' . trim($h['first_name'] . ' ' . $h['last_name']) . ' holds that seat. Appoint her to another seat, or wait: WDOS seats her once it is free.', '#/referrals');
+    }
+    return null;
+  }
+  if (q("UPDATE activations SET status='completed', outcome='selected', decided_at=? WHERE id=? AND status='submitted'", [now(), $activationId])->rowCount() !== 1) return null;      // one request wins
+  try { $title = activation_approve(array_merge($a, ['route' => 'direct']), 0, true); } catch (Throwable $e) { q("UPDATE activations SET status='submitted', outcome='', decided_at=NULL WHERE id=?", [$activationId]); throw $e; }
+  log_activity(null, (int) $a['user_id'], 'activation_direct_seated', $title, 'activation', $activationId);
+  return $title;
+}
+/** Each tick: direct applications whose seat has become free are seated. */
+function act_direct_due(): int {
+  if (!act_direct_on()) return 0; $n = 0;
+  foreach (rows("SELECT id FROM activations WHERE route='direct' AND status='submitted' ORDER BY id LIMIT 100") as $r) try { if (act_direct_seat((int) $r['id'])) $n++; } catch (Throwable $e) { error_log('[wdos direct seat] ' . $e->getMessage()); }
+  return $n;
+}
+/** HQ's one button when the activation is switched off: everyone still on an activation is appointed to her seat, where it is free. */
+function act_direct_all(int $byId): array {
+  $done = 0; $held = 0; $st = "'" . implode("','", ACT_OPEN) . "'";
+  foreach (rows("SELECT * FROM activations WHERE status IN ($st) AND route<>'direct' ORDER BY id LIMIT 500") as $a) {
+    if (current_seat((int) $a['user_id'])) continue;
+    if (fw_seat_holder($a)) { $held++; continue; }
+    if (q("UPDATE activations SET status='completed', outcome='selected', decided_at=?, decided_by=? WHERE id=? AND status IN ($st)", [now(), $byId, (int) $a['id']])->rowCount() !== 1) continue;
+    activation_approve(array_merge($a, ['route' => 'direct']), $byId, true); $done++;
+  }
+  return ['appointed' => $done, 'seat_held' => $held];
 }

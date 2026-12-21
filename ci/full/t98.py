@@ -1,4 +1,5 @@
 import requests, subprocess, json, time
+import subprocess as _sp; _sp.run(['bash','-c','. /tmp/env.sh; mariadb --socket=/tmp/mdb.sock -uroot "$DB_NAME" -e "DELETE FROM policy_rules WHERE rule_key=\'leader_activation\'; INSERT INTO policy_rules (rule_key,rule_value,effective_from,note,created_at) VALUES (\'leader_activation\',\'on\',\'2020-01-01\',\'these tests cover the activation\',UTC_TIMESTAMP())"'])      # v109.128: the activation is off by default now
 B='http://localhost:8080/api'; H={'X-WDOS':'1'}
 def S(email=None,pw=None):
     s=requests.Session(); s.headers.update(H)

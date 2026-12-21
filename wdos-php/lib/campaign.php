@@ -113,7 +113,20 @@ route('POST', '/hq/intakes/(\d+)', function ($id) {
   $me = require_hq(); $b = body(); $r = row('SELECT status FROM intakes WHERE id=?', [(int) $id]); if (!$r) fail(404, 'That form was not found.', 'not_found');
   return ['ok' => true, 'item' => intake_set_status($me, (int) $id, (string) ($b['status'] ?? $r['status']), (string) ($b['note'] ?? ''), array_key_exists('assigned_to', $b) ? ($b['assigned_to'] ?: 0) : false)];
 });
-route('POST', '/hq/intakes/(\d+)/invite', function ($id) { $me = require_hq(); return ['ok' => true, 'item' => intake_invite($me, (int) $id)]; });
+route('POST', '/hq/intakes/(\d+)/invite', function ($id) { $me = require_hq(); return ['ok' => true, 'item' => intake_invite($me, (int) $id)]; });      // every kind since v109.128
+/* v109.128: the Google Form responses, and sign-up links for many at once */
+route('POST', '/hq/intakes/import', function () {
+  $me = require_hq(); $b = body(); $csv = (string) ($b['csv'] ?? '');
+  if (strlen($csv) > 8 * 1024 * 1024) fail(413, 'The file is too large. Import it in parts of up to 8 MB.', 'too_large');
+  return ['ok' => true] + gf_import($me, (string) ($b['form'] ?? ''), $csv, !empty($b['invite']), !empty($b['test']));
+});
+route('POST', '/hq/intakes/invite-all', function () {
+  $me = require_hq(); [$w, $p] = intake_filter(); $n = 0; $fail = 0;
+  foreach (rows("SELECT id FROM intakes WHERE $w AND status IN ('received','contacted') AND user_id IS NULL AND email<>'' ORDER BY id LIMIT 500", $p) as $r) { try { intake_invite($me, (int) $r['id']); $n++; } catch (Throwable $e) { $fail++; } }
+  after_response(fn() => mail_drain(40));
+  return ['ok' => true, 'sent' => $n, 'failed' => $fail];
+});
+route('GET', '/public/intake/([A-Za-z0-9_-]{20,48})', fn($t) => ['prefill' => intake_prefill($t)]);
 route('POST', '/hq/intakes/(\d+)/delete', function ($id) {
   $me = require_hq(); $r = row('SELECT * FROM intakes WHERE id=?', [(int) $id]); if (!$r) fail(404, 'That form was not found.', 'not_found');
   if (!(int) $r['is_test'] && $me['role'] !== 'super_admin') fail(403, 'Only a super administrator deletes a real form (for example when the person asks).', 'forbidden');

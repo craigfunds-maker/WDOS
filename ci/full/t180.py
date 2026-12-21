@@ -138,7 +138,7 @@ try:
   p=logpos(); r=anon.post(B+f'/public/w/{code}/submit',json=base); chk('she sends the membership form and gets a reference', r.ok and r.json()['ref'].startswith('WD-') and r.json()['again'] is False, r.text); ref1=r.json()['ref']
   row=sql(f"select concat_ws('|',kind,network,status,channel,country_code,lang,notice_version,dedupe_hash<>'') from intakes where ref='{ref1}'")
   chk('it is routed to WGMN by her age group, kept with its channel and the privacy notice version', row=='membership|WGMN|received|wa|NG|fr|2026-12-21|1', row)
-  chk('no birth date is asked or kept', 'dob' not in sql("select group_concat(column_name) from information_schema.columns where table_name='intakes' and table_schema=database()"))
+  chk('the campaign page asks no birth date, so none is kept', sql(f"select coalesce(dob,'none') from intakes where ref='{ref1}'")=='none')
   m=sent(p,base['email']); chk('she is acknowledged in French with her reference and what happens next', any('nous avons reçu votre formulaire' in x['s'] and ref1 in x['h'] and 'membre vérifié' in x['h'] for x in m), [x['s'] for x in m])
   p=logpos(); r=anon.post(B+f'/public/w/{code}/submit',json={**base,'region':'Kaduna','channel':'qr'}); chk('the same person sending again keeps her reference', r.ok and r.json()['ref']==ref1 and r.json()['again'] is True, r.text)
   chk('she is counted once, her details updated', sql(f"select concat(count(*),'|',max(submissions),'|',max(region)) from intakes where kind='membership'")=='1|2|Kaduna')
@@ -180,8 +180,8 @@ try:
   r=hq.post(B+f'/hq/intakes/{iA}',json={'status':'interview','note':'Call booked.'}); chk('each stage is kept with time and who', r.ok and len(r.json()['item']['log'])==3 and r.json()['item']['log'][-1]['by']!='WDOS')
   iM=int(sql(f"select id from intakes where ref='{ref1}'")); p=logpos(); r=hq.post(B+f'/hq/intakes/{iM}/invite',json={})
   chk('HQ emails a membership applicant her sign-up link', r.ok and r.json()['item']['status']=='invited', r.text)
-  m=sent(p,base['email']); chk('the link opens WDOS sign-up with the campaign kept, in her language', any(f'?c={code}#/' in x['h'] and 'adhésion' in x['h'] for x in m), [x['h'][:300] for x in m])
-  r=hq.post(B+f'/hq/intakes/{iA}/invite',json={}); chk('a leadership form has no sign-up invitation', r.status_code==404)
+  m=sent(p,base['email']); chk('the link opens WDOS sign-up with the campaign kept, in her language', any(f'?c={code}&amp;i=' in x['h'] and '#/"' in x['h'] and 'adhésion' in x['h'] for x in m), [x['h'][:300] for x in m])
+  r=hq.post(B+f'/hq/intakes/{iA}/invite',json={}); chk('a WhatsApp-only applicant: HQ is given her volunteer leader sign-up link to send by WhatsApp (v109.128)', r.status_code==422 and '#/join/WGMN' in r.text and 'i=' in r.text, r.text)
   c=hq.get(B+'/hq/intakes.csv?kind=eoi').content.decode('utf-8-sig'); rows_=list(csv.reader(io.StringIO(c)))
   chk('the forms download, with stage and who follows up', rows_[0][0]=='Reference' and len(rows_)==3 and any(r_[21]=='Interview or assessment' and r_[23] for r_ in rows_[1:]), rows_[:3])
   rep=hq.get(B+f'/hq/campaigns/{camp["id"]}').json()
@@ -216,7 +216,7 @@ try:
   # the new pages load and pass the syntax check
   for pth in ['/js/pages/watch.js','/js/pages/campaigns.js','/js/annplus.js','/js/pages/engagement.js']:
     rr=requests.get(O+pth); chk(f'{pth} is served', rr.ok and len(rr.text)>2000)
-  chk('the build is v109.127', requests.get(B+'/config').json()['build']=='v109.127')
+  chk('the build is v109.127', requests.get(B+'/config').json()['build']=='v109.128')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)

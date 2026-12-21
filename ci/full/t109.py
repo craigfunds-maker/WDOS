@@ -1,6 +1,7 @@
 # v109 part 2: envoy self sign-up (open, review, closed), HQ approval, Google start for envoys, the call inside WDOS (join data, JaaS token),
 # meeting notifications in the member's language.
 import requests, subprocess, json, time, os
+import subprocess as _sp; _sp.run(['bash','-c','. /tmp/env.sh; mariadb --socket=/tmp/mdb.sock -uroot "$DB_NAME" -e "DELETE FROM policy_rules WHERE rule_key=\'leader_activation\'; INSERT INTO policy_rules (rule_key,rule_value,effective_from,note,created_at) VALUES (\'leader_activation\',\'on\',\'2020-01-01\',\'these tests cover the activation\',UTC_TIMESTAMP())"'])      # v109.128: the activation is off by default now
 X=str(int(time.time()))[-6:]
 B='http://localhost:8080/api'
 def S():

@@ -5559,5 +5559,10 @@
 "Add a row": "Adicionar uma linha",
 "Open my invitation link to share it": "Abrir o meu link de convite para o partilhar",
 "Leadership role": "Função de liderança",
-"Not a leader": "Não é líder"
+"Not a leader": "Não é líder",
+"You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. When the seat is free, you are appointed as soon as your account is made.": "Foi convidada por {1}, Enviada da WODDI. Escolha o cargo para o qual gostaria de ser considerada. Se o lugar estiver livre, é nomeada assim que a sua conta for criada.",
+"{1} ({2}) invited you to join WODDI as a volunteer leader. Choose the position you are joining for. When the seat is free, you are appointed as soon as your account is made.": "{1} ({2}) convidou-a a juntar-se à WODDI como líder voluntária. Escolha o cargo a que se junta. Se o lugar estiver livre, é nomeada assim que a sua conta for criada.",
+"To apply for the position of {1} in {2} ({3}). A referral records who invited you. When the seat is free, you are appointed as soon as your account is made.": "Para se candidatar ao cargo de {1} em {2} ({3}). A indicação regista quem a convidou. Se o lugar estiver livre, é nomeada assim que a sua conta for criada.",
+"Thank you for applying. Your answers from the WODDI form are filled in: check them, choose the position you are applying for and where you will serve, then create your WDOS account. When the seat is free, you are appointed at once.": "Obrigada pela candidatura. As suas respostas ao formulário da WODDI já estão preenchidas: verifique-as, escolha o cargo a que se candidata e onde vai servir, e crie a sua conta WDOS. Se o lugar estiver livre, é nomeada de imediato.",
+"You have been referred by a WODDI leader for volunteer leadership consideration. Tell us who you are, the position you are being considered for and where you will serve, then create your WDOS account. When the seat is free, you are appointed at once.": "Foi indicada por uma líder da WODDI para liderança voluntária. Diga-nos quem é, o cargo para o qual é considerada e onde vai servir, e crie a sua conta WDOS. Se o lugar estiver livre, é nomeada de imediato."
 }

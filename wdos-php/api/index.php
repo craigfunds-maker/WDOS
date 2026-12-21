@@ -16,7 +16,7 @@ require __DIR__ . '/../lib/documents_fns.php';
 require __DIR__ . '/../lib/seattrack_fns.php';
 require __DIR__ . '/../lib/staffadmin_fns.php';
 require __DIR__ . '/../lib/erase_fns.php';
-require __DIR__ . '/../lib/privacy_fns.php'; require __DIR__ . '/../lib/campaign_fns.php';      // v109.127: video campaigns and their forms
+require __DIR__ . '/../lib/privacy_fns.php'; require __DIR__ . '/../lib/campaign_fns.php'; require __DIR__ . '/../lib/gform_fns.php';      // v109.127: video campaigns and their forms
       // v109.126: consents, switches, registers, two-step sign-in for HQ        // v109.125: before sign-in, so signing in cancels a pending deletion; the timer uses it too
 require __DIR__ . '/../lib/opsfw_fns.php';
 require __DIR__ . '/../lib/cohortdrive_fns.php';   // v109.109: Institute cohort referral drive
@@ -95,6 +95,7 @@ route('GET', '/health', fn() => ['ok' => true, 'build' => WDOS_BUILD, 'db' => (b
 
 route('GET', '/config', function () { require_once __DIR__ . '/../lib/migrate.php'; ensure_migrated(); photos_seed_once(); after_response(fn() => insp_photos_tick()); return [
   'build' => WDOS_BUILD,
+  'leader_activation' => function_exists('act_direct_on') ? !act_direct_on() : true,      // v109.128: the sign-up page words follow the switch
   'google' => (bool) cfg('GOOGLE_CLIENT_ID') && (bool) cfg('GOOGLE_CLIENT_SECRET'),
   'push' => push_configured(), 'vapid' => cfg('VAPID_PUBLIC', ''),
   'mail' => mail_configured(),
@@ -165,6 +166,7 @@ function finish_signup(int $id, array $f): void {
   notify_hq('registration', 'New ' . $f['network'] . ' member: ' . $f['first_name'] . ' ' . $f['last_name'], $f['state_region'] . ', ' . country_name($f['country_code']) . ". Membership number $no.", '#/members/' . $id);
   log_activity($id, $id, 'registered', $f['network'] . ' · ' . $f['state_region'] . ', ' . $f['country_code']);
   if (function_exists('consent_signup')) consent_signup($id);      // v109.126: terms, privacy notice and her optional choices, each recorded
+  if (function_exists('intake_link_signup')) intake_link_signup($id, (string) (body()['intake'] ?? ''));      // v109.128: she came from her Google Form sign-up link
   $aid = referral_attach($id, $f, body()['referral'] ?? null);
   // automatic from here: a chapter near her, and the seven-day journey. A leadership candidate follows the referral activation instead.
   $fresh = row('SELECT * FROM users WHERE id=?', [$id]); if ($fresh) chapter_place_user($fresh);
@@ -489,6 +491,7 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   $auto = run_automations(); run_inspiration_automations($auto); rp_reminders_daily($auto); work_automations($auto);
   if (function_exists('cd_automations')) cd_automations($auto);            // v109.109: cohort reminders, Monday and Thursday
   if (function_exists('amend_automations')) amend_automations($auto);      // v109.104: journeys, chapter placement, scheduled announcements and the AI jobs also run when no one is signed in
+  if (function_exists('act_direct_due')) try { act_direct_due(); } catch (Throwable $e) { error_log('[wdos direct seat] ' . $e->getMessage()); }   // v109.128
   if (function_exists('fw_auto_seat_due')) try { fw_auto_seat_due(); } catch (Throwable $e) { error_log('[wdos auto-seat] ' . $e->getMessage()); }       // v109.120: also when no one is signed in
   if (function_exists('ld_nudge_tick')) try { ld_nudge_tick(); } catch (Throwable $e) { error_log('[wdos repository reminders] ' . $e->getMessage()); }
   if (function_exists('live_automations')) live_automations($auto);      // v109.121: WDOS Live countdown, empty rooms, minutes

@@ -108,7 +108,7 @@ route('POST', '/activation/offer', function () {
   if (!$aid) fail(409, 'Your activation could not start. Please try again.', 'not_started');
   q('UPDATE referrals SET position_code=? WHERE user_id=?', [$pos['code'], (int) $u['id']]);
   $ref = (int) val('SELECT referrer_id FROM referrals WHERE user_id=?', [(int) $u['id']]);
-  if ($ref) notify($ref, 'activation', $who . ' is joining as a volunteer leader', 'She chose ' . position_title($pos['code'], (string) $u['network']) . '. Her three-day activation has started.', '#/referrals');
+  if ($ref) notify($ref, 'activation', $who . ' is joining as a volunteer leader', 'She chose ' . position_title($pos['code'], (string) $u['network']) . (act_direct_on() ? '. WDOS appoints her at once when the seat is free.' : '. Her three-day activation has started.'), '#/referrals');
   log_activity((int) $u['id'], (int) $u['id'], 'activation_opened', 'Joined as a volunteer leader through her referral');
   after_response(fn() => push_drain(10));
   return ['ok' => true, 'id' => $aid];
@@ -311,7 +311,9 @@ route('GET', '/hq/activations', function () {
       'stage' => activation_stage($a, (int) $a['done']), 'deadline' => $a['deadline'], 'extension_status' => $a['extension_status'], 'outcome' => $a['outcome'], 'started_at' => $a['started_at'],
       'score' => activation_score($a), 'seated' => (bool) current_seat((int) $a['user_id']), 'scheme' => $a['scheme'] ?? 'v1'];
   }
-  return ['route' => $route, 'routes' => ACT_ROUTES, 'items' => $items, 'counts' => $c, 'content' => activation_content_ready($route), 'outcomes' => ACT_OUTCOMES];
+  $st = "'" . implode("','", ACT_OPEN) . "'";      // v109.128: with the activation off, how many are still on one
+  $left = act_direct_on() ? (int) val("SELECT COUNT(*) FROM activations a WHERE a.status IN ($st) AND a.route<>'direct' AND NOT EXISTS (SELECT 1 FROM seats s WHERE s.user_id=a.user_id AND s.ends_at IS NULL)") : 0;
+  return ['route' => $route, 'routes' => ACT_ROUTES, 'items' => $items, 'counts' => $c, 'content' => $route === 'direct' ? ['complete' => true, 'days_loaded' => 0, 'days_expected' => 0] : activation_content_ready($route), 'outcomes' => ACT_OUTCOMES, 'direct_on' => act_direct_on(), 'still_on_activation' => $left];
 });
 route('GET', '/hq/activations/(\d+)', function ($id) {
   require_hq(); $a = row('SELECT * FROM activations WHERE id=?', [(int) $id]); if (!$a) fail(404, 'That activation was not found.', 'not_found');
@@ -332,10 +334,19 @@ route('POST', '/hq/activations/open', function () {
   $place = ['lga' => in_array($lv, ['lga', 'community_cluster', 'chapter'], true) ? (str_in('lga', 120) ?: ($lv === 'lga' ? $area : (string) $u['lga'])) : '',
     'community' => in_array($lv, ['community_cluster', 'chapter'], true) ? (str_in('community', 120) ?: ($lv === 'community_cluster' ? $area : (string) $u['community'])) : '', 'chapter_id' => (int) ($b['chapter_id'] ?? 0) ?: null];
   $aid = activation_start((int) $u['id'], $route, (string) $u['network'], $pos['code'], (int) $unit['id'], $area, '', $place);
-  notify((int) $u['id'], 'activation', 'Your ' . ACT_ROUTES[$route]['label'] . ' is open', 'You are being considered for ' . position_title($pos['code'], (string) $u['network']) . '. Open WDOS to begin Day 1.', '#/activation');
+  if (!act_direct_on()) notify((int) $u['id'], 'activation', 'Your ' . ACT_ROUTES[$route]['label'] . ' is open', 'You are being considered for ' . position_title($pos['code'], (string) $u['network']) . '. Open WDOS to begin Day 1.', '#/activation');
   log_activity((int) $me['id'], (int) $u['id'], 'activation_opened', ACT_ROUTES[$route]['label']);
   after_response(fn() => push_drain(10));
   return ['ok' => true, 'id' => $aid];
+});
+route('POST', '/hq/activations/appoint-open', function () {      // v109.128: the activation is switched off; everyone still on one is seated
+  $me = require_hq(); if ($me['role'] !== 'super_admin') fail(403, 'Only a super administrator appoints everyone at once.', 'forbidden');
+  if (!act_direct_on()) fail(409, 'The leadership activation is still on. Switch it off in Policies first.', 'policy');
+  $st = "'" . implode("','", ACT_OPEN) . "'"; $n = (int) val("SELECT COUNT(*) FROM activations a WHERE a.status IN ($st) AND a.route<>'direct' AND NOT EXISTS (SELECT 1 FROM seats s WHERE s.user_id=a.user_id AND s.ends_at IS NULL)");
+  if ((int) (body()['expect'] ?? -1) !== $n) fail(409, $n . ' women are still on an activation. Confirm that number to appoint them.', 'confirm');
+  $r = act_direct_all((int) $me['id']); log_activity((int) $me['id'], null, 'activation_appoint_all', json_encode($r));
+  after_response(fn() => mail_drain(20));
+  return ['ok' => true] + $r;
 });
 route('POST', '/hq/activations/(\d+)', function ($id) {
   $me = require_hq(); $a = row('SELECT * FROM activations WHERE id=?', [(int) $id]); if (!$a) fail(404, 'That activation was not found.', 'not_found');
@@ -360,11 +371,12 @@ route('POST', '/hq/activations/(\d+)', function ($id) {
     else q('UPDATE activations SET compliance_breach=? WHERE id=?', [$note, (int) $id]);      // an empty note clears it
   } elseif ($act === 'appoint' || $act === 'approve') {
     // v109.34: only a candidate who has passed her activation becomes a volunteer leader, and only when HQ approves
-    if ($act === 'appoint' && $a['outcome'] !== 'selected') fail(409, 'Record the outcome as Selected before appointing.', 'transition');
+    if ($act === 'appoint' && $a['outcome'] !== 'selected' && $a['route'] !== 'direct') fail(409, 'Record the outcome as Selected before appointing.', 'transition');
     if (!in_array($a['status'], ['submitted', 'completed'], true)) fail(409, 'She has not finished her activation yet. HQ approves after she submits her assessment.', 'transition');
     if (current_seat($uid)) fail(409, 'That person already holds a leadership seat.', 'seated');
     $sc = activation_score($a);
-    if (($a['scheme'] ?? '') === 'fw') {          // v109.46: Activated only when both stages pass and HQ has verified every piece of evidence
+    if ($a['route'] === 'direct') { /* v109.128: no activation, nothing to score; HQ simply places her */ }
+    elseif (($a['scheme'] ?? '') === 'fw') {          // v109.46: Activated only when both stages pass and HQ has verified every piece of evidence
       $st = fw_state($a);
       if (!$st['passed']) fail(409, 'She has not passed: ' . ($st['missing_gates'] ? 'missing ' . implode(', ', $st['missing_gates']) . '; ' : '') . 'Days 1 to 3 scored ' . $st['stage_a'] . ($st['stage_b'] !== null ? ', Days 4 to 7 scored ' . $st['stage_b'] : '') . ' (pass mark ' . FW_PASS . ' each)' . ($st['breach'] ? '; a compliance breach is recorded' : '') . '.', 'not_passed');
       if (!$st['verified_all'] && $a['route'] !== 'ref3') fail(409, 'Verify each task\'s evidence first. HQ activates only when all of it is verified.', 'not_verified');

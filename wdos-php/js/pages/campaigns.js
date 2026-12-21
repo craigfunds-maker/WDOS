@@ -159,10 +159,30 @@ async function intakes(root) {
     mk('open', [['', 'Open and closed'], ['1', 'Open only']], 'Open'), mk('overdue', [['', 'Any age'], ['1', 'Waiting more than 3 days']], 'Waiting'), q,
     h('a', { class: 'btn btn--quiet btn--s', href: '/api/hq/intakes.csv?' + qs.toString() }, icon('download', 15), ' ', t('Download (spreadsheet)')));
   const s = d.summary;
+  /* v109.128: the four Google Forms of the Facebook ads */
+  const gfPick = h('select', { class: 'input', style: 'width:auto' }, [['', 'Which Google Form?'], ['WGMN_LEAD', 'WGMN Leadership: Lead Where You Live'], ['WGMN_MEMBER', 'WGMN Membership: No Woman Is Left Out'], ['WNNN_LEAD', 'WNNN Leadership: Your Leadership Starts Here'], ['WNNN_MEMBER', 'WNNN Membership: Becoming More, Becoming Ready']].map(([v, l]) => h('option', { value: v, text: t(l) })));
+  const gfFile = h('input', { type: 'file', accept: '.csv,text/csv', class: 'input' }); const gfInvite = h('input', { type: 'checkbox', checked: true }); const gfTest = h('input', { type: 'checkbox' });
+  const gfOut = h('div', { role: 'status' });
+  const gfBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    if (!gfPick.value || !gfFile.files[0]) { toast(t('Choose the form and the CSV file.'), '', 'info'); return; }
+    gfBtn.disabled = true; gfOut.textContent = t('Importing…');
+    try { const csv = await gfFile.files[0].text(); const r = await api('/hq/intakes/import', { form: gfPick.value, csv, invite: gfInvite.checked, test: gfTest.checked });
+      gfOut.replaceChildren(h('p', { style: 'margin:0', text: tf('{1} new, {2} updated, {3} already in WDOS, {4} skipped, {5} sign-up links sent.', r.added, r.updated, r.existing_members, r.skipped, r.invited) }),
+        r.problems.length ? h('ul', { style: 'margin:6px 0 0' }, r.problems.slice(0, 50).map((p) => h('li', { text: tf('Row {1}: {2}', p.line, p.issue) }))) : null,
+        h('button', { class: 'btn btn--quiet btn--s', type: 'button', style: 'margin-top:8px', onclick: () => go('#/hq/intakes') }, t('Show the list')));
+    } catch (e) { gfOut.replaceChildren(h('p', { class: 'err', text: t(e.message) })); }
+    gfBtn.disabled = false;
+  } }, icon('up', 16), ' ', t('Import'));
+  const importCard = h('details', { class: 'panel', style: 'margin-bottom:12px' }, h('summary', { style: 'cursor:pointer;font-weight:650', text: t('Import Google Form responses (Facebook ads)') }),
+    h('p', { class: 'muted', style: 'font-size:13.5px', text: t('In the response spreadsheet, open the tab of one form, then File > Download > Comma-separated values. Choose that form here and upload the file. Importing the same file again only updates people; nobody is counted twice.') }),
+    h('div', { style: 'display:grid;gap:10px' }, gfPick, gfFile, h('label', { style: 'display:flex;gap:8px;align-items:center' }, gfInvite, t('Email each new person her WDOS sign-up link now (her details filled in)')),
+      h('label', { style: 'display:flex;gap:8px;align-items:center' }, gfTest, t('Test import (marked as tests, deleted after 30 days)')), h('div', {}, gfBtn), gfOut));
+  const sendAll = h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async () => { sendAll.disabled = true; try { const r = await api('/hq/intakes/invite-all?' + qs.toString(), {}); toast(tf('{1} sign-up links sent', r.sent), r.failed ? tf('{1} could not be sent', r.failed) : '', 'ok'); go('#/hq/intakes' + (qs.toString() ? '?' + qs : '')); } catch (e) { toast(t(e.message), '', 'bad'); sendAll.disabled = false; } } }, icon('send', 15), ' ', t('Send the sign-up link to everyone listed who has not had it'));
+  bar.append(sendAll);
   const tiles = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:12px' }, tile(t('Forms'), fmt(s.total)), tile(t('Open'), fmt(s.open)), tile(t('Waiting more than 3 days'), fmt(s.overdue)));
-  if (!d.items.length) { box.replaceChildren(tiles, bar, empty('tasks', t('No form here yet'), t('Forms appear here as soon as people send them from a campaign page.'))); return; }
+  if (!d.items.length) { box.replaceChildren(importCard, tiles, bar, empty('tasks', t('No form here yet'), t('Forms appear here as soon as people send them from a campaign page.'))); return; }
   const staff = Object.fromEntries(d.staff.map((p) => [p.id, p.name]));
-  box.replaceChildren(tiles, bar, h('div', { class: 'tablewrap' }, h('table', { class: 'table' },
+  box.replaceChildren(importCard, tiles, bar, h('div', { class: 'tablewrap' }, h('table', { class: 'table' },
     h('thead', {}, h('tr', {}, [t('Reference'), t('Name'), t('Form'), t('Network'), t('Country'), t('Place'), t('Channel'), t('Stage'), t('Assigned to'), t('Sent')].map((x) => h('th', { text: x })))),
     h('tbody', {}, d.items.map((r) => h('tr', { style: 'cursor:pointer', onclick: () => go('#/hq/intakes/' + r.id) },
       h('td', {}, h('a', { href: '#/hq/intakes/' + r.id, text: r.ref }), r.test ? h('span', { class: 'tag', style: 'margin-inline-start:6px', text: t('Test') }) : null),
@@ -177,7 +197,7 @@ async function intakeOne(root, id) {
   const assign = h('select', { class: 'input' }, h('option', { value: '0', text: t('Nobody') }), r.staff.map((p) => h('option', { value: String(p.id), text: p.name, selected: r.assigned_to === p.id })));
   const note = h('textarea', { class: 'input', rows: 2, maxlength: 600, placeholder: t('What was done or why (kept with the record; required to decline, withdraw or mark not eligible)') });
   const save = h('button', { class: 'btn', type: 'button', onclick: async () => { save.disabled = true; try { await api('/hq/intakes/' + id, { status: status.value, note: note.value, assigned_to: Number(assign.value) }); toast(t('Saved'), '', 'ok'); go('#/hq/intakes/' + id); } catch (e) { toast(t(e.message), '', 'bad'); save.disabled = false; } } }, icon('check', 16), ' ', t('Save'));
-  const invite = r.kind === 'membership' ? h('button', { class: 'btn btn--quiet', type: 'button', onclick: async () => { invite.disabled = true; try { await api(`/hq/intakes/${id}/invite`, {}); toast(t('Sign-up link sent by email'), '', 'ok'); go('#/hq/intakes/' + id); } catch (e) { toast(t(e.message), '', 'bad'); invite.disabled = false; } } }, icon('send', 16), ' ', t('Email her the sign-up link')) : null;
+  const invite = !r.user_id && r.email ? h('button', { class: 'btn btn--quiet', type: 'button', onclick: async () => { invite.disabled = true; try { await api(`/hq/intakes/${id}/invite`, {}); toast(t('Sign-up link sent by email'), '', 'ok'); go('#/hq/intakes/' + id); } catch (e) { toast(t(e.message), '', 'bad'); invite.disabled = false; } } }, icon('send', 16), ' ', t('Email her the sign-up link')) : null;
   const canDel = r.test || (app.user && app.user.role === 'super_admin');
   box.replaceChildren(
     h('section', { class: 'hero' }, h('div', { class: 'grow' }, h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, h('span', { class: 'tag', text: t(r.kind_label) }), h('span', { class: 'tag tag--wnnn', text: t(r.status_label) }), r.test ? h('span', { class: 'tag', text: t('Test') }) : null, r.overdue ? h('span', { class: 'tag', style: 'background:#fde7c0', text: t('Waiting more than 3 days') }) : null),
@@ -189,6 +209,8 @@ async function intakeOne(root, id) {
         row('Country', r.country), row('State, region or city', r.region), row('District', r.district), row('Community', r.community), row('Language', r.lang),
         row('Chapter', r.chapter_status ? t({ yes: 'Already in a chapter', no: 'Wants a chapter', unsure: 'Not sure' }[r.chapter_status]) + (r.chapter_name ? ': ' + r.chapter_name : '') : ''),
         row('Area of interest', t(r.interest_label)), row('Why she wishes to serve', r.motivation), row('Time and support', r.capacity), row('Languages', r.languages),
+        row('Date of birth', r.dob), row('Google Form', r.form_key), row('How she heard', r.heard), row('Referred by', r.referred_by),
+        ...Object.entries(r.extra || {}).map(([k, v]) => row(k, String(v))),
         row('Came from', t(r.channel_label)), row('Privacy notice accepted', r.notice_version), row('Sent', when(r.created_at)),
         r.user_id ? row('WDOS account', t('She already has an account (told by email to sign in).')) : null)),
       card(t('Next stage'), t('Move it on, assign it, and write what was done. Each change is kept with its time and who made it.'), h('div', { style: 'display:grid;gap:10px' },

@@ -1,5 +1,6 @@
 # v109.62: the HQ dashboard counts only volunteer leaders on the official list (WGMN, WNNN) and WODDI Envoys. Synthetic data.
 import requests, subprocess
+import subprocess as _sp; _sp.run(['bash','-c','. /tmp/env.sh; mariadb --socket=/tmp/mdb.sock -uroot "$DB_NAME" -e "DELETE FROM policy_rules WHERE rule_key=\'leader_activation\'; INSERT INTO policy_rules (rule_key,rule_value,effective_from,note,created_at) VALUES (\'leader_activation\',\'on\',\'2020-01-01\',\'these tests cover the activation\',UTC_TIMESTAMP())"'])      # v109.128: the activation is off by default now
 exec(open('/home/claude/t128.py').read().split("hq=login(")[0])
 hq=login('hq@test.local','hq-password-1'); ld=login('leader@test.local','leader-pass-1')
 g0=hq.get(B+'/hq/leaders-glance').json()

@@ -1,5 +1,6 @@
 # v109.85: no activation for any seated leader; the meeting agenda (typed and in files) in each leader's language inside WDOS. Made-up data.
 import requests, subprocess, datetime, base64, io, zipfile, json
+import subprocess as _sp; _sp.run(['bash','-c','. /tmp/env.sh; mariadb --socket=/tmp/mdb.sock -uroot "$DB_NAME" -e "DELETE FROM policy_rules WHERE rule_key=\'leader_activation\'; INSERT INTO policy_rules (rule_key,rule_value,effective_from,note,created_at) VALUES (\'leader_activation\',\'on\',\'2020-01-01\',\'these tests cover the activation\',UTC_TIMESTAMP())"'])      # v109.128: the activation is off by default now
 exec(open('/home/claude/t101.py').read().split("# ---- D01-D14")[0])
 def wa(): return subprocess.run(['bash','-c','. /tmp/env.sh; export AI_MOCK_URL=http://127.0.0.1:8099; php /home/claude/wa.php'],capture_output=True,text=True).stdout
 ld=S('leader@test.local','leader-pass-1'); lid=ld.get(B+'/me').json()['user']['id']
