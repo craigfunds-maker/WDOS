@@ -103,7 +103,8 @@ route('GET', '/hq/intakes', function () {
   require_hq(); [$w, $p] = intake_filter();
   $list = array_map('intake_shape', rows("SELECT * FROM intakes WHERE $w ORDER BY created_at DESC LIMIT 2000", $p));
   $sum = row("SELECT COUNT(*) n, COALESCE(SUM(status NOT IN ('" . implode("','", INTAKE_CLOSED) . "')),0) open, COALESCE(SUM(status NOT IN ('" . implode("','", INTAKE_CLOSED) . "') AND status_at < ?),0) overdue FROM intakes WHERE $w", array_merge([gmdate('Y-m-d H:i:s', time() - 3 * 86400)], $p));
-  return ['items' => $list, 'summary' => ['total' => (int) $sum['n'], 'open' => (int) $sum['open'], 'overdue' => (int) $sum['overdue']], 'steps' => INTAKE_STEPS, 'kinds' => CAMP_KINDS, 'channels' => CAMP_CHANNELS,
+  $toOn = (int) val("SELECT COUNT(*) FROM intakes WHERE $w AND status IN ('received','contacted','screening','shortlisted','invited') AND user_id IS NULL", $p);
+  return ['items' => $list, 'summary' => ['total' => (int) $sum['n'], 'open' => (int) $sum['open'], 'overdue' => (int) $sum['overdue'], 'to_onboard' => $toOn], 'steps' => INTAKE_STEPS, 'kinds' => CAMP_KINDS, 'channels' => CAMP_CHANNELS,
     'campaigns' => rows('SELECT id, title, kind FROM campaigns ORDER BY created_at DESC'),
     'staff' => array_map(fn($x) => ['id' => (int) $x['id'], 'name' => trim($x['first_name'] . ' ' . $x['last_name'])], rows("SELECT id, first_name, last_name FROM users WHERE role IN ('hq_admin','super_admin') AND status='active' AND is_demo=0 ORDER BY first_name"))];
 });
@@ -118,7 +119,7 @@ route('POST', '/hq/intakes/(\d+)/invite', function ($id) { $me = require_hq(); r
 route('POST', '/hq/intakes/import', function () {
   $me = require_hq(); $b = body(); $csv = (string) ($b['csv'] ?? '');
   if (strlen($csv) > 8 * 1024 * 1024) fail(413, 'The file is too large. Import it in parts of up to 8 MB.', 'too_large');
-  return ['ok' => true] + gf_import($me, (string) ($b['form'] ?? ''), $csv, !empty($b['invite']), !empty($b['test']));
+  return ['ok' => true] + gf_import($me, (string) ($b['form'] ?? ''), $csv, !empty($b['invite']), !empty($b['test']), !empty($b['onboard']));
 });
 route('POST', '/hq/intakes/invite-all', function () {
   $me = require_hq(); [$w, $p] = intake_filter(); $n = 0; $fail = 0;
@@ -126,10 +127,19 @@ route('POST', '/hq/intakes/invite-all', function () {
   after_response(fn() => mail_drain(40));
   return ['ok' => true, 'sent' => $n, 'failed' => $fail];
 });
+// v109.129: onboard into WDOS from the form's answers; she is emailed at once with what she now is
+route('POST', '/hq/intakes/(\d+)/onboard', function ($id) { $me = require_hq(); return intake_onboard($me, (int) $id); });
+route('POST', '/hq/intakes/onboard-all', function () {
+  $me = require_hq(); [$w, $p] = intake_filter(); $expect = (int) (body()['expect'] ?? -1);
+  $n = (int) val("SELECT COUNT(*) FROM intakes WHERE $w AND status IN ('received','contacted','screening','shortlisted','invited') AND user_id IS NULL", $p);
+  if ($expect !== $n) fail(409, 'The list changed since you looked. Refresh and try again.', 'changed', ['count' => $n]);
+  return ['ok' => true] + intake_onboard_many($me, $w, $p);
+});
 route('GET', '/public/intake/([A-Za-z0-9_-]{20,48})', fn($t) => ['prefill' => intake_prefill($t)]);
 route('POST', '/hq/intakes/(\d+)/delete', function ($id) {
   $me = require_hq(); $r = row('SELECT * FROM intakes WHERE id=?', [(int) $id]); if (!$r) fail(404, 'That form was not found.', 'not_found');
   if (!(int) $r['is_test'] && $me['role'] !== 'super_admin') fail(403, 'Only a super administrator deletes a real form (for example when the person asks).', 'forbidden');
+  intake_delete_test_account($r, (int) $me['id']);
   q('DELETE FROM intake_log WHERE intake_id=?', [(int) $id]); q('DELETE FROM intakes WHERE id=?', [(int) $id]);
   log_activity((int) $me['id'], null, 'intake_delete', $r['ref'] . ((int) $r['is_test'] ? ' (test)' : ''));
   return ['ok' => true];

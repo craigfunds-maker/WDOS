@@ -145,7 +145,7 @@ async function intakes(root) {
   const qs = new URLSearchParams((location.hash.split('?')[1]) || '');
   const box = h('div', {}, sk.rows(6));
   root.append(h('section', { class: 'hero' }, h('div', { class: 'grow' }, h('h1', { class: 'display', text: t('Forms received') }),
-    h('p', { text: t('Membership registrations and leadership expressions of interest sent through the video campaigns. Screen each one, move it to its next stage and write why. Nothing here appoints anyone or makes anyone a verified member.') }))), tabs('forms'), box);
+    h('p', { text: t('Membership registrations and leadership applications from the Google Forms of the Facebook ads and the video campaigns. Onboard each person into WDOS: she is emailed at once with her position or membership and her place. A serving leader is never replaced.') }))), tabs('forms'), box);
   let d; try { d = await api('/hq/intakes?' + qs.toString()); } catch (e) { box.replaceChildren(empty('x', t('The forms did not load'), t(e.message))); return; }
   const set = (k, v) => { if (v) qs.set(k, v); else qs.delete(k); go('#/hq/intakes' + (qs.toString() ? '?' + qs : '')); };
   const mk = (k, opts, label) => h('select', { class: 'input', style: 'width:auto', 'aria-label': t(label), onchange: (e) => set(k, e.target.value) }, opts.map(([v, l]) => h('option', { value: v, text: t(l), selected: (qs.get(k) || '') === v })));
@@ -161,13 +161,14 @@ async function intakes(root) {
   const s = d.summary;
   /* v109.128: the four Google Forms of the Facebook ads */
   const gfPick = h('select', { class: 'input', style: 'width:auto' }, [['', 'Which Google Form?'], ['WGMN_LEAD', 'WGMN Leadership: Lead Where You Live'], ['WGMN_MEMBER', 'WGMN Membership: No Woman Is Left Out'], ['WNNN_LEAD', 'WNNN Leadership: Your Leadership Starts Here'], ['WNNN_MEMBER', 'WNNN Membership: Becoming More, Becoming Ready']].map(([v, l]) => h('option', { value: v, text: t(l) })));
-  const gfFile = h('input', { type: 'file', accept: '.csv,text/csv', class: 'input' }); const gfInvite = h('input', { type: 'checkbox', checked: true }); const gfTest = h('input', { type: 'checkbox' });
+  const gfFile = h('input', { type: 'file', accept: '.csv,text/csv', class: 'input' }); const gfNext = h('select', { class: 'input', style: 'width:auto' }, [['onboard', 'Onboard each new person into WDOS now and email her welcome (position and place)'], ['invite', 'Email each new person her WDOS sign-up link (her details filled in)'], ['none', 'Only import; HQ onboards later']].map(([v, l]) => h('option', { value: v, text: t(l) }))); const gfTest = h('input', { type: 'checkbox' });
   const gfOut = h('div', { role: 'status' });
   const gfBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
     if (!gfPick.value || !gfFile.files[0]) { toast(t('Choose the form and the CSV file.'), '', 'info'); return; }
     gfBtn.disabled = true; gfOut.textContent = t('Importing…');
-    try { const csv = await gfFile.files[0].text(); const r = await api('/hq/intakes/import', { form: gfPick.value, csv, invite: gfInvite.checked, test: gfTest.checked });
+    try { const csv = await gfFile.files[0].text(); const r = await api('/hq/intakes/import', { form: gfPick.value, csv, invite: gfNext.value === 'invite', onboard: gfNext.value === 'onboard', test: gfTest.checked });
       gfOut.replaceChildren(h('p', { style: 'margin:0', text: tf('{1} new, {2} updated, {3} already in WDOS, {4} skipped, {5} sign-up links sent.', r.added, r.updated, r.existing_members, r.skipped, r.invited) }),
+        r.onboarded ? h('p', { style: 'margin:4px 0 0;font-weight:650', text: tf('{1} onboarded into WDOS and emailed: {2} appointed to a seat, {3} for HQ to place (seat held or details missing).', r.onboarded, r.appointed, r.hq_places) }) : null,
         r.problems.length ? h('ul', { style: 'margin:6px 0 0' }, r.problems.slice(0, 50).map((p) => h('li', { text: tf('Row {1}: {2}', p.line, p.issue) }))) : null,
         h('button', { class: 'btn btn--quiet btn--s', type: 'button', style: 'margin-top:8px', onclick: () => go('#/hq/intakes') }, t('Show the list')));
     } catch (e) { gfOut.replaceChildren(h('p', { class: 'err', text: t(e.message) })); }
@@ -175,10 +176,19 @@ async function intakes(root) {
   } }, icon('up', 16), ' ', t('Import'));
   const importCard = h('details', { class: 'panel', style: 'margin-bottom:12px' }, h('summary', { style: 'cursor:pointer;font-weight:650', text: t('Import Google Form responses (Facebook ads)') }),
     h('p', { class: 'muted', style: 'font-size:13.5px', text: t('In the response spreadsheet, open the tab of one form, then File > Download > Comma-separated values. Choose that form here and upload the file. Importing the same file again only updates people; nobody is counted twice.') }),
-    h('div', { style: 'display:grid;gap:10px' }, gfPick, gfFile, h('label', { style: 'display:flex;gap:8px;align-items:center' }, gfInvite, t('Email each new person her WDOS sign-up link now (her details filled in)')),
+    h('div', { style: 'display:grid;gap:10px' }, gfPick, gfFile, h('label', { class: 'field' }, h('span', { text: t('Then') }), gfNext),
+      h('small', { class: 'muted', text: t('Onboarding never replaces a serving leader: if her seat is held, she joins as a member and waits for HQ to place her.') }),
       h('label', { style: 'display:flex;gap:8px;align-items:center' }, gfTest, t('Test import (marked as tests, deleted after 30 days)')), h('div', {}, gfBtn), gfOut));
   const sendAll = h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async () => { sendAll.disabled = true; try { const r = await api('/hq/intakes/invite-all?' + qs.toString(), {}); toast(tf('{1} sign-up links sent', r.sent), r.failed ? tf('{1} could not be sent', r.failed) : '', 'ok'); go('#/hq/intakes' + (qs.toString() ? '?' + qs : '')); } catch (e) { toast(t(e.message), '', 'bad'); sendAll.disabled = false; } } }, icon('send', 15), ' ', t('Send the sign-up link to everyone listed who has not had it'));
-  bar.append(sendAll);
+  let armed = false;
+  const onAll = s.to_onboard ? h('button', { class: 'btn btn--s', type: 'button', onclick: async () => {
+    if (!armed) { armed = true; onAll.textContent = tf('Click again to onboard {1} people', s.to_onboard); setTimeout(() => { armed = false; onAll.replaceChildren(icon('users', 15), ' ', tf('Onboard everyone listed into WDOS ({1})', s.to_onboard)); }, 6000); return; }
+    onAll.disabled = true; onAll.textContent = t('Onboarding…');
+    try { const r = await api('/hq/intakes/onboard-all?' + qs.toString(), { expect: s.to_onboard });
+      toast(tf('{1} onboarded and emailed', r.onboarded), tf('{1} appointed, {2} for HQ to place, {3} not done', r.appointed, r.hq_places, r.not_done), 'ok'); go('#/hq/intakes' + (qs.toString() ? '?' + qs : ''));
+    } catch (e) { toast(t(e.message), '', 'bad'); onAll.disabled = false; }
+  } }, icon('users', 15), ' ', tf('Onboard everyone listed into WDOS ({1})', s.to_onboard)) : null;
+  bar.append(sendAll); if (onAll) bar.append(onAll);
   const tiles = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:12px' }, tile(t('Forms'), fmt(s.total)), tile(t('Open'), fmt(s.open)), tile(t('Waiting more than 3 days'), fmt(s.overdue)));
   if (!d.items.length) { box.replaceChildren(importCard, tiles, bar, empty('tasks', t('No form here yet'), t('Forms appear here as soon as people send them from a campaign page.'))); return; }
   const staff = Object.fromEntries(d.staff.map((p) => [p.id, p.name]));
@@ -198,6 +208,12 @@ async function intakeOne(root, id) {
   const note = h('textarea', { class: 'input', rows: 2, maxlength: 600, placeholder: t('What was done or why (kept with the record; required to decline, withdraw or mark not eligible)') });
   const save = h('button', { class: 'btn', type: 'button', onclick: async () => { save.disabled = true; try { await api('/hq/intakes/' + id, { status: status.value, note: note.value, assigned_to: Number(assign.value) }); toast(t('Saved'), '', 'ok'); go('#/hq/intakes/' + id); } catch (e) { toast(t(e.message), '', 'bad'); save.disabled = false; } } }, icon('check', 16), ' ', t('Save'));
   const invite = !r.user_id && r.email ? h('button', { class: 'btn btn--quiet', type: 'button', onclick: async () => { invite.disabled = true; try { await api(`/hq/intakes/${id}/invite`, {}); toast(t('Sign-up link sent by email'), '', 'ok'); go('#/hq/intakes/' + id); } catch (e) { toast(t(e.message), '', 'bad'); invite.disabled = false; } } }, icon('send', 16), ' ', t('Email her the sign-up link')) : null;
+  const obOut = h('div', { role: 'status' });
+  const onboard = !r.user_id && !['declined', 'withdrawn', 'not_eligible', 'duplicate'].includes(r.status) ? h('button', { class: 'btn', type: 'button', onclick: async () => { onboard.disabled = true;
+    try { const o = await api(`/hq/intakes/${id}/onboard`, {});
+      if (!o.ok) { obOut.replaceChildren(h('p', { class: 'err', text: t(o.issue || 'Not onboarded') })); onboard.disabled = false; return; }
+      toast(o.seat ? tf('Onboarded and appointed: {1}', o.seat) : t('Onboarded into WDOS'), o.emailed ? t('Her welcome email is on its way.') : '', 'ok'); go('#/hq/intakes/' + id);
+    } catch (e) { toast(t(e.message), '', 'bad'); onboard.disabled = false; } } }, icon('users', 16), ' ', t('Onboard to WDOS')) : null;
   const canDel = r.test || (app.user && app.user.role === 'super_admin');
   box.replaceChildren(
     h('section', { class: 'hero' }, h('div', { class: 'grow' }, h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, h('span', { class: 'tag', text: t(r.kind_label) }), h('span', { class: 'tag tag--wnnn', text: t(r.status_label) }), r.test ? h('span', { class: 'tag', text: t('Test') }) : null, r.overdue ? h('span', { class: 'tag', style: 'background:#fde7c0', text: t('Waiting more than 3 days') }) : null),
@@ -212,10 +228,11 @@ async function intakeOne(root, id) {
         row('Date of birth', r.dob), row('Google Form', r.form_key), row('How she heard', r.heard), row('Referred by', r.referred_by),
         ...Object.entries(r.extra || {}).map(([k, v]) => row(k, String(v))),
         row('Came from', t(r.channel_label)), row('Privacy notice accepted', r.notice_version), row('Sent', when(r.created_at)),
-        r.user_id ? row('WDOS account', t('She already has an account (told by email to sign in).')) : null)),
+        r.user_id ? h('p', {}, h('a', { href: '#/members/' + r.user_id, text: t('Open her WDOS profile') })) : null)),
       card(t('Next stage'), t('Move it on, assign it, and write what was done. Each change is kept with its time and who made it.'), h('div', { style: 'display:grid;gap:10px' },
         h('label', { class: 'field' }, h('span', { text: t('Stage') }), status), h('label', { class: 'field' }, h('span', { text: t('Assigned to') }), assign), note,
-        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, save, invite),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, save, onboard, invite), obOut,
+        onboard ? h('small', { class: 'muted', text: t('Onboard makes her WDOS account from these answers, seats a leadership applicant in the position she applied for if nobody holds it, and emails her at once. A serving leader is never replaced.') }) : null,
         r.kind !== 'membership' ? h('small', { class: 'muted', text: t('Approval is for HQ staff who manage the leadership structure. An approved candidate is appointed to her seat from the Leadership structure, which starts her appointment letter and induction.') }) : h('small', { class: 'muted', text: t('Registered means she created her WDOS account; WDOS then verifies and places her in a chapter or a pool by itself.') })))),
     card(t('History'), '', h('ol', { style: 'margin:0;padding-inline-start:20px;display:grid;gap:6px' }, r.log.map((x) => h('li', {}, h('b', { text: t(x.label) }), ' · ', h('small', { class: 'muted', text: when(x.at) + ' · ' + x.by }), x.note ? h('div', { text: x.note }) : null)))),
     canDel ? card(t('Delete'), t(r.test ? 'A test form.' : 'Only when the person asks, or the form is wrong. It cannot be undone.'), delButton('Delete this form', async () => { try { await api(`/hq/intakes/${id}/delete`, {}); toast(t('Form deleted'), '', 'ok'); go('#/hq/intakes'); } catch (e) { toast(t(e.message), '', 'bad'); } })) : null);

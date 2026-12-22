@@ -198,7 +198,7 @@ function activation_approve(array $a, int $byId, bool $auto = false): string {
   q("UPDATE activations SET status='completed', outcome='selected', decided_at=COALESCE(decided_at,?), decided_by=COALESCE(decided_by,?) WHERE id=?", [now(), $byId, (int) $a['id']]);
   $u = row('SELECT * FROM users WHERE id=?', [$uid]);
   $site = function_exists('app_origin') ? app_origin() : '';
-  if ($u && filter_var($u['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local|example)$/', $u['email'])) {
+  if ($u && empty($GLOBALS['wdos_onboard_quiet']) && filter_var($u['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local|example)$/', $u['email'])) {
     $body = '<p>Dear ' . htmlspecialchars($u['first_name']) . ',</p><p>' . (($a['route'] ?? '') === 'direct' ? 'You are now <b>' : ($auto ? 'You completed your referral activation (Day 1 to Day 3) and you are now <b>' : 'You passed your referral activation (Day 1 to Day 3) and WODDI Headquarters has approved you as <b>')) . htmlspecialchars($title) . '</b>.</p>'
       . '<p>Sign in to WDOS to read and accept your Volunteer Leadership Agreement. Your leader dashboard opens straight after.</p><p>No Woman Is Left Out.</p>';
     mail_queue($u['email'], trim($u['first_name'] . ' ' . $u['last_name']), 'You are now a WODDI volunteer leader', mail_wrap('Congratulations, you are approved', $body, 'Open WDOS', $site . '/#/appointment'));

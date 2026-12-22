@@ -16,7 +16,7 @@ require __DIR__ . '/../lib/documents_fns.php';
 require __DIR__ . '/../lib/seattrack_fns.php';
 require __DIR__ . '/../lib/staffadmin_fns.php';
 require __DIR__ . '/../lib/erase_fns.php';
-require __DIR__ . '/../lib/privacy_fns.php'; require __DIR__ . '/../lib/campaign_fns.php'; require __DIR__ . '/../lib/gform_fns.php';      // v109.127: video campaigns and their forms
+require __DIR__ . '/../lib/privacy_fns.php'; require __DIR__ . '/../lib/campaign_fns.php'; require __DIR__ . '/../lib/gform_fns.php'; require __DIR__ . '/../lib/onboard_fns.php';      // v109.127: video campaigns and their forms
       // v109.126: consents, switches, registers, two-step sign-in for HQ        // v109.125: before sign-in, so signing in cancels a pending deletion; the timer uses it too
 require __DIR__ . '/../lib/opsfw_fns.php';
 require __DIR__ . '/../lib/cohortdrive_fns.php';   // v109.109: Institute cohort referral drive

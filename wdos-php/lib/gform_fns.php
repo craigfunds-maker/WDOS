@@ -53,7 +53,7 @@ function gf_country(string $name): string {
 }
 
 /** Import one response tab. Returns what happened, row by row, without stopping at a bad row. */
-function gf_import(array $me, string $formKey, string $csv, bool $invite, bool $test): array {
+function gf_import(array $me, string $formKey, string $csv, bool $invite, bool $test, bool $onboard = false): array {
   if (!isset(GF_FORMS[$formKey])) fail(422, 'Choose which Google Form this file comes from.', 'form');
   [$net, $kind] = GF_FORMS[$formKey];
   $rows = gf_csv($csv); if (count($rows) < 2) fail(422, 'The file has no responses. Download the tab of the form as CSV (File > Download > Comma-separated values) and upload it.', 'csv');
@@ -62,7 +62,7 @@ function gf_import(array $me, string $formKey, string $csv, bool $invite, bool $
   $need = $kind === 'leadership' ? ['first', 'last', 'email', 'phone', 'country', 'region', 'district', 'why'] : ['first', 'last', 'email', 'phone', 'country', 'region', 'district', 'chapter'];
   $miss = array_values(array_filter($need, fn($k) => !isset($col[$k])));
   if ($miss) fail(422, 'This file is not the ' . GF_FORMS[$formKey][2] . ' form, or its questions were renamed. Missing: ' . implode(', ', array_map(fn($k) => '"' . GF_COLS[$k] . '"', $miss)) . '.', 'columns');
-  $res = ['added' => 0, 'updated' => 0, 'existing_members' => 0, 'skipped' => 0, 'invited' => 0, 'problems' => []];
+  $res = ['added' => 0, 'updated' => 0, 'existing_members' => 0, 'skipped' => 0, 'invited' => 0, 'onboarded' => 0, 'appointed' => 0, 'hq_places' => 0, 'problems' => []];
   $camp = ['id' => null, 'is_test' => $test ? 1 : 0, 'code' => ''];
   foreach (array_slice($rows, 1) as $n => $r) {
     $line = $n + 2; $v = fn($k) => isset($col[$k]) ? trim((string) ($r[$col[$k]] ?? '')) : '';
@@ -104,11 +104,15 @@ function gf_import(array $me, string $formKey, string $csv, bool $invite, bool $
         if ($owner) try { notify($owner, 'registration', 'New ' . (CAMP_KINDS[$k2] ?? 'form') . ': ' . country_name($cc) . ' (' . $rowNet . ')', 'Imported from Google Forms. Open it to follow up.', '#/hq/intakes/' . $id); } catch (Throwable $e) { }
       }
       if ($note !== '') $res['problems'][] = ['line' => $line, 'issue' => $note];
-      if ($invite && $email !== '' && in_array($status, ['received', 'contacted', 'screening', 'shortlisted'], true)) { try { intake_invite($me, $id, false); $res['invited']++; } catch (Throwable $e) { $res['problems'][] = ['line' => $line, 'issue' => 'Sign-up link not sent: ' . $e->getMessage()]; } }
+      if ($onboard && !$uid && in_array($status, ['received', 'contacted', 'screening', 'shortlisted'], true)) {      // v109.129: straight into WDOS, with the welcome email
+        try { $o = intake_onboard($me, $id); } catch (Throwable $e) { $o = ['ok' => false, 'issue' => $e->getMessage()]; }
+        if (!empty($o['ok'])) { $res['onboarded']++; if (!empty($o['seat'])) $res['appointed']++; elseif (!empty($o['held']) || ($o['hq'] ?? '') !== '') $res['hq_places']++; }
+        else $res['problems'][] = ['line' => $line, 'issue' => 'Not onboarded: ' . ($o['issue'] ?? '')];
+      } elseif ($invite && $email !== '' && in_array($status, ['received', 'contacted', 'screening', 'shortlisted'], true)) { try { intake_invite($me, $id, false); $res['invited']++; } catch (Throwable $e) { $res['problems'][] = ['line' => $line, 'issue' => 'Sign-up link not sent: ' . $e->getMessage()]; } }
     } catch (RuntimeException $e) { $res['problems'][] = ['line' => $line, 'issue' => 'Not imported: ' . $e->getMessage() . '.']; }
   }
   log_activity((int) $me['id'], null, 'gform_import', $formKey . ': ' . json_encode(array_diff_key($res, ['problems' => 1])));
-  if ($res['invited']) after_response(fn() => mail_drain(40));
+  if ($res['invited'] || $res['onboarded']) after_response(function () { mail_drain(40); push_drain(20); });
   return $res;
 }
 function gf_interest(string $level): string {

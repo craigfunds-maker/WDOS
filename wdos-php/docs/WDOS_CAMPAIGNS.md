@@ -99,3 +99,33 @@ Rollback: drop the four tables. The two columns can stay.
   - no region list: Vatican City, Palestine;
   - no district list: Kosovo, Monaco, Marshall Islands;
   - partial district lists: 52 countries, for example Tunisia, Nepal, Greece and the United Kingdom.
+
+## v109.129: onboarding the Facebook-ad applicants into WDOS (22 Dec 2026)
+
+Global expansion, four pillars driven by HQ: (1) leadership recommitment and gap closure, (2) membership mobilisation and chapter
+activation, (3) African expansion across the 55 AU states, (4) diaspora and global expansion towards 197 countries.
+
+**Flow.** Google Form (one per Facebook ad) → response spreadsheet → HQ > Campaigns > Forms received > Import (CSV of one tab) →
+*Then: Onboard each new person into WDOS now* (or onboard later, one by one or "Onboard everyone listed").
+
+**What onboarding does** (`lib/onboard_fns.php`, `intake_onboard`):
+- Makes her WDOS account from the answers (name, date of birth, email, phone, network by age, country, state or region, district,
+  community, language, member number). No password: the email carries a 14-day "choose your password" link. Her form agreement is
+  recorded as consent (source `google-form`). Members are placed in a chapter near her and start the first-week journey.
+- Matches her state or region to the WDOS structure in **any** country: an existing unit, otherwise the official list for that country
+  (the unit is created then, as the Leadership map does). "Enugu State", "enugu" and "Nairobi" (for "Nairobi City") all match.
+- Leadership applicants are seated in the level they applied for, in their own place: principal seat if free, otherwise the deputy
+  if free. Diaspora district tier = City Coordinator. **A seat held by a serving leader is never touched**: she becomes a member and
+  waits under Direct appointment; WDOS seats her by itself if the seat frees, or HQ places her elsewhere. "Not sure", a different
+  place to lead, an unmatched state or a missing district goes to HQ (HQ is notified).
+- One email in her language (Arabic right to left), WODDI magenta and lemon green: "Welcome to WODDI: you are now <title>, <place>",
+  or "a member of the <network>, <place>, number …", or that her application is with HQ because the seat is held.
+- Someone already in WDOS is never given a second account. Already seated leaders are not moved.
+- Not onboarded (reported to HQ): no email address, no date of birth, under 18, country not in the structure, country on hold.
+- Test imports make test accounts; deleting the test form deletes its account.
+
+Routes: `POST /hq/intakes/{id}/onboard`, `POST /hq/intakes/onboard-all` (current filter, `expect` must equal the count shown, max 300),
+`POST /hq/intakes/import` with `onboard: true`. HQ only, enforced on the server. No migration. Test: `ci/full/t182.py` (46 checks).
+
+Form logos: `docs/google_forms/WODDI_ad_forms_logos.gs` puts the WGMN logo on the two WGMN forms and the WNNN logo on the two WNNN
+forms (logo files in the ad-forms Drive folder of woddi.org@gmail.com). Safe to run twice.
