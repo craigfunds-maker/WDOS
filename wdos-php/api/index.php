@@ -492,6 +492,7 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   if (function_exists('cd_automations')) cd_automations($auto);            // v109.109: cohort reminders, Monday and Thursday
   if (function_exists('amend_automations')) amend_automations($auto);      // v109.104: journeys, chapter placement, scheduled announcements and the AI jobs also run when no one is signed in
   if (function_exists('act_direct_due')) try { act_direct_due(); } catch (Throwable $e) { error_log('[wdos direct seat] ' . $e->getMessage()); }   // v109.128
+  if (function_exists('pl_due_tick')) try { pl_due_tick(); } catch (Throwable $e) { error_log('[wdos placement] ' . $e->getMessage()); }   // v109.131
   if (function_exists('fw_auto_seat_due')) try { fw_auto_seat_due(); } catch (Throwable $e) { error_log('[wdos auto-seat] ' . $e->getMessage()); }       // v109.120: also when no one is signed in
   if (function_exists('ld_nudge_tick')) try { ld_nudge_tick(); } catch (Throwable $e) { error_log('[wdos repository reminders] ' . $e->getMessage()); }
   if (function_exists('live_automations')) live_automations($auto);      // v109.121: WDOS Live countdown, empty rooms, minutes

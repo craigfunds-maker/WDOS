@@ -156,7 +156,7 @@ async function intakes(root) {
     mk('network', [['', 'Both networks'], ['WGMN', 'WGMN'], ['WNNN', 'WNNN']], 'Network'),
     mk('status', [['', 'Every stage'], ...Object.entries(steps)], 'Stage'),
     mk('campaign', [['', 'Every campaign'], ...d.campaigns.map((c) => [String(c.id), c.title])], 'Campaign'),
-    mk('open', [['', 'Open and closed'], ['1', 'Open only']], 'Open'), mk('overdue', [['', 'Any age'], ['1', 'Waiting more than 3 days']], 'Waiting'), q,
+    mk('open', [['', 'Open and closed'], ['1', 'Open only']], 'Open'), mk('overdue', [['', 'Any age'], ['1', 'Waiting more than 3 days']], 'Waiting'), mk('place', [['', 'Placed or not'], ['1', 'Needs placing'], ['late', 'Placement overdue (7 days)']], 'Placement'), q,
     h('a', { class: 'btn btn--quiet btn--s', href: '/api/hq/intakes.csv?' + qs.toString() }, icon('download', 15), ' ', t('Download (spreadsheet)')));
   const s = d.summary;
   /* v109.128: the four Google Forms of the Facebook ads */
@@ -189,7 +189,7 @@ async function intakes(root) {
     } catch (e) { toast(t(e.message), '', 'bad'); onAll.disabled = false; }
   } }, icon('users', 15), ' ', tf('Onboard everyone listed into WDOS ({1})', s.to_onboard)) : null;
   bar.append(sendAll); if (onAll) bar.append(onAll);
-  const tiles = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:12px' }, tile(t('Forms'), fmt(s.total)), tile(t('Open'), fmt(s.open)), tile(t('Waiting more than 3 days'), fmt(s.overdue)));
+  const tiles = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:12px' }, tile(t('Forms'), fmt(s.total)), tile(t('Open'), fmt(s.open)), tile(t('Waiting more than 3 days'), fmt(s.overdue)), tile(t('Needs placing'), fmt(s.to_place || 0)), tile(t('Placement overdue (7 days)'), fmt(s.place_late || 0)));
   if (!d.items.length) { box.replaceChildren(importCard, tiles, bar, empty('tasks', t('No form here yet'), t('Forms appear here as soon as people send them from a campaign page.'))); return; }
   const staff = Object.fromEntries(d.staff.map((p) => [p.id, p.name]));
   box.replaceChildren(importCard, tiles, bar, h('div', { class: 'tablewrap' }, h('table', { class: 'table' },
@@ -234,6 +234,37 @@ async function intakeOne(root, id) {
         h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, save, onboard, invite), obOut,
         onboard ? h('small', { class: 'muted', text: t('Onboard makes her WDOS account from these answers, seats a leadership applicant in the position she applied for if nobody holds it, and emails her at once. A serving leader is never replaced.') }) : null,
         r.kind !== 'membership' ? h('small', { class: 'muted', text: t('Approval is for HQ staff who manage the leadership structure. An approved candidate is appointed to her seat from the Leadership structure, which starts her appointment letter and induction.') }) : h('small', { class: 'muted', text: t('Registered means she created her WDOS account; WDOS then verifies and places her in a chapter or a pool by itself.') })))),
+    r.needs_place ? placeCard(r) : (r.seat ? card(t('Her seat'), '', h('p', { style: 'margin:0;font-weight:650', text: r.seat })) : null),
     card(t('History'), '', h('ol', { style: 'margin:0;padding-inline-start:20px;display:grid;gap:6px' }, r.log.map((x) => h('li', {}, h('b', { text: t(x.label) }), ' · ', h('small', { class: 'muted', text: when(x.at) + ' · ' + x.by }), x.note ? h('div', { text: x.note }) : null)))),
     canDel ? card(t('Delete'), t(r.test ? 'A test form.' : 'Only when the person asks, or the form is wrong. It cannot be undone.'), delButton('Delete this form', async () => { try { await api(`/hq/intakes/${id}/delete`, {}); toast(t('Form deleted'), '', 'ok'); go('#/hq/intakes'); } catch (e) { toast(t(e.message), '', 'bad'); } })) : null);
+}
+
+/* v109.131: the placement protocol. Vacant seats only, in the agreed order; the server checks again when HQ offers one. */
+function placeCard(r) {
+  const LV = [['', 'The level she applied for'], ['country', 'Country'], ['state', 'State or region'], ['lga', 'LGA, district or city'], ['community', 'Ward or community'], ['chapter', 'Chapter']];
+  const level = h('select', { class: 'input', style: 'width:auto' }, LV.map(([v, l]) => h('option', { value: v, text: t(l) })));
+  const list = h('div', { style: 'display:grid;gap:10px' }, h('p', { class: 'muted', text: t('Loading the vacant seats…') }));
+  const load = async () => {
+    list.replaceChildren(h('p', { class: 'muted', text: t('Loading the vacant seats…') }));
+    let d; try { d = await api(`/hq/placement/${r.user_id}` + (level.value ? '?level=' + level.value : '')); } catch (e) { list.replaceChildren(h('p', { class: 'err', text: t(e.message) })); return; }
+    if (!d.ok) { list.replaceChildren(h('p', { class: 'err', text: t(d.issue || 'Not available') })); return; }
+    const groups = {}; (d.options || []).forEach((o) => { (groups[o.group] = groups[o.group] || { label: o.group_label, items: [] }).items.push(o); });
+    const out = [];
+    if (d.waiting_for) out.push(h('p', { style: 'margin:0' }, t('She is on the waiting list for'), ' ', h('b', { text: d.waiting_for }), '. ', t('WDOS appoints her to it by itself when it becomes free.')));
+    [1, 2, 3, 4].forEach((g) => { const G = groups[g]; if (!G) return;
+      out.push(h('h4', { style: 'margin:6px 0 0', text: g + '. ' + t(G.label) }));
+      G.items.forEach((o) => { const b = h('button', { class: 'btn btn--s', type: 'button', onclick: async () => {
+        b.disabled = true; b.textContent = t('Offering…');
+        try { const x = await api(`/hq/placement/${r.user_id}`, { key: o.key, level: level.value || d.level }); toast(tf('Offered: {1}', x.title), t('She has been emailed and accepts or declines through her Agreement.'), 'ok'); go('#/hq/intakes/' + r.id); }
+        catch (e) { toast(t(e.message), '', 'bad'); load(); } } }, t('Offer this seat'));
+        out.push(h('div', { style: 'display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line,#eadfe5);border-radius:10px' },
+          h('div', {}, h('div', { style: 'font-weight:650', text: o.title }), h('small', { class: 'muted', text: t(o.note) })), b)); });
+    });
+    if (!(d.options || []).length) out.push(h('p', { class: 'muted', text: t('No vacant seat to offer at this level. Try another level, or leave her on the waiting list.') }));
+    (d.notes || []).forEach((n) => out.push(h('small', { class: 'muted', text: t(n) })));
+    list.replaceChildren(...out);
+  };
+  level.addEventListener('change', load); load();
+  return card(t('Place her (placement protocol)'), t('Place her within 7 days. Offer one seat, in this order: same level nearby, one level below in her own area, Administrative Secretary, her chapter. Only vacant seats are listed; a serving leader is never moved. If she declines, she returns to the waiting list.'),
+    h('div', { style: 'display:grid;gap:10px' }, h('label', { class: 'field' }, h('span', { text: t('Place her at') }), level), list));
 }

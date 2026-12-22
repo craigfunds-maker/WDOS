@@ -225,6 +225,9 @@ function intake_filter(): array {
   if (!empty($_GET['campaign'])) { $w[] = 'campaign_id=?'; $p[] = (int) $_GET['campaign']; }
   if (($_GET['open'] ?? '') === '1') $w[] = "status NOT IN ('" . implode("','", INTAKE_CLOSED) . "')";
   if (($_GET['overdue'] ?? '') === '1') { $w[] = "status NOT IN ('" . implode("','", INTAKE_CLOSED) . "') AND status_at < ?"; $p[] = gmdate('Y-m-d H:i:s', time() - 3 * 86400); }
+  $toPlace = "kind<>'membership' AND status='registered' AND user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM seats s WHERE s.user_id=intakes.user_id AND s.ends_at IS NULL)";      // v109.131
+  if (($_GET['place'] ?? '') === '1') $w[] = $toPlace;
+  if (($_GET['place'] ?? '') === 'late') { $w[] = $toPlace . ' AND status_at < ?'; $p[] = gmdate('Y-m-d H:i:s', time() - 7 * 86400); }
   if (($_GET['mine'] ?? '') !== '' && ($u = current_user())) { $w[] = 'assigned_to=?'; $p[] = (int) $u['id']; }
   $s = trim((string) ($_GET['q'] ?? '')); if ($s !== '') { $w[] = '(full_name LIKE ? OR ref LIKE ? OR email LIKE ? OR region LIKE ?)'; $like = '%' . mb_substr($s, 0, 60) . '%'; array_push($p, $like, $like, $like, $like); }
   return [implode(' AND ', $w), $p];

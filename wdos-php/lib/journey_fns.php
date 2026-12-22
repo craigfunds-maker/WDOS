@@ -354,9 +354,14 @@ function lead_invite_send(): int {
  * (Referrals > Activations > "Appoint everyone still on an activation"), because that sends each of them an appointment. */
 function act_direct_on(): bool { return !function_exists('policy') || policy('leader_activation') !== 'on'; }
 /** Seat her now if her seat is free. Returns the seat title, or null (seat held: HQ is told once). */
+const ACT_DEPUTY = ['country_rep' => 'deputy_country_rep', 'state_coordinator' => 'assistant_state_coordinator', 'district_coordinator' => 'assistant_district_coordinator', 'city_coordinator' => 'assistant_city_coordinator', 'cluster_coordinator' => 'assistant_cluster_coordinator', 'chapter_lead' => 'assistant_chapter_lead'];
 function act_direct_seat(int $activationId): ?string {
   $a = row('SELECT * FROM activations WHERE id=?', [$activationId]);
   if (!$a || $a['status'] !== 'submitted' || current_seat((int) $a['user_id'])) return null;
+  // v109.131: the waiting list follows the onboarding rule: the principal seat, otherwise its deputy or assistant seat of the same place
+  if (fw_seat_holder($a) && ($dep = ACT_DEPUTY[$a['position_code']] ?? '') !== '' && !fw_seat_holder(array_merge($a, ['position_code' => $dep]))) {
+    q("UPDATE activations SET position_code=? WHERE id=? AND status='submitted'", [$dep, $activationId]); $a['position_code'] = $dep;
+  }
   if ($h = fw_seat_holder($a)) {
     if (!val("SELECT 1 FROM activity_log WHERE action='activation_seat_held' AND ref_type='activation' AND ref_id=?", [$activationId])) {
       log_activity(null, (int) $a['user_id'], 'activation_seat_held', 'Seat already held by ' . trim($h['first_name'] . ' ' . $h['last_name']), 'activation', $activationId);

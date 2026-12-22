@@ -129,3 +129,14 @@ Routes: `POST /hq/intakes/{id}/onboard`, `POST /hq/intakes/onboard-all` (current
 
 Form logos: `docs/google_forms/WODDI_ad_forms_logos.gs` puts the WGMN logo on the two WGMN forms and the WNNN logo on the two WNNN
 forms (logo files in the ad-forms Drive folder of woddi.org@gmail.com). Safe to run twice.
+
+## v109.130 to v109.131: diaspora levels and the placement protocol (22 Dec 2026)
+
+- v109.130: a diaspora applicant who chooses "State or region" or "Ward" is passed to HQ (the diaspora leads Country > City > Chapter).
+- v109.131, placement protocol (agreed with the WODDI team): applicants whose seat is held, or whom HQ must place, appear under
+  Forms received > Placement: "Needs placing" (and "Placement overdue" after 7 days; HQ is alerted once). The "Place her" panel on her
+  form lists vacant seats only, in the agreed order: (1) same level nearby, (2) one level below in her own area, (3) Administrative
+  Secretary at her level, (4) her chapter once it has reached its minimum. HQ chooses; the option is recomputed and checked vacant on
+  the server (`pl_place`). She is appointed pending acceptance and emailed in her language; declining frees the seat and returns her
+  to the waiting list (`pl_declined`). The waiting list now takes the deputy seat of the same place if that frees first (`ACT_DEPUTY`).
+  Routes: GET/POST `/hq/placement/{userId}`. Test: `ci/full/t183.py` (31 checks). No migration.

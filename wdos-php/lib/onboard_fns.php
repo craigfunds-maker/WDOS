@@ -223,3 +223,148 @@ function intake_delete_test_account(array $r, int $byId): void {
   $u = row('SELECT id, is_demo FROM users WHERE id=?', [(int) $r['user_id']]);
   if ($u && (int) $u['is_demo'] && val("SELECT 1 FROM activity_log WHERE subject_id=? AND action='onboarded' LIMIT 1", [(int) $u['id']])) person_erase((int) $u['id'], $byId, 'Test form deleted');
 }
+
+/* ---- v109.131: the placement protocol (agreed with the WODDI team, 22 Dec 2026) ---------------------------------------------------
+ * For a leadership applicant whose seat is held by a serving leader, or whom HQ must place ("not sure", another place, unmatched state):
+ *  a. HQ places her within 7 days of onboarding (WDOS flags her as overdue after that and tells HQ once).
+ *  b. HQ offers, in this order: (1) a vacant seat at the same level in a nearby area of her country, state or LGA; (2) a vacant seat
+ *     one level below in her own area; (3) the Administrative Secretary seat at the level she applied for; (4) her chapter's
+ *     Coordinator or Lead seat, once the chapter has reached its minimum membership.
+ *  c. The offer is an appointment she accepts or declines through her Volunteer Leadership Agreement. If she declines, the offered
+ *     seat is freed and she stays on the waiting list: WDOS seats her in the seat she applied for when it becomes free.
+ *  d. A serving leader is never moved to make room. Only vacant seats are ever offered, and that is checked again on the server
+ *     at the moment HQ appoints. */
+const PL_NEXT = ['country' => 'state', 'state' => 'lga', 'lga' => 'community', 'community' => 'chapter'];
+const PL_SECRETARY = ['country' => 'country_secretary', 'state' => 'state_secretary', 'lga' => 'district_secretary', 'community' => 'cluster_secretary', 'chapter' => 'chapter_secretary'];
+const PL_GROUPS = [1 => 'Same level, nearby', 2 => 'One level below, in her own area', 3 => 'Administrative Secretary', 4 => 'Her chapter'];
+const PL_LEVEL_OF = ['country' => 'country', 'state_region' => 'state', 'lga' => 'lga', 'community_cluster' => 'community', 'chapter' => 'chapter'];
+
+/** Everything placement needs to know about her. */
+function pl_ctx(int $uid): ?array {
+  $u = row('SELECT * FROM users WHERE id=?', [$uid]); if (!$u || !$u['country_code'] || !in_array($u['network'], ['WGMN', 'WNNN'], true)) return null;
+  $cc = (string) $u['country_code']; $country = row("SELECT id, name FROM org_units WHERE level='country' AND country_code=?", [$cc]); if (!$country) return null;
+  $st = row("SELECT id, name FROM org_units WHERE id=? AND level='state_region'", [(int) $u['org_unit_id']]);
+  $code = ''; if ($st && function_exists('st_states')) foreach (st_states($cc) as [$nm, $c]) if (ob_norm((string) $nm) === ob_norm((string) $st['name'])) { $code = (string) $c; break; }
+  $act = row("SELECT * FROM activations WHERE user_id=? AND route='direct' AND status='submitted' ORDER BY id DESC LIMIT 1", [$uid]);
+  $level = $act ? (PL_LEVEL_OF[(string) val('SELECT level FROM positions WHERE code=?', [$act['position_code']])] ?? '') : '';
+  if ($level === '' && ($in = row('SELECT * FROM intakes WHERE user_id=? ORDER BY id DESC LIMIT 1', [$uid]))) $level = ob_level($in);
+  $chap = (int) ($u['chapter_id'] ?? 0) ? row('SELECT * FROM chapters WHERE id=?', [(int) $u['chapter_id']]) : null;
+  return ['u' => $u, 'cc' => $cc, 'net' => $u['network'], 'dia' => function_exists('is_diaspora') && is_diaspora($cc), 'country' => $country, 'state' => $st, 'state_code' => $code,
+    'lga' => trim((string) $u['lga']), 'community' => trim((string) $u['community']), 'chapter' => $chap, 'applied' => $level, 'activation' => $act];
+}
+/** The free seat of a place: the principal if nobody holds it, else the deputy or assistant, else null. Never a held seat. */
+function pl_free(array $x, array $codes, int $unit, string $area, ?int $chapterId = null): ?string {
+  foreach ($codes as $c) if (!$unit || !fw_seat_holder(['user_id' => (int) $x['u']['id'], 'position_code' => $c, 'network' => $x['net'], 'org_unit_id' => $unit, 'area_label' => $area, 'chapter_id' => $chapterId])) return $c;
+  return null;
+}
+function pl_opt(array $x, int $group, string $code, string $stateName, string $area, array $place, string $label, ?int $chapterId = null): array {
+  $unitLabel = $stateName !== '' ? $stateName : $x['country']['name'];
+  return ['key' => implode('|', [$code, $stateName, $area, (string) ($chapterId ?? '')]), 'group' => $group, 'group_label' => PL_GROUPS[$group], 'position' => $code,
+    'title' => position_title($code, $x['net']) . ', ' . ($area !== '' ? $area . ', ' : '') . $unitLabel, 'state' => $stateName, 'area' => $area, 'place' => $place, 'chapter_id' => $chapterId, 'note' => $label];
+}
+/** The offers HQ may make, in the agreed order, at the level she applied for (or the level HQ chooses). Only vacant seats. */
+function pl_options(int $uid, string $level = ''): array {
+  $x = pl_ctx($uid); if (!$x) return ['ok' => false, 'issue' => 'Her country or network is missing; correct her details first.', 'options' => []];
+  $level = $level !== '' ? $level : $x['applied']; $out = []; $notes = [];
+  if (!isset(PL_SECRETARY[$level])) return ['ok' => true, 'level' => '', 'applied' => $x['applied'], 'options' => [], 'notes' => ['Choose the level to place her at.'], 'diaspora' => $x['dia']];
+  $cc = $x['cc']; $stName = $x['state'] ? (string) $x['state']['name'] : ''; $stUnit = $x['state'] ? (int) $x['state']['id'] : 0;
+  $codes = fn(string $lv) => ob_positions($lv, $cc);
+  $unitOf = fn(string $name) => $name === '' ? (int) $x['country']['id'] : (int) (lm_unit_find($cc, $name) ?? 0);      // 0 = the state is not in the structure yet: its seats are free
+  $limit = 8;
+  // 1. same level, nearby
+  if ($level === 'country') $notes[] = 'A country has one Country Representative or Lead seat pair; there is no nearby seat at that level.';
+  elseif ($level === 'state') {
+    if ($x['dia']) $notes[] = 'The diaspora has no state tier.';
+    else foreach (function_exists('st_states') ? st_states($cc) : [] as [$nm]) { if (count($out) >= $limit) break; if (ob_norm((string) $nm) === ob_norm($stName)) continue;
+      if ($c = pl_free($x, $codes('state'), $unitOf((string) $nm), '')) $out[] = pl_opt($x, 1, $c, (string) $nm, '', [], 'Vacant in ' . $nm); }
+  } elseif ($level === 'lga') {
+    if (!$x['state'] && !$x['dia']) $notes[] = 'Her state is not set, so nearby districts cannot be listed.';
+    elseif ($x['dia']) $notes[] = 'Diaspora cities are opened as women come forward; HQ can name a nearby city in the appointment.';
+    else { $n = 0; foreach (st_districts($cc, $stName, $x['state_code']) as [$d]) { if ($n >= $limit) break; if (ob_norm((string) $d) === ob_norm($x['lga'])) continue;
+      if ($c = pl_free($x, $codes('lga'), $stUnit, (string) $d)) { $out[] = pl_opt($x, 1, $c, $stName, (string) $d, ['lga' => (string) $d], 'Vacant LGA or district in ' . $stName); $n++; } } }
+  } elseif ($level === 'community') {
+    if ($x['dia']) $notes[] = 'The diaspora has no ward tier.';
+    elseif (!$x['state'] || $x['lga'] === '') $notes[] = 'Her state or LGA is not set, so nearby wards cannot be listed.';
+    else { $n = 0; foreach ((array) st_wards($cc, $stName, $x['state_code'], $x['lga'], '') as $w) { if ($n >= $limit) break; if (ob_norm((string) $w) === ob_norm($x['community'])) continue;
+      if ($c = pl_free($x, $codes('community'), $stUnit, (string) $w)) { $out[] = pl_opt($x, 1, $c, $stName, (string) $w, ['lga' => $x['lga'], 'community' => (string) $w], 'Vacant ward in ' . $x['lga']); $n++; } } }
+  } elseif ($level === 'chapter' && $x['chapter']) {
+    $min = function_exists('policy_int') ? max(1, policy_int('chapter_min_active')) : 30;
+    foreach (rows("SELECT * FROM chapters WHERE network=? AND country_code=? AND lga=? AND id<>? AND members>=? AND merged_into IS NULL ORDER BY members DESC LIMIT 8", [$x['net'], $cc, (string) $x['chapter']['lga'], (int) $x['chapter']['id'], $min]) as $ch)
+      if ($c = pl_free($x, ['chapter_lead', 'assistant_chapter_lead'], $stUnit ?: (int) $x['country']['id'], (string) $ch['name'], (int) $ch['id'])) $out[] = pl_opt($x, 1, $c, $stName, (string) $ch['name'], ['lga' => (string) $ch['lga'], 'community' => (string) $ch['community']], 'Nearby chapter with ' . $ch['members'] . ' members', (int) $ch['id']);
+  }
+  // 2. one level below, in her own area
+  $below = PL_NEXT[$level] ?? '';
+  if ($x['dia'] && $below === 'state') $below = 'lga';           // diaspora: Country > City > Chapter
+  if ($x['dia'] && $below === 'community') $below = 'chapter';
+  if ($below === 'state' && $x['state']) { if ($c = pl_free($x, $codes('state'), $stUnit, '')) $out[] = pl_opt($x, 2, $c, $stName, '', [], 'Her own state or region'); }
+  elseif ($below === 'lga' && $x['lga'] !== '') { if ($c = pl_free($x, $codes('lga'), $stUnit ?: (int) $x['country']['id'], $x['lga'])) $out[] = pl_opt($x, 2, $c, $stName, $x['lga'], ['lga' => $x['lga']], 'Her own ' . ($x['dia'] ? 'city' : 'LGA or district')); }
+  elseif ($below === 'community' && $x['community'] !== '') { if ($c = pl_free($x, $codes('community'), $stUnit, $x['community'])) $out[] = pl_opt($x, 2, $c, $stName, $x['community'], ['lga' => $x['lga'], 'community' => $x['community']], 'Her own ward or community'); }
+  elseif ($below !== '' && $below !== 'chapter') $notes[] = 'Her place one level below is not recorded on her profile.';
+  // 3. Administrative Secretary at the level she applied for, in her own place
+  $secArea = ['country' => '', 'state' => '', 'lga' => $x['lga'], 'community' => $x['community'], 'chapter' => $x['chapter'] ? (string) $x['chapter']['name'] : ''][$level];
+  $secUnit = $level === 'country' ? (int) $x['country']['id'] : ($stUnit ?: ($x['dia'] ? (int) $x['country']['id'] : 0));
+  if ($level === 'state' && $x['dia']) {}
+  elseif ($level !== 'country' && !$secUnit) $notes[] = 'Her state is not set, so the secretary seat cannot be placed.';
+  elseif (in_array($level, ['lga', 'community', 'chapter'], true) && $secArea === '') $notes[] = 'Her ' . ($level === 'chapter' ? 'chapter' : 'place') . ' is not recorded, so the secretary seat cannot be placed.';
+  elseif ($c = pl_free($x, [PL_SECRETARY[$level]], $secUnit, $secArea, $level === 'chapter' && $x['chapter'] ? (int) $x['chapter']['id'] : null))
+    $out[] = pl_opt($x, 3, $c, $level === 'country' ? '' : $stName, $secArea, ['lga' => in_array($level, ['lga', 'community', 'chapter'], true) ? $x['lga'] : '', 'community' => in_array($level, ['community', 'chapter'], true) ? $x['community'] : ''], 'Administrative Secretary, ' . ($level === 'lga' && $x['dia'] ? 'city' : $level) . ' level', $level === 'chapter' && $x['chapter'] ? (int) $x['chapter']['id'] : null);
+  // 4. her chapter, once it has reached its minimum
+  if ($x['chapter']) {
+    $min = function_exists('policy_int') ? max(1, policy_int('chapter_min_active')) : 30; $ch = $x['chapter'];
+    if ((int) $ch['members'] >= $min) { if ($c = pl_free($x, ['chapter_lead', 'assistant_chapter_lead'], $stUnit ?: (int) $x['country']['id'], (string) $ch['name'], (int) $ch['id'])) $out[] = pl_opt($x, 4, $c, $stName, (string) $ch['name'], ['lga' => (string) $ch['lga'], 'community' => (string) $ch['community']], 'Her chapter has ' . $ch['members'] . ' members', (int) $ch['id']); }
+    else $notes[] = 'Her chapter, ' . $ch['name'] . ', has ' . $ch['members'] . ' of the ' . $min . ' members it needs before a Chapter ' . ($x['net'] === 'WGMN' ? 'Coordinator' : 'Lead') . ' is seated.';
+  } else $notes[] = 'She is not in a chapter yet.';
+  return ['ok' => true, 'level' => $level, 'applied' => $x['applied'], 'diaspora' => $x['dia'], 'waiting_for' => $x['activation'] ? position_title($x['activation']['position_code'], $x['net']) : null, 'options' => $out, 'notes' => $notes];
+}
+const PL_MAIL = [
+  'en' => ['s' => 'WODDI: you have been offered %s', 'b' => 'WODDI Headquarters has offered you the leadership seat of <b>%s</b>.', 'a' => 'Sign in to WDOS to accept it through your Volunteer Leadership Agreement, or to decline it. If you decline, you stay on the waiting list for the seat you applied for, and WDOS appoints you to it as soon as it is free.', 'btn' => 'Open WDOS', 'dear' => 'Dear %s,', 'end' => 'No Woman Is Left Out.'],
+  'fr' => ['s' => 'WODDI : un poste vous est proposé, %s', 'b' => 'Le siège de WODDI vous propose le poste de responsable <b>%s</b>.', 'a' => 'Connectez-vous à WDOS pour l\'accepter par votre Accord de responsable bénévole, ou pour le refuser. Si vous refusez, vous restez sur la liste d\'attente du poste demandé et WDOS vous y nomme dès qu\'il est libre.', 'btn' => 'Ouvrir WDOS', 'dear' => 'Chère %s,', 'end' => 'Aucune femme n\'est laissée de côté.'],
+  'pt' => ['s' => 'WODDI: foi-lhe oferecido o cargo de %s', 'b' => 'A sede da WODDI oferece-lhe o cargo de liderança de <b>%s</b>.', 'a' => 'Entre no WDOS para o aceitar através do seu Acordo de Liderança Voluntária, ou para o recusar. Se recusar, continua na lista de espera do lugar que pediu e o WDOS nomeia-a logo que fique livre.', 'btn' => 'Abrir o WDOS', 'dear' => 'Cara %s,', 'end' => 'Nenhuma mulher fica de fora.'],
+  'ar' => ['s' => 'WODDI: عُرض عليكِ منصب %s', 'b' => 'يعرض عليكِ مقر WODDI منصب القيادة <b>%s</b>.', 'a' => 'سجّلي الدخول إلى WDOS لقبوله عبر اتفاقية القيادة التطوعية، أو لرفضه. إذا رفضتِ، تبقين على قائمة الانتظار للمنصب الذي تقدّمتِ له، ويعيّنكِ WDOS فيه حين يشغر.', 'btn' => 'فتح WDOS', 'dear' => 'عزيزتي %s،', 'end' => 'لا تُترك أي امرأة خلف الركب.'],
+  'sw' => ['s' => 'WODDI: umepewa nafasi ya %s', 'b' => 'Makao Makuu ya WODDI yanakupa nafasi ya uongozi ya <b>%s</b>.', 'a' => 'Ingia kwenye WDOS kuikubali kupitia Makubaliano yako ya Uongozi wa Kujitolea, au kuikataa. Ukiikataa, unabaki kwenye orodha ya kusubiri ya nafasi uliyoomba, na WDOS inakuteua mara itakapokuwa wazi.', 'btn' => 'Fungua WDOS', 'dear' => 'Mpendwa %s,', 'end' => 'Hakuna mwanamke anayeachwa nyuma.'],
+];
+/** HQ appoints her to one of the offered seats. The option is recomputed and checked vacant here, never taken from the browser. */
+function pl_place(array $me, int $uid, string $key, string $level): array {
+  $o = pl_options($uid, $level); $pick = null;
+  foreach ($o['options'] ?? [] as $op) if ($op['key'] === $key) { $pick = $op; break; }
+  if (!$pick) fail(409, 'That seat is no longer free. Refresh to see the seats still open.', 'not_free');
+  $x = pl_ctx($uid); if (current_seat($uid)) fail(409, 'She already holds a seat.', 'seated');
+  $unit = $pick['position'] === 'country_rep' || str_starts_with($pick['position'], 'deputy_country') || $pick['position'] === 'country_secretary' ? (int) $x['country']['id'] : ($pick['state'] !== '' ? lm_unit($x['cc'], $pick['state']) : (int) $x['country']['id']);
+  if (fw_seat_holder(['user_id' => $uid, 'position_code' => $pick['position'], 'network' => $x['net'], 'org_unit_id' => $unit, 'area_label' => $pick['area'], 'chapter_id' => $pick['chapter_id']])) fail(409, 'That seat is no longer free. Refresh to see the seats still open.', 'not_free');
+  $title = seat_open($uid, $pick['position'], $x['net'], $unit, $pick['area'], 'appointed', (int) $me['id'], $pick['place']);
+  $sid = (int) val('SELECT id FROM seats WHERE user_id=? AND ends_at IS NULL', [$uid]);
+  if ($pick['chapter_id']) q('UPDATE seats SET chapter_id=? WHERE id=?', [(int) $pick['chapter_id'], $sid]);
+  log_activity((int) $me['id'], $uid, 'placement_offered', $title . ' (' . $pick['group_label'] . ')', 'seat', $sid);
+  if ($in = row("SELECT id FROM intakes WHERE user_id=? ORDER BY id DESC LIMIT 1", [$uid])) {
+    q("UPDATE intakes SET status='appointed', status_at=?, updated_at=? WHERE id=?", [now(), now(), (int) $in['id']]);
+    q('INSERT INTO intake_log (intake_id,at,by_id,status,note) VALUES (?,?,?,?,?)', [(int) $in['id'], now(), (int) $me['id'], 'appointed', mb_substr('Placed under the placement protocol: ' . $title . ' (' . $pick['group_label'] . '). She accepts or declines through her Agreement.', 0, 600)]);
+  }
+  $u = $x['u']; $l = in_array($u['lang'] ?? '', array_keys(PL_MAIL), true) ? $u['lang'] : 'en'; $m = PL_MAIL[$l]; $e = fn($s) => htmlspecialchars((string) $s);
+  if (filter_var($u['email'], FILTER_VALIDATE_EMAIL) && !preg_match('/\.(invalid|test|local)$/', (string) $u['email'])) {
+    $html = '<div' . ($l === 'ar' ? ' dir="rtl"' : '') . ' style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#231019">' . (function_exists('mail_logo') ? mail_logo() : '')
+      . '<div style="border-top:6px solid #D4006A;border-bottom:3px solid #7CB518;padding:18px 4px"><p>' . $e(sprintf($m['dear'], $u['first_name'])) . '</p><p>' . sprintf($m['b'], $e($title)) . '</p><p>' . $e($m['a']) . '</p>'
+      . '<p style="margin:22px 0"><a href="' . $e(app_origin() . '/#/appointment') . '" style="background:#D4006A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;display:inline-block">' . $e($m['btn']) . '</a></p><p><b>' . $e($m['end']) . '</b></p></div></div>';
+    mail_queue((string) $u['email'], trim($u['first_name'] . ' ' . $u['last_name']), sprintf($m['s'], $title), $html);
+  }
+  after_response(function () { mail_drain(10); push_drain(10); });
+  return ['ok' => true, 'title' => $title];
+}
+/** She declined a placement offer: the offered seat is freed and she stays on the waiting list for the seat she applied for. */
+function pl_declined(int $uid, int $seatId): bool {
+  if (!val("SELECT 1 FROM activity_log WHERE action='placement_offered' AND ref_type='seat' AND ref_id=?", [$seatId])) return false;
+  q('UPDATE seats SET ends_at=? WHERE id=? AND ends_at IS NULL', [now(), $seatId]);
+  log_activity($uid, $uid, 'placement_declined', 'Returned to the waiting list', 'seat', $seatId);
+  if ($in = row("SELECT id FROM intakes WHERE user_id=? ORDER BY id DESC LIMIT 1", [$uid])) { q("UPDATE intakes SET status='registered', updated_at=? WHERE id=?", [now(), (int) $in['id']]); q('INSERT INTO intake_log (intake_id,at,by_id,status,note) VALUES (?,?,?,?,?)', [(int) $in['id'], now(), $uid, 'registered', 'She declined the seat offered and is back on the waiting list. HQ may offer the next option.']); }
+  return true;
+}
+/** Applicants HQ still has to place: onboarded leadership forms with no seat. Overdue after 7 days; HQ is told once per person. */
+function pl_due_tick(): int {
+  $n = 0; $cut = gmdate('Y-m-d H:i:s', time() - 7 * 86400);
+  foreach (rows("SELECT i.id, i.ref, i.user_id, CONCAT(u.first_name,' ',u.last_name) nm FROM intakes i JOIN users u ON u.id=i.user_id WHERE i.kind<>'membership' AND i.status='registered' AND i.status_at<? AND i.is_test=0
+                 AND NOT EXISTS (SELECT 1 FROM seats s WHERE s.user_id=i.user_id AND s.ends_at IS NULL) LIMIT 200", [$cut]) as $r) {
+    if (val("SELECT 1 FROM activity_log WHERE action='placement_overdue' AND ref_type='intake' AND ref_id=?", [(int) $r['id']])) continue;
+    log_activity(null, (int) $r['user_id'], 'placement_overdue', 'Not placed within 7 days', 'intake', (int) $r['id']);
+    notify_hq('activation', 'Placement overdue: ' . $r['nm'], 'She was onboarded more than 7 days ago and is still waiting to be placed. Form ' . $r['ref'] . '.', '#/hq/intakes/' . $r['id']); $n++;
+  }
+  return $n;
+}

@@ -103,13 +103,16 @@ route('GET', '/hq/intakes', function () {
   require_hq(); [$w, $p] = intake_filter();
   $list = array_map('intake_shape', rows("SELECT * FROM intakes WHERE $w ORDER BY created_at DESC LIMIT 2000", $p));
   $sum = row("SELECT COUNT(*) n, COALESCE(SUM(status NOT IN ('" . implode("','", INTAKE_CLOSED) . "')),0) open, COALESCE(SUM(status NOT IN ('" . implode("','", INTAKE_CLOSED) . "') AND status_at < ?),0) overdue FROM intakes WHERE $w", array_merge([gmdate('Y-m-d H:i:s', time() - 3 * 86400)], $p));
+  $plq = "kind<>'membership' AND status='registered' AND user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM seats s WHERE s.user_id=intakes.user_id AND s.ends_at IS NULL)";
+  $toPlace = (int) val("SELECT COUNT(*) FROM intakes WHERE $plq"); $placeLate = (int) val("SELECT COUNT(*) FROM intakes WHERE $plq AND status_at < ?", [gmdate('Y-m-d H:i:s', time() - 7 * 86400)]);
   $toOn = (int) val("SELECT COUNT(*) FROM intakes WHERE $w AND status IN ('received','contacted','screening','shortlisted','invited') AND user_id IS NULL", $p);
-  return ['items' => $list, 'summary' => ['total' => (int) $sum['n'], 'open' => (int) $sum['open'], 'overdue' => (int) $sum['overdue'], 'to_onboard' => $toOn], 'steps' => INTAKE_STEPS, 'kinds' => CAMP_KINDS, 'channels' => CAMP_CHANNELS,
+  return ['items' => $list, 'summary' => ['total' => (int) $sum['n'], 'open' => (int) $sum['open'], 'overdue' => (int) $sum['overdue'], 'to_onboard' => $toOn, 'to_place' => $toPlace, 'place_late' => $placeLate], 'steps' => INTAKE_STEPS, 'kinds' => CAMP_KINDS, 'channels' => CAMP_CHANNELS,
     'campaigns' => rows('SELECT id, title, kind FROM campaigns ORDER BY created_at DESC'),
     'staff' => array_map(fn($x) => ['id' => (int) $x['id'], 'name' => trim($x['first_name'] . ' ' . $x['last_name'])], rows("SELECT id, first_name, last_name FROM users WHERE role IN ('hq_admin','super_admin') AND status='active' AND is_demo=0 ORDER BY first_name"))];
 });
 route('GET', '/hq/intakes/(\d+)', function ($id) { require_hq(); $r = row('SELECT * FROM intakes WHERE id=?', [(int) $id]); if (!$r) fail(404, 'That form was not found.', 'not_found');
-  return intake_shape($r, true) + ['staff' => array_map(fn($x) => ['id' => (int) $x['id'], 'name' => trim($x['first_name'] . ' ' . $x['last_name'])], rows("SELECT id, first_name, last_name FROM users WHERE role IN ('hq_admin','super_admin') AND status='active' AND is_demo=0 ORDER BY first_name"))]; });
+  $seat = $r['user_id'] ? current_seat((int) $r['user_id']) : null;
+  return intake_shape($r, true) + ['seat' => $seat ? seat_title($seat) : null, 'needs_place' => $r['kind'] !== 'membership' && $r['status'] === 'registered' && $r['user_id'] && !$seat, 'staff' => array_map(fn($x) => ['id' => (int) $x['id'], 'name' => trim($x['first_name'] . ' ' . $x['last_name'])], rows("SELECT id, first_name, last_name FROM users WHERE role IN ('hq_admin','super_admin') AND status='active' AND is_demo=0 ORDER BY first_name"))]; });
 route('POST', '/hq/intakes/(\d+)', function ($id) {
   $me = require_hq(); $b = body(); $r = row('SELECT status FROM intakes WHERE id=?', [(int) $id]); if (!$r) fail(404, 'That form was not found.', 'not_found');
   return ['ok' => true, 'item' => intake_set_status($me, (int) $id, (string) ($b['status'] ?? $r['status']), (string) ($b['note'] ?? ''), array_key_exists('assigned_to', $b) ? ($b['assigned_to'] ?: 0) : false)];
@@ -135,6 +138,9 @@ route('POST', '/hq/intakes/onboard-all', function () {
   if ($expect !== $n) fail(409, 'The list changed since you looked. Refresh and try again.', 'changed', ['count' => $n]);
   return ['ok' => true] + intake_onboard_many($me, $w, $p);
 });
+// v109.131: the placement protocol, for an applicant whose seat is held or whom HQ must place
+route('GET', '/hq/placement/(\d+)', function ($uid) { require_hq(); $lv = (string) ($_GET['level'] ?? ''); return pl_options((int) $uid, isset(PL_SECRETARY[$lv]) ? $lv : ''); });
+route('POST', '/hq/placement/(\d+)', function ($uid) { $me = require_hq(); $b = body(); $lv = (string) ($b['level'] ?? ''); return pl_place($me, (int) $uid, (string) ($b['key'] ?? ''), isset(PL_SECRETARY[$lv]) ? $lv : ''); });
 route('GET', '/public/intake/([A-Za-z0-9_-]{20,48})', fn($t) => ['prefill' => intake_prefill($t)]);
 route('POST', '/hq/intakes/(\d+)/delete', function ($id) {
   $me = require_hq(); $r = row('SELECT * FROM intakes WHERE id=?', [(int) $id]); if (!$r) fail(404, 'That form was not found.', 'not_found');

@@ -52,6 +52,10 @@ route('POST', '/appointment', function () {
   $accept = !empty(body()['accept']);
   q('UPDATE seats SET acceptance=?, accepted_at=? WHERE id=?', [$accept ? 'accepted' : 'declined', $accept ? now() : null, (int) $seat['id']]);
   log_activity((int) $u['id'], (int) $u['id'], $accept ? 'agreement_accepted' : 'agreement_declined', seat_title($seat));
+  if (!$accept && function_exists('pl_declined') && pl_declined((int) $u['id'], (int) $seat['id'])) {      // v109.131: a placement offer declined: back on the waiting list
+    notify_hq('appointment', work_name($u) . ' declined the placement offered', seat_title($seat) . ' (' . $seat['network'] . '). She stays on the waiting list for the seat she applied for.', '#/members/' . $u['id']);
+    return ['ok' => true, 'acceptance' => 'declined', 'waiting_list' => true];
+  }
   notify_hq('appointment', work_name($u) . ($accept ? ' accepted the appointment' : ' declined the Agreement'), seat_title($seat) . ' (' . $seat['network'] . ').', '#/members/' . $u['id']);
   after_response(fn() => push_drain(10));
   return ['ok' => true, 'acceptance' => $accept ? 'accepted' : 'declined'];
