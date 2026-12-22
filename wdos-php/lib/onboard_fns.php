@@ -35,7 +35,10 @@ function ob_level(array $r): string {
 }
 /** The principal and deputy positions of a level. The diaspora's district tier is the city (Country, City, Chapter). */
 function ob_positions(string $level, string $cc): array {
-  if ($level === 'lga' && function_exists('is_diaspora') && is_diaspora($cc)) return ['city_coordinator', 'assistant_city_coordinator'];
+  if (function_exists('is_diaspora') && is_diaspora($cc)) {      // the diaspora leads Country > City > Chapter: no state or ward tier, so HQ places those applicants
+    if ($level === 'lga') return ['city_coordinator', 'assistant_city_coordinator'];
+    if (in_array($level, ['state', 'community'], true)) return [];
+  }
   return OB_LEVELS[$level] ?? [];
 }
 function ob_norm(string $s): string {
@@ -105,7 +108,7 @@ function intake_onboard(array $me, int $id): array {
       $level = ob_level($r); $codes = ob_positions($level, (string) $r['country_code']);
       $x = json_decode((string) ($r['extra'] ?? ''), true) ?: []; $elsewhere = trim((string) ($x['Place she would lead'] ?? ''));
       if (current_seat($uid)) $out['hq'] = 'She already holds a seat; nothing changed.';
-      elseif (!$codes) $out['hq'] = 'She is not sure of the level: HQ places her.';
+      elseif (!$codes) $out['hq'] = $level === '' ? 'She is not sure of the level: HQ places her.' : 'The diaspora leads by Country, City and Chapter; she applied at the ' . ($level === 'state' ? 'state or region' : 'ward or community') . ' level: HQ places her.';
       elseif ($elsewhere !== '') $out['hq'] = 'She would lead "' . mb_substr($elsewhere, 0, 80) . '", not where she lives: HQ places her.';
       elseif ($level !== 'country' && !$st) $out['hq'] = 'Her ' . 'state or region "' . mb_substr((string) $r['region'], 0, 60) . '" does not match the WDOS structure: HQ places her.';
       else {

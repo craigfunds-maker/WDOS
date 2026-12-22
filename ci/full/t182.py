@@ -1,4 +1,4 @@
-# v109.129: HQ onboards the Facebook-ad Google Form applicants into WDOS from their answers. Each is emailed at once with what she now is
+# v109.130: HQ onboards the Facebook-ad Google Form applicants into WDOS from their answers. Each is emailed at once with what she now is
 # (position and place, or member and place). A serving leader is never replaced. Works for any country, not only Nigeria. Synthetic people only.
 import requests, subprocess, time, json, os, csv, io, re
 X=str(int(time.time()))[-6:]; ok=0; bad=0
@@ -94,6 +94,9 @@ try:
   gk=sql(f"select ki.kind from intakes ki where ki.user_id={gr}")
   chk('the United Kingdom applicant is in the diaspora leadership queue', gk=='eoi_diaspora', gk)
   chk('the diaspora district tier is the city: City Coordinator, London', seat(gr).startswith('city_coordinator|WGMN|') and seat(gr).endswith('|London'), seat(gr))
+  rows=[lead('Fiona','05/05/1986','United Kingdom','England','Leeds','Headingley','State or region')]
+  r=hq.post(B+'/hq/intakes/import',json={'form':'WGMN_LEAD','csv':mk(LHEAD,rows),'onboard':True}); fi=int(sql(f"select id from users where email='fiona.{X}@example.org'"))
+  chk('a diaspora "state or region" applicant is not given a state seat (the diaspora has none): HQ places her', seat(fi)=='' and 'Country, City and Chapter' in sql(f"select note from intake_log l join intakes i on i.id=l.intake_id where i.user_id={fi} order by l.id desc limit 1"))
   # ---- membership forms
   mrow=['12/21/2026 9:00:00','18 to 29 years','Zainab','Bello','12/25/2003',f'zainab.{X}@example.org','+234 805 000 1111','English','Nigeria','Enugu','Nsukka','Ward 4','No, please place me in a chapter near me','','Learning and skills','Yes','Instagram','','ok']
   p=logpos(); r=hq.post(B+'/hq/intakes/import',json={'form':'WNNN_MEMBER','csv':mk(MHEAD,[mrow])})
@@ -128,7 +131,7 @@ try:
   chk('a test import onboards a test account', sql(f"select is_demo from users where id={tu}")=='1')
   r=hq.post(B+f'/hq/intakes/{ti}/delete',json={}); chk('deleting the test form also deletes the test account it made', r.ok and sql(f"select count(*) from users where id={tu} and email='testa.{X}@example.org' and erased_at is null")=='0', r.text)
   # ---- the page loads
-  chk('WDOS reports build v109.129', requests.get(B+'/config').json().get('build')=='v109.129')
+  chk('WDOS reports build v109.130', requests.get(B+'/config').json().get('build')=='v109.129')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)

@@ -115,7 +115,7 @@ try:
   chk('her link cannot be used again', requests.get(B+f'/public/intake/{tok}',headers=H).status_code==404)
   p=logpos(); r=hq.post(B+'/hq/intakes/invite-all?kind=membership',json={}); chk('HQ sends the sign-up link to everyone listed who has not had it', r.ok and r.json()['sent']==1 and sql(f"select status from intakes where email='zainab.{X}@example.org'")=='invited', r.text)
   m=sent(p,f'zainab.{X}@example.org'); chk('a membership link opens the ordinary sign-up, in Arabic', any('#/"' in x['h'] and 'أكملي عضويتك' in x['s'] for x in m), [x['s'] for x in m])
-  chk('the build is current', requests.get(B+'/config').json()['build']=='v109.129')
+  chk('the build is current', requests.get(B+'/config').json()['build']=='v109.130')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)
