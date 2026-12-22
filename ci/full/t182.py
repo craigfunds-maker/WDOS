@@ -1,4 +1,4 @@
-# v109.130: HQ onboards the Facebook-ad Google Form applicants into WDOS from their answers. Each is emailed at once with what she now is
+# v109.129: HQ onboards the Facebook-ad Google Form applicants into WDOS from their answers. Each is emailed at once with what she now is
 # (position and place, or member and place). A serving leader is never replaced. Works for any country, not only Nigeria. Synthetic people only.
 import requests, subprocess, time, json, os, csv, io, re
 X=str(int(time.time()))[-6:]; ok=0; bad=0
@@ -131,7 +131,7 @@ try:
   chk('a test import onboards a test account', sql(f"select is_demo from users where id={tu}")=='1')
   r=hq.post(B+f'/hq/intakes/{ti}/delete',json={}); chk('deleting the test form also deletes the test account it made', r.ok and sql(f"select count(*) from users where id={tu} and email='testa.{X}@example.org' and erased_at is null")=='0', r.text)
   # ---- the page loads
-  chk('WDOS reports build v109.130', requests.get(B+'/config').json().get('build')=='v109.129')
+  chk('WDOS reports build v109.130', requests.get(B+'/config').json().get('build')=='v109.130')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)
