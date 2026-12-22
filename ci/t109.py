@@ -7,6 +7,7 @@ def S():
     s=requests.Session(); s.headers.update({'X-WDOS':'1'}); return s
 SQL=os.environ.get('WDOS_SQL','mariadb --socket=/tmp/mdb.sock -uroot wdos').split()
 def sql(q): return subprocess.run(SQL+['-N','-e',q],capture_output=True,text=True).stdout.strip()
+sql("DELETE FROM policy_rules WHERE rule_key='leader_activation'; INSERT INTO policy_rules (rule_key,rule_value,effective_from,note,created_at) VALUES ('leader_activation','on','2020-01-01','these tests cover the activation',UTC_TIMESTAMP())")      # v109.128: the activation is off by default now
 def php(code): return subprocess.run(['php','-r',code],capture_output=True,text=True,cwd=os.environ.get('WDOS_ROOT','/home/claude/wdos-php'))
 bad=0; cnt=0
 def chk(n,c,e=''):
