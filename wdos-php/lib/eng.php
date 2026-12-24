@@ -108,6 +108,15 @@ route('POST', '/hq/engagement/(announcement|minutes)/(\d+)/remind', function ($k
   log_activity((int) $me['id'], null, 'engagement_remind', $k . ' ' . $id . ': ' . $n);
   return ['ok' => true, 'reminded' => $n];
 });
+/** v109.133: HQ schedules (or cancels) one follow-up to everyone who has not seen the item, at a set time. */
+route('POST', '/hq/engagement/(announcement|minutes)/(\d+)/followup', function ($k, $id) {
+  $me = require_hq(); eng_item($k, (int) $id); $b = body();
+  if (!empty($b['cancel'])) { eng_hq_followup_set($k, (int) $id, null); log_activity((int) $me['id'], null, 'engagement_followup', "$k $id cancelled"); return ['ok' => true, 'followup' => null]; }
+  $ts = strtotime((string) ($b['at'] ?? '')); if (!$ts || $ts < time() - 60 || $ts > time() + 30 * 86400) fail(422, 'Choose a time in the next 30 days.', 'at');
+  $f = ['at' => gmdate('Y-m-d H:i:s', $ts), 'by' => (int) $me['id'], 'done' => null, 'sent' => 0];
+  eng_hq_followup_set($k, (int) $id, $f); log_activity((int) $me['id'], null, 'engagement_followup', "$k $id at " . $f['at']);
+  return ['ok' => true, 'followup' => $f];
+});
 /** HQ turns the automatic follow-up of one item on or off. */
 route('POST', '/hq/engagement/(announcement|minutes)/(\d+)/smart', function ($k, $id) {
   require_hq(); eng_item($k, (int) $id); $on = !empty(body()['on']);

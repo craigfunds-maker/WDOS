@@ -6,7 +6,7 @@ def chk(n,c,x=''):
   if c: ok+=1; print('ok  ',n)
   else: bad+=1; print('FAIL',n,str(x)[:500])
 def sql(q): return subprocess.run(['bash','-c','. /tmp/env.sh; mariadb --socket=/tmp/mdb.sock -uroot "$DB_NAME" -N'],input=q,capture_output=True,text=True).stdout.strip()
-srv=subprocess.Popen(['bash','-c',"cd /home/claude/wdos-php; . /tmp/env.sh; export AI_MOCK_URL=http://127.0.0.1:8099 BREVO_API_KEY=ci-not-real MAIL_FROM=wdos-ci@wdos-mail.org BREVO_API_URL=http://127.0.0.1:8099/v3/smtp/email ADMIN_KEY=t184; exec php -S 127.0.0.1:8088 /home/claude/router.php >/tmp/php88.log 2>&1"], start_new_session=True); time.sleep(1.5)
+srv=subprocess.Popen(['bash','-c',"cd /home/claude/wdos-php; . /tmp/env.sh; export AI_MOCK_URL=http://127.0.0.1:8099 BREVO_API_KEY=ci-not-real MAIL_FROM=wdos-ci@wdos-mail.org BREVO_API_URL=http://127.0.0.1:8099/v3/smtp/email ADMIN_KEY=t184 FOLLOWUP_ANY_HOUR=1; exec php -S 127.0.0.1:8088 /home/claude/router.php >/tmp/php88.log 2>&1"], start_new_session=True); time.sleep(1.5)
 B='http://127.0.0.1:8088/api'; H={'X-WDOS':'1'}
 def logpos(): return os.path.getsize('/tmp/aimock.log') if os.path.exists('/tmp/aimock.log') else 0
 def mails(since):
@@ -72,7 +72,23 @@ try:
   pv=s.post(B+'/hq/announcements/preview',json={'title':'x','body':'x','groups':['envoys']}).json()
   chk('the email allowance is the real one, not a stale monthly count (no false "no credits")', pv.get('email_credits_left',0)>0, pv)
   chk('nobody in this message was marked "no credits"', sql(f"select count(*) from eng_recipients where kind='announcement' and ref_id={aid} and email_status='no_credits'")=='0')
-  chk('WDOS reports build v109.132', requests.get(B+'/config').json().get('build')=='v109.132')
+  # v109.133: HQ schedules one follow-up to everyone who has not seen it, whatever their reminder choice
+  sql(f"delete from consents where purpose='reminders' and user_id in ({','.join(str(v[0]) for v in P.values())})")
+  at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()+3600))
+  r=s.post(B+f'/hq/engagement/announcement/{aid}/followup',json={'at':at}); chk('HQ schedules a follow-up for a set time', r.ok and r.json()['followup']['at'], r.text)
+  requests.get(B+'/cron?key=t184'); time.sleep(1)
+  chk('nothing is sent before that time', sql(f"select count(*) from eng_events where kind='announcement' and ref_id={aid} and event='reminded' and detail='4'")=='0')
+  sql(f"update app_settings set v=replace(v, substring(v, locate('\"at\":\"', v)+6, 19), date_format(utc_timestamp() - interval 1 minute, '%Y-%m-%d %H:%i:%s')) where k='eng_followup_announcement_{aid}'")
+  p2=logpos(); requests.get(B+'/cron?key=t184'); time.sleep(1); requests.get(B+'/cron?key=t184')
+  fu=sql(f"select group_concat(user_id) from eng_events where kind='announcement' and ref_id={aid} and event='reminded' and detail='4'")
+  ids=set(map(int,fu.split(','))) if fu else set()
+  chk('at that time, everyone who had not seen it is reminded, even without a reminder choice', {P['Mn'][0],P['Ev'][0],P['Hs'][0]} <= ids, fu)
+  chk('someone who has seen it is not reminded', P['Lw'][0] not in ids, fu)
+  m=mails(p2); chk('the reminder email is in her language with "In case you missed it"', any('Krismasi' in x for x in m.get(P['Mn'][1],[])), m.get(P['Mn'][1]))
+  n1=sql(f"select count(*) from eng_events where kind='announcement' and ref_id={aid} and event='reminded' and detail='4'"); requests.get(B+'/cron?key=t184'); time.sleep(1)
+  chk('nobody is reminded twice', sql(f"select count(*) from eng_events where kind='announcement' and ref_id={aid} and event='reminded' and detail='4'")==n1)
+  it=s.get(B+f'/hq/engagement/announcement/{aid}').json()['item']; chk('the report shows the follow-up and how many it reached', (it.get('hq_followup') or {}).get('sent',0)>=3, it.get('hq_followup'))
+  chk('WDOS reports build v109.133', requests.get(B+'/config').json().get('build')=='v109.133')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)

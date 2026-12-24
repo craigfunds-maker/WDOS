@@ -97,6 +97,7 @@ function followup_automations(array &$done): void {
 
   /* 5. v109.124: what HQ sent and too few have done (announcements, meeting minutes), and the captions still to translate */
   if (function_exists('eng_followups')) eng_followups($done);
+  if (function_exists('eng_hq_followups')) eng_hq_followups($done);      // v109.133
   if (function_exists('av_cron')) av_cron($done);
 }
 

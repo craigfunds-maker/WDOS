@@ -45,6 +45,9 @@ async function detail(root, kind, id) {
       h('a', { class: 'btn btn--quiet', href: `/api/hq/engagement/${kind}/${id}/people.csv` }, icon('download', 16), ' ', t('People (spreadsheet)')),
       d.form ? h('a', { class: 'btn btn--quiet', href: `/api/hq/engagement/announcement/${id}/form.csv` }, icon('download', 16), ' ', t('Form answers (spreadsheet)')) : null,
       h('a', { class: 'btn btn--quiet', href: it.url }, icon('eye', 16), ' ', t('Open what was sent')), remind),
+    it.hq_followup ? h('p', { class: 'note', style: 'margin-top:10px' }, icon('bell', 15), ' ', it.hq_followup.done
+      ? tf('Scheduled follow-up done: {1} reminded.', fmt(it.hq_followup.sent || 0))
+      : tf('Follow-up scheduled for {1} to everyone who has not seen it (in the app, by notification and by email, by day where each person lives). {2} reminded so far.', when(it.hq_followup.at), fmt(it.hq_followup.sent || 0))) : null,
     h('label', { style: 'display:flex;gap:10px;align-items:flex-start;margin-top:10px;cursor:pointer' }, smart, h('span', {}, h('b', { text: t('Follow up gently if too few respond') }),
       h('small', { class: 'muted', style: 'display:block', text: t('One reminder to those who have not done it, after the wait you choose; three days later a second only while fewer than 60% have. Never at night where she lives, never more than 3 reminders a week.') }),
       h('span', { style: 'display:flex;gap:6px;align-items:center;margin-top:6px;font-size:13.5px' }, t('First reminder after'), waitSel)))));

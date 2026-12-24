@@ -130,6 +130,7 @@ function eng_mail_html(array $p, array $texts, string $button, string $prefix = 
   return mail_wrap(eng_w($l, 'dear') . ' ' . $p['first_name'] . ',', $blocks . $extra . eng_pixel((string) $p['token']), eng_w($l, $button), eng_link((string) $p['token']));
 }
 
+const ENG_SEEN_SQL = "EXISTS (SELECT 1 FROM eng_events e WHERE e.kind=r.kind AND e.ref_id=r.ref_id AND e.user_id=r.user_id AND e.event IN ('seen','email_open','email_click','confirmed','video_play','poll','form','file'))";
 /* ---- what each item asks of the people it reaches, and who has done it ---- */
 function eng_item(string $kind, int $ref): array { $i = row('SELECT * FROM eng_items WHERE kind=? AND ref_id=?', [$kind, $ref]); if (!$i) fail(404, 'That item was not found.', 'not_found'); return $i; }
 /** The one thing that counts as done: the form, else every poll, else watching half the video, else seeing it. */
@@ -141,7 +142,7 @@ function eng_goal(string $kind, int $ref): array {
       if (val("SELECT 1 FROM ann_videos WHERE announcement_id=? AND status='ready' LIMIT 1", [$ref])) return ['video', "EXISTS (SELECT 1 FROM eng_events e WHERE e.kind='announcement' AND e.ref_id=r.ref_id AND e.user_id=r.user_id AND e.event='video_q' AND e.detail IN ('50','75','100'))", 'do_video', 'video'];
     } catch (PDOException $e) { /* before migration 072 */ }
   }
-  return ['seen', "EXISTS (SELECT 1 FROM eng_events e WHERE e.kind=r.kind AND e.ref_id=r.ref_id AND e.user_id=r.user_id AND e.event IN ('seen','email_open','email_click','confirmed','video_play','poll','form','file'))", 'do_seen', 'open'];
+  return ['seen', ENG_SEEN_SQL, 'do_seen', 'open'];
 }
 /** Demo testers are counted only in an item sent to the demo alone. */
 function eng_demo_clause(string $kind, int $ref): string {
@@ -213,7 +214,7 @@ function eng_report(string $kind, int $ref): array {
   }
   $goalLabel = ['form' => 'Filled in the form', 'poll' => 'Answered the poll', 'video' => 'Watched at least half the video', 'seen' => 'Opened it (in WDOS or by email)'][$goal];
   return ['item' => ['kind' => $kind, 'id' => $ref, 'title' => $it['title'], 'sent_at' => $it['sent_at'], 'smart' => (int) $it['smart'] === 1, 'tracked_email' => (int) $it['tracked_email'] === 1, 'url' => eng_url($kind, $ref),
-      'goal' => $goal, 'goal_label' => $goalLabel, 'demo_only' => $demo === '', 'first_after_h' => (int) ($it['first_after_h'] ?? 48)], 'summary' => $sum + ['exceptions' => count($exceptions)], 'by' => $by, 'exceptions' => $exceptions, 'polls' => $pollOut, 'form' => $formOut,
+      'goal' => $goal, 'goal_label' => $goalLabel, 'demo_only' => $demo === '', 'first_after_h' => (int) ($it['first_after_h'] ?? 48), 'hq_followup' => eng_hq_followup_get($kind, $ref)], 'summary' => $sum + ['exceptions' => count($exceptions)], 'by' => $by, 'exceptions' => $exceptions, 'polls' => $pollOut, 'form' => $formOut,
     'video' => $video ? ['id' => (int) $video['id'], 'title' => $video['title'], 'seconds' => (int) $video['seconds'], 'caption_langs' => array_column(rows('SELECT DISTINCT lang FROM ann_video_cues WHERE video_id=?', [(int) $video['id']]), 'lang')] : null,
     'reminders' => rows("SELECT detail stage, COUNT(*) n, MIN(first_at) first_at FROM eng_events WHERE kind=? AND ref_id=? AND event='reminded' GROUP BY detail ORDER BY detail", [$kind, $ref]), 'people' => $list];
 }
@@ -244,9 +245,13 @@ function eng_daytime(int $uid): bool {
   return $h >= 8 && $h < 19;
 }
 /** Remind those who have not done what the item asks. $stage 1 or 2 (automatic), 3 (HQ pressed the button). Returns how many. */
+/* $stage 4 (v109.133): one follow-up HQ scheduled for a set time, to everyone who has not yet seen it. HQ decided it for this item
+ * (the Founder's Christmas message, 24 Dec 2026), so it goes whatever her reminder choice; it is sent once per person, by day where she lives. */
 function eng_remind(string $kind, int $ref, int $stage, int $limit = 300, bool $respectTime = true): int {
   $it = eng_item($kind, $ref); [, $goalSql, $doKey, $button] = eng_goal($kind, $ref);
-  $where = $stage === 1 ? 'r.reminders=0' : ($stage === 2 ? 'r.reminders=1 AND r.last_reminder_at < ?' : 'r.reminders<3 AND (r.last_reminder_at IS NULL OR r.last_reminder_at < ?)');
+  if ($stage === 4) $goalSql = ENG_SEEN_SQL;      // the scheduled follow-up is for those who have not looked at it at all
+  $where = $stage === 4 ? "NOT EXISTS (SELECT 1 FROM eng_events e4 WHERE e4.kind=r.kind AND e4.ref_id=r.ref_id AND e4.user_id=r.user_id AND e4.event='reminded' AND e4.detail='4')"
+    : ($stage === 1 ? 'r.reminders=0' : ($stage === 2 ? 'r.reminders=1 AND r.last_reminder_at < ?' : 'r.reminders<3 AND (r.last_reminder_at IS NULL OR r.last_reminder_at < ?)'));
   $args = [$kind, $ref]; if ($stage === 2) $args[] = gmdate('Y-m-d H:i:s', time() - 72 * 3600); if ($stage === 3) $args[] = gmdate('Y-m-d H:i:s', time() - 20 * 3600);
   $people = rows("SELECT r.user_id, r.langs, r.token, r.reminders, u.email, u.first_name, u.lang FROM eng_recipients r JOIN users u ON u.id=r.user_id
                   WHERE r.kind=? AND r.ref_id=? AND u.status='active' AND NOT ($goalSql) AND $where ORDER BY r.user_id LIMIT " . (int) ($limit * 3), $args);
@@ -254,11 +259,12 @@ function eng_remind(string $kind, int $ref, int $stage, int $limit = 300, bool $
   foreach ($people as $p) {
     if ($n >= $limit) break;
     $uid = (int) $p['user_id'];
-    if (function_exists('priv_allowed') && !priv_allowed('reminders', $uid)) continue;            // v109.126: only someone who asked for reminders, where HQ switched them on
+    if ($stage !== 4 && function_exists('priv_allowed') && !priv_allowed('reminders', $uid)) continue;            // v109.126: only someone who asked for reminders, where HQ switched them on
     if ($respectTime && !eng_daytime($uid)) continue;                                                     // not at night where she lives: the next run will find her
     $wk = gmdate('Y-m-d H:i:s', time() - 7 * 86400); $had = (int) val('SELECT COUNT(*) FROM eng_recipients WHERE user_id=? AND last_reminder_at > ?', [$uid, $wk]);
     try { $had += (int) val('SELECT COUNT(*) FROM engagement_nudges WHERE user_id=? AND sent_at > ?', [$uid, $wk]); } catch (PDOException $e) { /* before the operations framework */ }
-    if ($had >= 3) continue;      // no more than three reminders of any kind in a week
+    if ($had >= 3 && $stage !== 4) continue;      // no more than three reminders of any kind in a week (HQ's one scheduled follow-up excepted)
+    if ($stage === 4 && val("SELECT 1 FROM eng_events WHERE kind=? AND ref_id=? AND user_id=? AND event='reminded' AND detail='4'", [$kind, $ref, $uid])) continue;
     if (q('UPDATE eng_recipients SET reminders=reminders+1, last_reminder_at=? WHERE kind=? AND ref_id=? AND user_id=? AND reminders=?', [now(), $kind, $ref, $uid, (int) $p['reminders']])->rowCount() === 0) continue;
     $l = eng_first_lang($p); $title = (string) ($texts[$l][0] ?? $texts['en'][0] ?? $it['title']);
     $GLOBALS['wdos_no_twin'] = true;
@@ -375,4 +381,27 @@ function eng_form_ack(array $u, int $annId, array $f): void {
       . '<p style="margin:22px 0"><a href="' . $e(app_origin() . '/#/announcements/' . $annId) . '" style="background:#D4006A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;display:inline-block">' . $e(eng_w($l, 'open')) . '</a></p></div></div>';
     if (mail_queue((string) $u['email'], (string) $u['first_name'], 'WDOS: ' . mb_substr($head, 0, 170), $html)) after_response(fn() => mail_drain(6));
   }
+}
+
+/* v109.133: HQ schedules one follow-up of an item for a set time ("remind everyone who has not seen it on Christmas Day at 10:00").
+ * Kept in app_settings as eng_followup_<kind>_<id> = {"at":"Y-m-d H:i:s" UTC,"by":id,"done":null|time}. From that time, for 14 hours,
+ * each 5-minute run reminds up to 300 people who have not seen it and for whom it is daytime; then it is done. */
+function eng_hq_followup_get(string $kind, int $ref): ?array { $v = function_exists('setting') ? setting("eng_followup_{$kind}_{$ref}") : ''; return $v !== '' ? (json_decode($v, true) ?: null) : null; }
+function eng_hq_followup_set(string $kind, int $ref, ?array $f): void { if (!function_exists('set_setting')) return; $f === null ? q('DELETE FROM app_settings WHERE k=?', ["eng_followup_{$kind}_{$ref}"]) : set_setting("eng_followup_{$kind}_{$ref}", json_encode($f)); }
+function eng_hq_followups(array &$done): void {
+  try {
+    foreach (rows("SELECT k, v FROM app_settings WHERE k LIKE 'eng\\_followup\\_%'") as $r) {
+      if (!preg_match('/^eng_followup_(announcement|minutes)_(\d+)$/', (string) $r['k'], $m)) continue;
+      $f = json_decode((string) $r['v'], true); if (!is_array($f) || !empty($f['done'])) continue;
+      $at = strtotime(($f['at'] ?? '') . ' UTC'); if (!$at || time() < $at) continue;
+      $n = time() < $at + 14 * 3600 ? eng_remind($m[1], (int) $m[2], 4, 300) : 0;
+      $f['sent'] = (int) ($f['sent'] ?? 0) + $n;
+      $goalSql = ENG_SEEN_SQL;
+      $left = (int) val("SELECT COUNT(*) FROM eng_recipients r JOIN users u ON u.id=r.user_id WHERE r.kind=? AND r.ref_id=? AND u.status='active' AND NOT ($goalSql)
+                         AND NOT EXISTS (SELECT 1 FROM eng_events e4 WHERE e4.kind=r.kind AND e4.ref_id=r.ref_id AND e4.user_id=r.user_id AND e4.event='reminded' AND e4.detail='4')", [$m[1], (int) $m[2]]);
+      if ($left === 0 || time() >= $at + 14 * 3600) $f['done'] = now();
+      eng_hq_followup_set($m[1], (int) $m[2], $f);
+      if ($n) $done['eng_hq_followup_' . $m[2]] = $n . ' followed up';
+    }
+  } catch (PDOException $e) { error_log('[wdos hq follow-up] ' . $e->getMessage()); }
 }
