@@ -61,6 +61,10 @@ try:
   o=requests.Session(); o.headers.update(H); chk('someone signed out cannot load the video', o.get(B+f'/ann/videos/{vi}/stream').status_code in (401,403))
   lw.post(B+'/announcements/seen',json={'ids':[aid]}); lw.post(B+f'/announcements/{aid}/track',json={'event':'video_start'})
   sm=s.get(B+f'/hq/engagement/announcement/{aid}').json()['summary']; chk('seeing it in WDOS is counted', sm.get('seen',0)>=1, sm)
+  sql("delete from app_settings where k='brevo_credits_cache'")
+  pv=s.post(B+'/hq/announcements/preview',json={'title':'x','body':'x','groups':['envoys']}).json()
+  chk('the email allowance is the real one, not a stale monthly count (no false "no credits")', pv.get('email_credits_left',0)>0, pv)
+  chk('nobody in this message was marked "no credits"', sql(f"select count(*) from eng_recipients where kind='announcement' and ref_id={aid} and email_status='no_credits'")=='0')
   chk('WDOS reports build v109.132', requests.get(B+'/config').json().get('build')=='v109.132')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)

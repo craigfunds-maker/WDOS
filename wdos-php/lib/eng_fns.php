@@ -54,8 +54,27 @@ function eng_event(string $kind, int $ref, int $uid, string $event, string $deta
 
 /* ---- email: each person in her language, with links that tell HQ she opened it ---- */
 function eng_mail_left(): int {
+  // v109.132: the real allowance, as Brevo reports it (cached 10 minutes). The old count of every row queued this month, failures
+  // included, said 0 while Brevo still had thousands of sends, so a broadcast would have been marked "no credits" and never emailed.
+  $real = eng_brevo_credits(); if ($real !== null) return max(0, $real - (int) val("SELECT COUNT(*) FROM mail_outbox WHERE status IN ('queued','sending')"));
   $budget = (int) (cfg('MAIL_MONTHLY_BUDGET') ?: 4500);
-  return max(0, $budget - (int) val('SELECT COUNT(*) FROM mail_outbox WHERE created_at >= ?', [gmdate('Y-m-01 00:00:00')]));
+  return max(0, $budget - (int) val("SELECT COUNT(*) FROM mail_outbox WHERE created_at >= ? AND status IN ('sent','queued','sending')", [gmdate('Y-m-01 00:00:00')]));
+}
+/** Sends left on the Brevo account (all send-limit plans), or null when Brevo cannot be asked. */
+function eng_brevo_credits(): ?int {
+  static $memo = false; if ($memo !== false) return $memo;
+  $key = (string) cfg('BREVO_API_KEY'); if ($key === '') return $memo = null;
+  $c = function_exists('setting') ? setting('brevo_credits_cache') : '';
+  if ($c !== '' && ($j = json_decode($c, true)) && ($j['at'] ?? 0) > time() - 600) return $memo = (int) $j['n'];
+  $url = preg_replace('#/smtp/email$#', '/account', (string) cfg('BREVO_API_URL', 'https://api.brevo.com/v3/smtp/email')) ?: 'https://api.brevo.com/v3/account';
+  $ch = curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_HTTPHEADER => ['api-key: ' . $key, 'Accept: application/json']]);
+  $raw = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  $j = $code === 200 && is_string($raw) ? json_decode($raw, true) : null;
+  if (!is_array($j) || !isset($j['plan']) || !is_array($j['plan'])) return $memo = null;
+  $n = 0; $any = false; foreach ($j['plan'] as $pl) if (($pl['creditsType'] ?? '') === 'sendLimit') { $n += (int) ($pl['credits'] ?? 0); $any = true; }
+  if (!$any) return $memo = null;
+  if (function_exists('set_setting')) set_setting('brevo_credits_cache', json_encode(['at' => time(), 'n' => $n]));
+  return $memo = $n;
 }
 function eng_link(string $token): string { return app_origin() . '/api/t/c/' . $token; }
 function eng_pixel(string $token): string { return '<img src="' . app_origin() . '/api/t/o/' . $token . '.gif" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px">'; }
@@ -81,7 +100,7 @@ function eng_mail_all(string $kind, int $ref, array $texts, string $button, stri
                   FROM eng_recipients r JOIN users u ON u.id=r.user_id WHERE r.kind=? AND r.ref_id=? AND r.email_status='' AND u.status='active' ORDER BY leader DESC, r.user_id LIMIT 20000", [$kind, $ref]);
   foreach ($people as $p) {
     $uid = (int) $p['user_id']; $email = (string) $p['email'];
-    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || preg_match('/\.(invalid)$/i', $email)) { q("UPDATE eng_recipients SET email_status='no_email' WHERE kind=? AND ref_id=? AND user_id=?", [$kind, $ref, $uid]); continue; }
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || preg_match('/\.(invalid|test|local|example)$/i', $email)) { q("UPDATE eng_recipients SET email_status='no_email' WHERE kind=? AND ref_id=? AND user_id=?", [$kind, $ref, $uid]); continue; }
     if ($n >= $left) { q("UPDATE eng_recipients SET email_status='no_credits' WHERE kind=? AND ref_id=? AND user_id=?", [$kind, $ref, $uid]); continue; }
     $html = eng_mail_html($p, $texts, $button, $prefix);
     $first = (string) ($texts[eng_first_lang($p)][0] ?? $texts['en'][0] ?? '');

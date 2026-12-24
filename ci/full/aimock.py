@@ -32,6 +32,7 @@ class H(BaseHTTPRequestHandler):
             st=self.brevo_state(); ev='hardBounces' if 'hardBounces' in self.path else 'softBounces'
             why=st.get('reasons',{})      # v109.98: the provider's answer for a bounce ("550 5.1.1 ... does not exist")
             return self.bj(200,{'events':[{'email':e,'event':ev,'reason':why.get(e,'')} for e in st.get(ev,[])]})
+        if self.path.startswith('/v3/account'): return self.bj(200,{'plan':[{'type':'payAsYouGo','credits':0,'creditsType':'sendLimit'},{'type':'subscription','credits':3021,'creditsType':'sendLimit'}]})
         return self.bj(404,{'message':'not found'})
     def do_DELETE(self):
         if '/v3/smtp/blockedContacts/' in self.path:
