@@ -131,7 +131,7 @@ try:
   chk('a test import onboards a test account', sql(f"select is_demo from users where id={tu}")=='1')
   r=hq.post(B+f'/hq/intakes/{ti}/delete',json={}); chk('deleting the test form also deletes the test account it made', r.ok and sql(f"select count(*) from users where id={tu} and email='testa.{X}@example.org' and erased_at is null")=='0', r.text)
   # ---- the page loads
-  chk('WDOS reports build v109.130', requests.get(B+'/config').json().get('build')=='v109.131')
+  chk('WDOS reports build v109.130', requests.get(B+'/config').json().get('build')=='v109.132')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)

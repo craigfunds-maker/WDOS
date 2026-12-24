@@ -216,7 +216,7 @@ try:
   # the new pages load and pass the syntax check
   for pth in ['/js/pages/watch.js','/js/pages/campaigns.js','/js/annplus.js','/js/pages/engagement.js']:
     rr=requests.get(O+pth); chk(f'{pth} is served', rr.ok and len(rr.text)>2000)
-  chk('the build is current', requests.get(B+'/config').json()['build']=='v109.131')
+  chk('the build is current', requests.get(B+'/config').json()['build']=='v109.132')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)

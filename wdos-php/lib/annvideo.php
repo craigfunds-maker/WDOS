@@ -63,8 +63,13 @@ route('POST', '/hq/ann/videos/(\d+)/sound', function ($id) {
 route('POST', '/hq/ann/videos/(\d+)/subs', function ($id) {
   require_hq(); $v = av_get((int) $id); $cues = av_parse_subs(mb_substr((string) (body()['text'] ?? ''), 0, 2000000));
   if (!$cues) fail(422, 'No timed lines were found. Give an .srt or .vtt subtitles file.', 'subs');
-  q('DELETE FROM ann_video_cues WHERE video_id=?', [(int) $id]);
-  av_store_cues((int) $id, (string) $v['speech_lang'], $cues); q("UPDATE ann_videos SET captions='ready' WHERE id=?", [(int) $id]);
+  // v109.132: HQ may also give the subtitles of another language (a human translation); WDOS then does not machine-translate that one
+  $lang = (string) (body()['lang'] ?? ''); if ($lang === '' || $lang === (string) $v['speech_lang']) $lang = (string) $v['speech_lang'];
+  elseif (!in_array($lang, array_merge(['en'], NOTE_LANGS), true)) fail(422, 'Choose a language.', 'lang');
+  if ($lang === (string) $v['speech_lang']) q('DELETE FROM ann_video_cues WHERE video_id=?', [(int) $id]);
+  else { if (!val('SELECT 1 FROM ann_video_cues WHERE video_id=? AND lang=? LIMIT 1', [(int) $id, (string) $v['speech_lang']])) fail(409, 'Give the subtitles of the spoken language first.', 'speech_first');
+    q('DELETE FROM ann_video_cues WHERE video_id=? AND lang=?', [(int) $id, $lang]); }
+  av_store_cues((int) $id, $lang, $cues); q("UPDATE ann_videos SET captions='ready' WHERE id=?", [(int) $id]);
   return ['ok' => true, 'video' => av_shape(av_get((int) $id))];
 });
 /** Captions finished, or removed. */

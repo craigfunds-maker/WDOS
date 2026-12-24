@@ -102,7 +102,7 @@ try:
   o=hq.get(B+f'/hq/placement/{gr}').json()
   chk('diaspora: no state seats are offered; one level below the country is her city', not any(x['position'].startswith('state') for x in o['options']) and any(x['position']=='city_coordinator' for x in o['options']), [x['title'] for x in o['options']])
   chk('diaspora: the Country Administrative Secretary seat is offered', any(x['position']=='country_secretary' for x in o['options']))
-  chk('WDOS reports build v109.131', requests.get(B+'/config').json().get('build')=='v109.131')
+  chk('WDOS reports build v109.131', requests.get(B+'/config').json().get('build')=='v109.132')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)
