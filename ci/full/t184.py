@@ -37,7 +37,7 @@ try:
   for l in ['en','fr','pt','ar','sw']: r=s.post(B+f'/hq/ann/videos/{vi}/subs',json={'text':vt(l),'lang':l}); assert r.ok, r.text
   chk('all five languages hold 20 captions each', sql(f"select group_concat(concat(lang,':',n) order by lang) from (select lang,count(*) n from ann_video_cues where video_id={vi} group by lang) x")=='ar:20,en:20,fr:20,pt:20,sw:20')
   r=s.post(B+f'/hq/ann/videos/{vi}/subs',json={'text':vt('en')}); chk('giving the English again keeps only English (start over)', sql(f"select count(distinct lang) from ann_video_cues where video_id={vi}")=='1')
-  for l in ['fr','pt','ar','sw']: s.post(B+f'/hq/ann/videos/{vi}/subs',json={'text':vt(l),'lang':l})
+  for l in ['fr','pt','ar','sw']: s.post(B+f'/hq/ann/videos/{vi}/subs',json={'text':vt(l),'lang':l,'burned':True})
   r=s.post(B+f'/hq/ann/videos/{vi}/translate',json={'lang':'fr'}); chk('machine translation does not replace a human translation', r.ok and r.json().get('left')==0 and 'Ce Noël' in sql(f"select text from ann_video_cues where video_id={vi} and lang='fr' and seq=0"), r.text)
   TX={'fr':{'title':'Un message de Noël de notre Fondatrice','body':'Regardez-le ici.'},'pt':{'title':'Uma mensagem de Natal da nossa Fundadora','body':'Veja-a aqui.'},'ar':{'title':'رسالة عيد الميلاد من مؤسِّستنا','body':'شاهدوها هنا.'},'sw':{'title':'Ujumbe wa Krismasi kutoka kwa Mwanzilishi wetu','body':'Utazame hapa.'}}
   p=logpos()
@@ -58,6 +58,13 @@ try:
   sql(f"update users set password_hash='{subprocess.run(['php','-r','echo password_hash(\"pw-12345678\",PASSWORD_DEFAULT);'],capture_output=True,text=True).stdout}' where id={P['Lw'][0]}"); sql("delete from login_attempts")
   lw.post(B+'/auth/login',json={'email':P['Lw'][1],'password':'pw-12345678'})
   c=lw.get(B+f'/ann/videos/{vi}/captions/fr.vtt'); chk('she can load the French captions', c.ok and 'Ce Noël' in c.text, c.status_code)
+  chk('they show at the top, clear of the captions and name already in the picture', 'line:6%' in c.text, c.text[:120])
+  def item(sess): return next((x for x in sess.get(B+'/announcements').json().get('items',[]) if x.get('id')==aid), {})
+  sql(f"update users set lang='en', country_code='GB' where id={P['Mw'][0]}"); sql(f"update users set password_hash=(select password_hash from (select password_hash from users where id={P['Lw'][0]}) x) where id={P['Mw'][0]}"); sql("delete from login_attempts")
+  ev=requests.Session(); ev.headers.update(H); ev.post(B+'/auth/login',json={'email':P['Mw'][1],'password':'pw-12345678'})
+  vv=item(ev).get('video') or {}
+  chk('an English viewer sees no duplicate captions by default (they are in the picture)', vv.get('caption_default') is None and vv.get('captions_top') is True, vv)
+  chk('a French viewer gets French captions by default', (item(lw).get('video') or {}).get('caption_default')=='fr', item(lw).get('video'))
   o=requests.Session(); o.headers.update(H); chk('someone signed out cannot load the video', o.get(B+f'/ann/videos/{vi}/stream').status_code in (401,403))
   lw.post(B+'/announcements/seen',json={'ids':[aid]}); lw.post(B+f'/announcements/{aid}/track',json={'event':'video_start'})
   sm=s.get(B+f'/hq/engagement/announcement/{aid}').json()['summary']; chk('seeing it in WDOS is counted', sm.get('seen',0)>=1, sm)

@@ -136,7 +136,10 @@ function ann_extras(array $u, int $annId): array {
     if ($v) {
       $s = av_shape($v); $have = array_column($s['caption_langs'], 'lang');
       $pick = null; foreach ($mine as $l) if (in_array($l, $have, true)) { $pick = $l; break; }
-      $s['caption_default'] = $pick ?? ($have ? $v['speech_lang'] : null); $s['poster_url'] = $s['poster'] ? '/api/ann/videos/' . (int) $v['id'] . '/poster' : null;
+      $s['caption_default'] = $pick ?? ($have ? $v['speech_lang'] : null);
+      $burned = function_exists('setting') && setting('av_burned_' . (int) $v['id']) === '1';      // v109.132: its own captions are in the picture
+      if ($burned && $s['caption_default'] === $v['speech_lang']) $s['caption_default'] = null;
+      $s['captions_top'] = $burned; $s['poster_url'] = $s['poster'] ? '/api/ann/videos/' . (int) $v['id'] . '/poster' : null;
       if (($vt = ann_item_text('video', (int) $v['id'], $lang)) && trim((string) ($vt['title'] ?? '')) !== '') $s['title'] = (string) $vt['title'];
       $out['video'] = $s;
     }

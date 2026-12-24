@@ -70,6 +70,7 @@ route('POST', '/hq/ann/videos/(\d+)/subs', function ($id) {
   else { if (!val('SELECT 1 FROM ann_video_cues WHERE video_id=? AND lang=? LIMIT 1', [(int) $id, (string) $v['speech_lang']])) fail(409, 'Give the subtitles of the spoken language first.', 'speech_first');
     q('DELETE FROM ann_video_cues WHERE video_id=? AND lang=?', [(int) $id, $lang]); }
   av_store_cues((int) $id, $lang, $cues); q("UPDATE ann_videos SET captions='ready' WHERE id=?", [(int) $id]);
+  if (array_key_exists('burned', body()) && function_exists('set_setting')) set_setting('av_burned_' . (int) $id, !empty(body()['burned']) ? '1' : '0');      // its spoken-language captions are already in the picture
   return ['ok' => true, 'video' => av_shape(av_get((int) $id))];
 });
 /** Captions finished, or removed. */

@@ -99,9 +99,9 @@ function av_parse_subs(string $raw): array {
 }
 function av_vtt(int $vid, string $lang): string {
   $f = fn(int $ms) => sprintf('%02d:%02d:%02d.%03d', intdiv($ms, 3600000), intdiv($ms, 60000) % 60, intdiv($ms, 1000) % 60, $ms % 1000);
-  $o = "WEBVTT\n\n";
+  $o = "WEBVTT\n\n"; $top = function_exists('setting') && setting('av_burned_' . $vid) === '1' ? ' line:6% position:50% align:center' : '';      // v109.132: above the picture's own captions
   foreach (rows('SELECT start_ms, end_ms, text FROM ann_video_cues WHERE video_id=? AND lang=? ORDER BY seq', [$vid, $lang]) as $c)
-    $o .= $f((int) $c['start_ms']) . ' --> ' . $f((int) $c['end_ms']) . "\n" . str_replace('-->', '->', (string) $c['text']) . "\n\n";
+    $o .= $f((int) $c['start_ms']) . ' --> ' . $f((int) $c['end_ms']) . $top . "\n" . str_replace('-->', '->', (string) $c['text']) . "\n\n";
   return $o;
 }
 /** Translate the next caption lines into $lang (up to $max lines, in batches of 40). Returns how many lines are still to do, or -1 when AI is unavailable. */
