@@ -19,6 +19,7 @@ const NOTIFY_KINDS = [
   'birthday'     => 'Birthday greetings',
   'reminder'     => 'Reminders',
   'digest'       => 'Daily HQ summary',
+  'room'         => 'Group chats (country and region rooms)',
 ];
 
 function notify_prefs(int $userId): array {

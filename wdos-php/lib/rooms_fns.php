@@ -71,3 +71,89 @@ function rm_file_ok(array $u, int $msgId): bool {
   if (!$m) return false; $n = json_decode((string) $m['room_place'], true); if (!is_array($n)) return false;
   return rm_can($u, (string) $m['room_net'], $n + ['chapter' => 0]);
 }
+
+/* ---- v109.134: WhatsApp-style group features (Azeez, 27 Dec 2026). Instant phone alerts for every message, replies, @mentions,
+ * pins, polls, voice notes (audio files), "seen by", who may post (open / announce / locked), mutes and reports. HQ sees every room. */
+const ROOM_MODES = ['open', 'announce', 'locked'];
+const ROOM_MAX_PINS = 5;
+const ROOM_FILE_WORDS = ['en' => 'Sent a file or voice note', 'fr' => 'A envoyé un fichier ou une note vocale', 'pt' => 'Enviou um ficheiro ou nota de voz', 'ar' => 'أرسلت ملفًا أو رسالة صوتية', 'sw' => 'Ametuma faili au ujumbe wa sauti'];
+const ROOM_POLL_WORDS = ['en' => 'Poll', 'fr' => 'Sondage', 'pt' => 'Votação', 'ar' => 'استطلاع', 'sw' => 'Kura'];
+const ROOM_MENTION_WORDS = ['en' => 'mentioned you in', 'fr' => 'vous a mentionnée dans', 'pt' => 'mencionou você em', 'ar' => 'أشارت إليكِ في', 'sw' => 'amekutaja katika'];
+function rm_url(string $net, array $n): string {
+  $q = ['network=' . $net]; foreach (['cc', 'state', 'lga', 'comm'] as $k) if (($n[$k] ?? '') !== '') $q[] = $k . '=' . rawurlencode((string) $n[$k]);
+  return '#/rooms/r?' . implode('&', $q);
+}
+function rm_mode(string $k): string { try { $m = val('SELECT mode FROM room_settings WHERE room=?', [$k]); } catch (PDOException $e) { $m = null; } return in_array($m, ROOM_MODES, true) ? (string) $m : 'open'; }
+function rm_muted_until(string $k, int $uid): ?string { try { $t = val('SELECT until_at FROM room_mutes WHERE room=? AND user_id=? AND until_at>?', [$k, $uid, now()]); } catch (PDOException $e) { return null; } return $t ? (string) $t : null; }
+/** Why she may not post here right now, or null. HQ may always post. */
+function rm_post_block(array $u, string $net, array $n): ?array {
+  if (is_hq($u)) return null; $k = rm_key($net, $n); $mode = rm_mode($k);
+  if ($mode === 'locked') return [423, 'WODDI HQ has paused posting in this room for now. You can still read it.', 'locked'];
+  if ($mode === 'announce' && !rm_moderator($u, $net, $n)) return [403, 'For now only the leaders of this room post here. You can read, vote and react.', 'announce'];
+  if ($t = rm_muted_until($k, (int) $u['id'])) return [403, 'You cannot post in this room until ' . $t . ' (UTC).', 'muted'];
+  return null;
+}
+function rm_post_check(array $u, string $net, array $n): void { if ($b = rm_post_block($u, $net, $n)) fail($b[0], $b[1], $b[2]); }
+/** The room of a message, as [net, place, key], or a 404. */
+function rm_of_msg(int $id): array {
+  $m = row('SELECT * FROM room_msgs WHERE id=? AND hidden_at IS NULL', [$id]); if (!$m) fail(404, 'That message was not found.', 'not_found');
+  $n = (json_decode((string) $m['room_place'], true) ?: []) + ['cc' => '', 'state' => '', 'lga' => '', 'comm' => '', 'chapter' => 0];
+  return [$m, (string) $m['room_net'], $n, (string) $m['room']];
+}
+/** Mentions sent with a message: only people in the room count. */
+function rm_clean_mentions($ids, string $net, array $n): array {
+  if (!is_array($ids) || !$ids) return [];
+  $in = array_column(rm_members($net, $n), 'id'); $out = [];
+  foreach (array_slice($ids, 0, 20) as $i) if (in_array((int) $i, $in, true)) $out[] = (int) $i;
+  return array_values(array_unique($out));
+}
+/** Every leader in the room is alerted at once: an in-app notice (one per room, kept fresh, not a flood) and a phone alert sent now,
+ * day or night, that replaces the last one from the same room. Someone reading the room right now is not buzzed. A person mentioned
+ * gets her own alert. A person who turned room alerts off in her settings keeps that choice, except when she is mentioned. */
+function rm_alert(array $u, string $net, array $n, int $msgId, string $text, array $mentions = [], bool $isPoll = false): int {
+  $k = rm_key($net, $n); $url = rm_url($net, $n); $place = lm_place_name($n); $who = work_name($u); $pushed = 0;
+  $busy = []; try { foreach (rows('SELECT user_id FROM room_reads WHERE room=? AND active_at>?', [$k, gmdate('Y-m-d H:i:s', time() - 20)]) as $r) $busy[(int) $r['user_id']] = 1; } catch (PDOException $e) { }
+  $text = trim(preg_replace('/\s+/u', ' ', $text));      // words, not emoji: some databases keep only three-byte characters
+  $tag = 'room-' . substr(md5($k), 0, 12);
+  foreach (rm_members($net, $n) as $m) {
+    $uid = (int) $m['id']; if ($uid === (int) $u['id']) continue;
+    $men = in_array($uid, $mentions, true); if (isset($busy[$uid]) && !$men) continue;
+    $lang = (string) (val('SELECT lang FROM users WHERE id=?', [$uid]) ?: 'en');
+    $title = $men ? $who . ' ' . (ROOM_MENTION_WORDS[$lang] ?? ROOM_MENTION_WORDS['en']) . ' ' . $place . ' (' . $net . ')' : $who . ' · ' . $place . ' (' . $net . ')';
+    $body = mb_substr($isPoll ? (ROOM_POLL_WORDS[$lang] ?? ROOM_POLL_WORDS['en']) . ': ' . $text : ($text !== '' ? $text : (ROOM_FILE_WORDS[$lang] ?? ROOM_FILE_WORDS['en'])), 0, 200);
+    $p = notify_prefs($uid)['room'] ?? ['in_app' => true, 'push' => true];
+    if ($p['in_app'] || $men) {
+      $nid = $men ? null : val("SELECT id FROM notifications WHERE user_id=? AND kind='room' AND url=? AND read_at IS NULL AND created_at>? ORDER BY id DESC LIMIT 1", [$uid, $url, gmdate('Y-m-d H:i:s', time() - 6 * 3600)]);
+      if ($nid) q('UPDATE notifications SET title=?, body=?, created_at=? WHERE id=?', [mb_substr($title, 0, 160), $body, now(), (int) $nid]);
+      else ins("INSERT INTO notifications (user_id,kind,title,body,url,created_at) VALUES (?,'room',?,?,?,?)", [$uid, mb_substr($title, 0, 160), $body, $url, now()]);
+    }
+    if ($p['push'] || $men) {
+      $payload = json_encode(['title' => mb_substr($title, 0, 110), 'body' => $body, 'url' => $url, 'kind' => 'room', 'id' => $men ? 'mention-' . $msgId : $tag], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+      $pushed += q('INSERT INTO push_outbox (subscription_id,payload,created_at) SELECT id, ?, ? FROM push_subscriptions WHERE user_id=?', [$payload, now(), $uid])->rowCount();
+    }
+  }
+  if ($pushed) after_response(fn() => push_drain(80));
+  return $pushed;
+}
+/** A poll's choices, counts and her own vote. */
+function rm_poll(array $m, int $me): ?array {
+  if ($m['kind'] !== 'poll') return null; $opts = json_decode((string) ($m['options'] ?? ''), true); if (!is_array($opts)) $opts = [];
+  $c = array_fill(0, count($opts), 0); $mine = null;
+  foreach (rows('SELECT user_id, opt FROM room_votes WHERE msg_id=?', [(int) $m['id']]) as $v) { if (isset($c[(int) $v['opt']])) $c[(int) $v['opt']]++; if ((int) $v['user_id'] === $me) $mine = (int) $v['opt']; }
+  return ['options' => array_values($opts), 'counts' => $c, 'total' => array_sum($c), 'mine' => $mine];
+}
+/** What changes on older messages while she watches: pins, polls, "seen by" on her own messages, the room's posting rule. */
+function rm_state(array $u, string $net, array $n): array {
+  $k = rm_key($net, $n); $me = (int) $u['id']; $mod = rm_moderator($u, $net, $n);
+  $pins = array_map(fn($p) => ['id' => (int) $p['id'], 'text' => mb_substr($p['kind'] === 'poll' ? '📊 ' . $p['body'] : ($p['body'] !== '' ? $p['body'] : '📎'), 0, 140), 'by' => $p['first_name']],
+    rows("SELECT m.id, m.kind, m.body, u.first_name FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.room=? AND m.pinned_at IS NOT NULL AND m.hidden_at IS NULL ORDER BY m.pinned_at DESC LIMIT " . ROOM_MAX_PINS, [$k]));
+  $polls = []; foreach (rows("SELECT * FROM room_msgs WHERE room=? AND kind='poll' AND hidden_at IS NULL ORDER BY id DESC LIMIT 30", [$k]) as $p) $polls[(int) $p['id']] = rm_poll($p, $me);
+  $memberIds = array_column(rm_members($net, $n), 'id'); $reads = [];
+  foreach (rows('SELECT user_id, last_id FROM room_reads WHERE room=?', [$k]) as $r) if ((int) $r['user_id'] !== $me && in_array((int) $r['user_id'], $memberIds, true)) $reads[] = (int) $r['last_id'];
+  $seen = []; foreach (rows("SELECT id FROM room_msgs WHERE room=? AND user_id=? AND kind IN ('chat','poll') AND hidden_at IS NULL ORDER BY id DESC LIMIT 30", [$k, $me]) as $r) { $id = (int) $r['id']; $seen[$id] = count(array_filter($reads, fn($l) => $l >= $id)); }
+  $block = rm_post_block($u, $net, $n);
+  $o = ['pins' => $pins, 'polls' => (object) $polls, 'seen' => (object) $seen, 'of' => max(0, count(array_diff($memberIds, [$me]))), 'mode' => rm_mode($k),
+    'can_post' => $block === null, 'why_not' => $block ? $block[1] : '', 'muted_until' => rm_muted_until($k, $me), 'can_moderate' => $mod];
+  if ($mod) { try { $o['open_reports'] = (int) val("SELECT COUNT(*) FROM room_reports WHERE room=? AND status='open'", [$k]); } catch (PDOException $e) { $o['open_reports'] = 0; } }
+  return $o;
+}

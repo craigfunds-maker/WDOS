@@ -55,7 +55,7 @@ lst=sc.get(B+'/rooms').json()['rooms']; ak_room=[x for x in lst if x['name']=='A
 chk('her room list shows the last message', ak_room['last'] and ak_room['last']['by']=='Rlga', ak_room)
 # forum
 r=sc.post(B+'/rooms/forum',json={**AK,'title':'December outreach plan','body':'Share your LGA plans here.'}); chk('the State Coordinator starts a forum topic', r.ok, r.text); tid=r.json()['id']
-chk('every leader in the region is told, not the writer', sql(f"select count(*) from notifications where kind='room' and user_id={lg_id}")=='1' and sql(f"select count(*) from notifications where kind='room' and user_id={sc_id}")=='0')
+chk('every leader in the region is told, not the writer', sql(f"select count(*) from notifications where kind='room' and user_id={lg_id} and title like '%ew topic in%'")=='1' and sql(f"select count(*) from notifications where kind='room' and user_id={sc_id} and title like '%ew topic in%'")=='0')
 r=lg.post(B+f'/rooms/topic/{tid}/reply',json={'body':'Uyo plan attached','files':[f['id']]}); chk('the LGA Coordinator replies with a document', r.ok, r.text)
 t=sc.get(B+f'/rooms/topic/{tid}').json(); chk('the topic shows the reply and its file', len(t['replies'])==1 and t['replies'][0]['files'] and t['topic']['replies']==1, t)
 chk('a leader of another state cannot read the topic', ls.get(B+f'/rooms/topic/{tid}').status_code==403)

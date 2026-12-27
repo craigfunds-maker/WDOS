@@ -1056,3 +1056,27 @@ a,button,label,select,input,textarea,summary,[role=button]{touch-action:manipula
 .annfile{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--raised)} .annfile .grow{flex:1;min-width:160px} .annfile b{display:block;font-weight:600;word-break:break-word} .annfile small{display:block}
 .annfile__ic{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);flex:none}
 .doc__tbl{overflow-x:auto;margin:10px 0} .doc img{max-width:100%;height:auto} .doc ul,.doc ol{padding-left:1.4em}
+/* v109.134: WhatsApp-style group features in region rooms */
+.rm-msg.is-mentioned .rm-bubble{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
+.rm-msg.is-flash .rm-bubble{outline:2px solid var(--brand);outline-offset:2px}
+.rm-quote{display:grid;gap:2px;text-align:start;border:0;border-inline-start:3px solid var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent);border-radius:8px;padding:6px 8px;font:inherit;color:inherit;cursor:pointer;max-width:100%}
+.rm-quote span{color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.rm-acts{display:flex;gap:2px;flex-wrap:wrap;margin-inline-start:-8px} .rm-acts .btn--s{padding:2px 8px;min-height:28px;font-size:12.5px}
+.rm-seen{font-size:12px} .rm-pinmark{font-size:12px;color:var(--brand)} .rm-pinmark[hidden]{display:none}
+.rm-pins{display:grid;gap:4px} .rm-pins[hidden]{display:none}
+.rm-pin{display:flex;gap:8px;align-items:center;text-align:start;border:1px solid var(--line-soft);background:var(--raised);border-radius:10px;padding:8px 10px;font:inherit;color:inherit;cursor:pointer}
+.rm-pin span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-poll{display:grid;gap:6px;min-width:min(320px,70vw)}
+.rm-opt{position:relative;display:flex;justify-content:space-between;gap:10px;border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px;background:var(--surface);font:inherit;color:inherit;cursor:pointer;overflow:hidden;text-align:start}
+.rm-opt.is-mine{border-color:var(--brand);font-weight:600} .rm-opt__bar{position:absolute;inset-block:0;inset-inline-start:0;background:color-mix(in srgb,var(--brand) 16%,transparent);z-index:0}
+.rm-opt__t,.rm-opt__n{position:relative;z-index:1} .rm-opt__n{color:var(--ink-3);font-size:12.5px;white-space:nowrap}
+.rm-inline{display:grid;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:12px;background:var(--raised)} .rm-inline[hidden]{display:none}
+.rm-replybar{display:flex;gap:8px;align-items:center;padding:6px 10px;border-inline-start:3px solid var(--brand);background:var(--raised);border-radius:8px} .rm-replybar[hidden]{display:none}
+.rm-replybar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .rm-tools .btn.is-rec{background:var(--bad,#c62828);color:#fff}
+.rm-rule{padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--brand) 8%,transparent);font-size:14px} .rm-rule[hidden]{display:none}
+.rm-modeline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:grid;gap:2px;padding:12px 14px;border:1px solid var(--line-soft);border-radius:12px;background:var(--raised)} .stat__n{font-size:26px;line-height:1.1}
+.rm-chat.no-post .rm-replybtn{display:none} .rm-pinmark{display:inline-flex;gap:3px;align-items:center;vertical-align:middle}
+.rm-pin{width:100%;min-width:0;overflow:hidden} .rm-pin svg{flex:none} .rm-pins{min-width:0}
