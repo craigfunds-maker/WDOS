@@ -1,0 +1,34 @@
+#!/bin/bash
+cd /home/woddicrm || exit 1; [ -f rel135.done ] && exit 0
+ROOT=/home/woddicrm/public_html; [ -f "$ROOT/api/index.php" ] || { echo "site root not found"; exit 2; }
+mkdir -p rel135-backup rel135-new; ok=1
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/migrations/078_room_members.sql' -o rel135-new/migrations_078_room_members.sql; [ "$(stat -c%s rel135-new/migrations_078_room_members.sql 2>/dev/null)" = '1068' ] || { echo 'bad size migrations/078_room_members.sql'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/assets/css/app.css' -o rel135-new/assets_css_app.css; [ "$(stat -c%s rel135-new/assets_css_app.css 2>/dev/null)" = '163869' ] || { echo 'bad size assets/css/app.css'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/assets/i18n/ar.json' -o rel135-new/assets_i18n_ar.json; [ "$(stat -c%s rel135-new/assets_i18n_ar.json 2>/dev/null)" = '555094' ] || { echo 'bad size assets/i18n/ar.json'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/assets/i18n/fr.json' -o rel135-new/assets_i18n_fr.json; [ "$(stat -c%s rel135-new/assets_i18n_fr.json 2>/dev/null)" = '497158' ] || { echo 'bad size assets/i18n/fr.json'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/assets/i18n/pt.json' -o rel135-new/assets_i18n_pt.json; [ "$(stat -c%s rel135-new/assets_i18n_pt.json 2>/dev/null)" = '473210' ] || { echo 'bad size assets/i18n/pt.json'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/assets/i18n/sw.json' -o rel135-new/assets_i18n_sw.json; [ "$(stat -c%s rel135-new/assets_i18n_sw.json 2>/dev/null)" = '463829' ] || { echo 'bad size assets/i18n/sw.json'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/js/pages/rooms.js' -o rel135-new/js_pages_rooms.js; [ "$(stat -c%s rel135-new/js_pages_rooms.js 2>/dev/null)" = '61372' ] || { echo 'bad size js/pages/rooms.js'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/js/ui.js' -o rel135-new/js_ui.js; [ "$(stat -c%s rel135-new/js_ui.js 2>/dev/null)" = '46791' ] || { echo 'bad size js/ui.js'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/lib/followup_fns.php' -o rel135-new/lib_followup_fns.php; [ "$(stat -c%s rel135-new/lib_followup_fns.php 2>/dev/null)" = '14066' ] || { echo 'bad size lib/followup_fns.php'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/lib/rooms.php' -o rel135-new/lib_rooms.php; [ "$(stat -c%s rel135-new/lib_rooms.php 2>/dev/null)" = '36348' ] || { echo 'bad size lib/rooms.php'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/lib/rooms_fns.php' -o rel135-new/lib_rooms_fns.php; [ "$(stat -c%s rel135-new/lib_rooms_fns.php 2>/dev/null)" = '23682' ] || { echo 'bad size lib/rooms_fns.php'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/js/app.js' -o rel135-new/js_app.js; [ "$(stat -c%s rel135-new/js_app.js 2>/dev/null)" = '53149' ] || { echo 'bad size js/app.js'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/sw.js' -o rel135-new/sw.js; [ "$(stat -c%s rel135-new/sw.js 2>/dev/null)" = '5923' ] || { echo 'bad size sw.js'; ok=0; }
+curl -fsSL 'https://raw.githubusercontent.com/craigfunds-maker/WDOS/5cd56ad8524f29aca4d975b4dc2252f024cc0f3b/wdos-php/lib/core.php' -o rel135-new/lib_core.php; [ "$(stat -c%s rel135-new/lib_core.php 2>/dev/null)" = '14878' ] || { echo 'bad size lib/core.php'; ok=0; }
+[ $ok = 1 ] || { echo "download failed, nothing changed"; exit 3; }
+mkdir -p "$ROOT/migrations"; [ -f "$ROOT/migrations/078_room_members.sql" ] && cp -p "$ROOT/migrations/078_room_members.sql" rel135-backup/migrations_078_room_members.sql; cp rel135-new/migrations_078_room_members.sql "$ROOT/migrations/078_room_members.sql"
+mkdir -p "$ROOT/assets/css"; [ -f "$ROOT/assets/css/app.css" ] && cp -p "$ROOT/assets/css/app.css" rel135-backup/assets_css_app.css; cp rel135-new/assets_css_app.css "$ROOT/assets/css/app.css"
+mkdir -p "$ROOT/assets/i18n"; [ -f "$ROOT/assets/i18n/ar.json" ] && cp -p "$ROOT/assets/i18n/ar.json" rel135-backup/assets_i18n_ar.json; cp rel135-new/assets_i18n_ar.json "$ROOT/assets/i18n/ar.json"
+mkdir -p "$ROOT/assets/i18n"; [ -f "$ROOT/assets/i18n/fr.json" ] && cp -p "$ROOT/assets/i18n/fr.json" rel135-backup/assets_i18n_fr.json; cp rel135-new/assets_i18n_fr.json "$ROOT/assets/i18n/fr.json"
+mkdir -p "$ROOT/assets/i18n"; [ -f "$ROOT/assets/i18n/pt.json" ] && cp -p "$ROOT/assets/i18n/pt.json" rel135-backup/assets_i18n_pt.json; cp rel135-new/assets_i18n_pt.json "$ROOT/assets/i18n/pt.json"
+mkdir -p "$ROOT/assets/i18n"; [ -f "$ROOT/assets/i18n/sw.json" ] && cp -p "$ROOT/assets/i18n/sw.json" rel135-backup/assets_i18n_sw.json; cp rel135-new/assets_i18n_sw.json "$ROOT/assets/i18n/sw.json"
+mkdir -p "$ROOT/js/pages"; [ -f "$ROOT/js/pages/rooms.js" ] && cp -p "$ROOT/js/pages/rooms.js" rel135-backup/js_pages_rooms.js; cp rel135-new/js_pages_rooms.js "$ROOT/js/pages/rooms.js"
+mkdir -p "$ROOT/js"; [ -f "$ROOT/js/ui.js" ] && cp -p "$ROOT/js/ui.js" rel135-backup/js_ui.js; cp rel135-new/js_ui.js "$ROOT/js/ui.js"
+mkdir -p "$ROOT/lib"; [ -f "$ROOT/lib/followup_fns.php" ] && cp -p "$ROOT/lib/followup_fns.php" rel135-backup/lib_followup_fns.php; cp rel135-new/lib_followup_fns.php "$ROOT/lib/followup_fns.php"
+mkdir -p "$ROOT/lib"; [ -f "$ROOT/lib/rooms.php" ] && cp -p "$ROOT/lib/rooms.php" rel135-backup/lib_rooms.php; cp rel135-new/lib_rooms.php "$ROOT/lib/rooms.php"
+mkdir -p "$ROOT/lib"; [ -f "$ROOT/lib/rooms_fns.php" ] && cp -p "$ROOT/lib/rooms_fns.php" rel135-backup/lib_rooms_fns.php; cp rel135-new/lib_rooms_fns.php "$ROOT/lib/rooms_fns.php"
+mkdir -p "$ROOT/js"; [ -f "$ROOT/js/app.js" ] && cp -p "$ROOT/js/app.js" rel135-backup/js_app.js; cp rel135-new/js_app.js "$ROOT/js/app.js"
+mkdir -p "$ROOT/."; [ -f "$ROOT/sw.js" ] && cp -p "$ROOT/sw.js" rel135-backup/sw.js; cp rel135-new/sw.js "$ROOT/sw.js"
+mkdir -p "$ROOT/lib"; [ -f "$ROOT/lib/core.php" ] && cp -p "$ROOT/lib/core.php" rel135-backup/lib_core.php; cp rel135-new/lib_core.php "$ROOT/lib/core.php"
+touch rel135.done; echo RELEASED 135; date
