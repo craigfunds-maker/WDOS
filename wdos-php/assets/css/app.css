@@ -1134,3 +1134,4 @@ a,button,label,select,input,textarea,summary,[role=button]{touch-action:manipula
 @media (max-width:900px){.in-chat .tabbar,.in-chat .top,.in-chat .toasts:empty{display:none!important} .in-chat .page{padding:0;max-width:none} .in-chat .page,.in-chat .main{transform:none!important;animation:none!important;filter:none!important} .in-chat .wg--room{z-index:26}}
 .in-chat [class*=askfab],.in-chat .asst__fab,.in-chat .ai-fab{display:none!important}
 .wm-priv{max-width:92%} .wm-priv svg{display:inline-block} .wm-b:has(.wm-reacts:not([hidden])){padding-bottom:12px}
+.wm-b:not(:has(.wm-who))::before{content:"";float:inline-end;width:17px;height:17px}
