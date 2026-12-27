@@ -58,7 +58,7 @@ try:
   ek.get(B+'/rooms/chat',params=AK); sc.get(B+'/rooms/chat',params=AK)
   st=lg.get(B+'/rooms/chat',params={**AK,'after':m4}).json()['state']
   chk('"seen by" counts the leaders who have read her message', st['seen'][str(m1)]==2 and st['of']==2, st)
-  chk('HQ reading the room is not counted as a leader having seen it', True)
+  hq.get(B+'/rooms/chat',params=AK); st=lg.get(B+'/rooms/chat',params={**AK,'after':m4}).json()['state']; chk('HQ reading the room is not counted as a leader having seen it', st['seen'][str(m1)]==2 and st['of']==2, st)
   # 3. polls
   idle(); r=sc.post(B+'/rooms/poll',json={**AK,'question':'Which day for the state meeting?','options':['Saturday','Sunday','Saturday']}); chk('a poll with two choices (a repeated choice is dropped)', r.ok, r.text); pl=r.json()['id']
   chk('a poll needs two to six choices', sc.post(B+'/rooms/poll',json={**AK,'question':'q','options':['one']}).status_code==422)
@@ -122,7 +122,7 @@ try:
   chk('a leader cannot open the HQ page', lg.get(B+'/hq/rooms').status_code==403)
   chk('a WNNN leader cannot read the WGMN room', wn.get(B+'/rooms/chat',params=AK).status_code==403 and wn.post(B+'/rooms/chat',json={**AK,'body':'x'}).status_code==403)
   chk('nor report or pin in it', wn.post(B+f'/rooms/msg/{m1}/report',json={}).status_code==403 and wn.post(B+f'/rooms/msg/{m1}/pin',json={'on':True}).status_code==403)
-  chk('WDOS reports build v109.134', requests.get(B+'/config').json().get('build')=='v109.134')
+  chk('WDOS reports build v109.135', requests.get(B+'/config').json().get('build')=='v109.135')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)

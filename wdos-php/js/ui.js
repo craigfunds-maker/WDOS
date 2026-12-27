@@ -278,8 +278,8 @@ export function langPills(onPick) {
 }
 /* Text with any web address in it turned into a link that can be tapped. */
 export function linkify(text) {
-  const out = []; const re = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g; let last = 0, m; const str = String(text || '');
-  while ((m = re.exec(str))) { if (m.index > last) out.push(document.createTextNode(str.slice(last, m.index))); const a = document.createElement('a'); a.href = m[1]; a.target = '_blank'; a.rel = 'noopener'; a.textContent = m[1]; a.className = 'tlink'; out.push(a); last = m.index + m[1].length; }
+  const out = []; const re = /((?:https?:\/\/|www\.)[^\s<]+[^\s<.,;:!?)\]'"])/gi; let last = 0, m; const str = String(text || '');
+  while ((m = re.exec(str))) { if (m.index > last) out.push(document.createTextNode(str.slice(last, m.index))); const a = document.createElement('a'); a.href = /^www\./i.test(m[1]) ? 'https://' + m[1] : m[1]; a.target = '_blank'; a.rel = 'noopener'; a.textContent = m[1]; a.className = 'tlink'; out.push(a); last = m.index + m[1].length; }
   if (last < str.length) out.push(document.createTextNode(str.slice(last)));
   return out;
 }

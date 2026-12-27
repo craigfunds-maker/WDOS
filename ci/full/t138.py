@@ -28,7 +28,7 @@ wn,wn_id=reg('Rwnnn',net='WNNN'); seat(wn_id,'state_coordinator',ak,net='WNNN')
 mem,mem_id=reg('Rmember')
 AK={'network':'WGMN','cc':'NG','state':'Akwa Ibom'}; UYO={**AK,'lga':'Uyo'}; EKET={**AK,'lga':'Eket'}; NGR={'network':'WGMN','cc':'NG'}
 mine=lg.get(B+'/rooms').json()['rooms']
-chk('an LGA Coordinator\'s rooms: Nigeria, Akwa Ibom, Uyo (her own line)', [r['name'] for r in mine]==['Nigeria','Akwa Ibom','Uyo'], [r['name'] for r in mine])
+chk('an LGA Coordinator\'s rooms: Nigeria, Akwa Ibom, Uyo (her own line)', [r['name'] for r in mine if not r['aud']]==['Nigeria','Akwa Ibom','Uyo'] and mine[0]['aud']=='all', [r['name'] for r in mine])
 r=lg.get(B+'/rooms/room',params=AK).json()['room']
 chk('the Akwa Ibom WGMN room has the leaders serving in Akwa Ibom, WGMN only', {m['id'] for m in r['members']}=={sc_id,lg_id,ek_id}, [m['first_name'] for m in r['members']])
 chk('it counts who is online now', r['online']>=2, r['online'])
@@ -36,7 +36,7 @@ chk('she cannot open the Eket room beside hers', lg.get(B+'/rooms/room',params=E
 chk('nor another state', lg.get(B+'/rooms/room',params={**NGR,'state':'Lagos'}).status_code==403)
 chk('nor the WNNN room', lg.get(B+'/rooms/room',params={**AK,'network':'WNNN'}).status_code==403)
 chk('the State Coordinator opens the rooms under her (Eket)', sc.get(B+'/rooms/room',params=EKET).ok)
-chk('a member with no seat has no region chat', mem.get(B+'/rooms').status_code==403 and mem.get(B+'/rooms/room',params=AK).status_code==403)
+chk('a member with no seat has only members\' groups, no leaders\' room', all(x['aud']=='all' for x in mem.get(B+'/rooms').json()['rooms']) and mem.get(B+'/rooms/room',params=AK).status_code==403)
 chk('HQ opens any room', hq.get(B+'/rooms/room',params={**NGR,'state':'Lagos'}).ok)
 # chat with a link and a photo
 png=base64.b64encode(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC')).decode()
@@ -68,7 +68,7 @@ chk('removed messages leave the room', all(m['id']!=mid for m in sc.get(B+'/room
 r=hq.post(B+'/hq/envoys',json={'first_name':'Renvoy','last_name':'T'+X,'email':f'renv.{X}@example.org','phone':'','country_code':'NG'}); eid=int(sql(f"select id from users where email='renv.{X}@example.org'"))
 sql(f"update envoys set state_region='Akwa Ibom' where user_id={eid}"); sql(f"insert ignore into envoy_acceptances (user_id,accepted_at) values ({eid}, utc_timestamp())")
 env=login(f'renv.{X}@example.org', r.json()['temporary_password'])
-er=env.get(B+'/rooms').json()['rooms']; chk('the State Envoy has the Nigeria and Akwa Ibom rooms of both networks', sorted((x['network'],x['name']) for x in er)==[('WGMN','Akwa Ibom'),('WGMN','Nigeria'),('WNNN','Akwa Ibom'),('WNNN','Nigeria')], [(x['network'],x['name']) for x in er])
+er=env.get(B+'/rooms').json()['rooms']; chk('the State Envoy has the Nigeria and Akwa Ibom rooms of both networks', sorted((x['network'],x['name']) for x in er if not x['aud'])==[('WGMN','Akwa Ibom'),('WGMN','Nigeria'),('WNNN','Akwa Ibom'),('WNNN','Nigeria')], [(x['network'],x['name']) for x in er])
 chk('but not the LGA rooms', env.get(B+'/rooms/room',params=UYO).status_code==403)
 chk('she is a member of the Akwa Ibom room', any(m['id']==eid for m in sc.get(B+'/rooms/room',params=AK).json()['room']['members']))
 # most active

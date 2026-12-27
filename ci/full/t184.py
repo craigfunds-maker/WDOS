@@ -88,7 +88,7 @@ try:
   n1=sql(f"select count(*) from eng_events where kind='announcement' and ref_id={aid} and event='reminded' and detail='4'"); requests.get(B+'/cron?key=t184'); time.sleep(1)
   chk('nobody is reminded twice', sql(f"select count(*) from eng_events where kind='announcement' and ref_id={aid} and event='reminded' and detail='4'")==n1)
   it=s.get(B+f'/hq/engagement/announcement/{aid}').json()['item']; chk('the report shows the follow-up and how many it reached', (it.get('hq_followup') or {}).get('sent',0)>=3, it.get('hq_followup'))
-  chk('WDOS reports build v109.134', requests.get(B+'/config').json().get('build')=='v109.134')
+  chk('WDOS reports build v109.135', requests.get(B+'/config').json().get('build')=='v109.135')
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)
