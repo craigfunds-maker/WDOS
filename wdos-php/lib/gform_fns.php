@@ -19,12 +19,12 @@ const GF_FORMS = [
 ];
 const GF_COLS = [
   'ts' => 'Timestamp', 'age' => 'Your age group', 'first' => 'First name', 'last' => 'Last name (surname)', 'dob' => 'Date of birth', 'email' => 'Email address',
-  'phone' => 'Phone number (WhatsApp if you have it), with country code', 'lang' => 'Preferred language', 'country' => 'Country where you live',
-  'region' => 'State, region or province', 'district' => 'LGA, district or city', 'community' => 'Community, town or ward',
+  'phone' => 'Phone number (WhatsApp if you have it), with country code', 'lang' => 'Preferred language', 'country' => ['Country of residence', 'Country where you live'], 'sex' => 'Sex',
+  'region' => 'State, region or province', 'district' => 'LGA, district or city', 'community' => ['Community cluster (ward or its equivalent in other countries)', 'Community, town or ward'],
   'level' => 'Leadership level you are applying for', 'place' => 'The place you would lead', 'why' => 'Why do you want to serve as a volunteer leader?',
   'exp' => 'Your leadership, community or volunteer experience', 'hours' => 'Hours you can give each week', 'langs' => 'Languages you speak', 'led' => 'Have you led a group, association or project before?',
   'chapter' => 'Are you already in a WODDI chapter?', 'chapter_name' => 'Name or place of your chapter', 'interests' => 'What interests you most?', 'later' => 'Would you also like to serve as a volunteer leader later?',
-  'heard' => 'How did you hear about WODDI?', 'ref' => 'Who referred you? (name or WODDI referral code)', 'agree' => 'Your agreement',
+  'heard' => 'How did you hear about WODDI?', 'ref' => ['Referred by (name or WODDI referral code)', 'Who referred you? (name or WODDI referral code)'], 'agree' => 'Your agreement',
 ];
 const GF_LANGS = ['Arabic' => 'ar', 'English' => 'en', 'French' => 'fr', 'Portuguese' => 'pt', 'Swahili' => 'sw'];
 const GF_HEARD = ['Facebook ad' => 'fb', 'Instagram' => 'ig', 'WhatsApp' => 'wa', 'A WODDI leader or member' => 'leader', 'WODDI website' => 'web', 'Church, mosque or association' => 'partner'];
@@ -58,10 +58,13 @@ function gf_import(array $me, string $formKey, string $csv, bool $invite, bool $
   [$net, $kind] = GF_FORMS[$formKey];
   $rows = gf_csv($csv); if (count($rows) < 2) fail(422, 'The file has no responses. Download the tab of the form as CSV (File > Download > Comma-separated values) and upload it.', 'csv');
   $head = array_map(fn($x) => mb_strtolower(trim($x)), $rows[0]); $col = [];
-  foreach (GF_COLS as $k => $title) { $i = array_search(mb_strtolower($title), $head, true); if ($i !== false) $col[$k] = $i; }
-  $need = $kind === 'leadership' ? ['first', 'last', 'email', 'phone', 'country', 'region', 'district', 'why'] : ['first', 'last', 'email', 'phone', 'country', 'region', 'district', 'chapter'];
+  foreach (GF_COLS as $k => $titles) foreach ((array) $titles as $title) { $i = array_search(mb_strtolower($title), $head, true); if ($i !== false) { $col[$k] = $i; break; } }      // 28 Dec 2026: renamed questions keep their old titles here, so older response tabs still import
+  $need = $kind === 'leadership' ? ['first', 'last', 'email', 'phone', 'country', 'region', 'district', 'why'] : ['first', 'last', 'email', 'phone', 'country', 'region', 'district'];      // 28 Dec 2026: the chapter questions left the membership forms; WDOS places her in a chapter near her
   $miss = array_values(array_filter($need, fn($k) => !isset($col[$k])));
-  if ($miss) fail(422, 'This file is not the ' . GF_FORMS[$formKey][2] . ' form, or its questions were renamed. Missing: ' . implode(', ', array_map(fn($k) => '"' . GF_COLS[$k] . '"', $miss)) . '.', 'columns');
+  // 28 Dec 2026: membership no longer asks about chapters, so each kind is also told apart by the questions only the other kind asks
+  $wrong = $kind === 'membership' ? (isset($col['why']) || isset($col['level']) ? 'leadership' : '') : (isset($col['interests']) || isset($col['later']) ? 'membership' : '');
+  if ($wrong !== '') fail(422, 'This file is a ' . $wrong . ' form, not the ' . GF_FORMS[$formKey][2] . ' form. Choose the form it comes from and upload it again.', 'columns');
+  if ($miss) fail(422, 'This file is not the ' . GF_FORMS[$formKey][2] . ' form, or its questions were renamed. Missing: ' . implode(', ', array_map(fn($k) => '"' . ((array) GF_COLS[$k])[0] . '"', $miss)) . '.', 'columns');
   $res = ['added' => 0, 'updated' => 0, 'existing_members' => 0, 'skipped' => 0, 'invited' => 0, 'onboarded' => 0, 'appointed' => 0, 'hq_places' => 0, 'problems' => []];
   $camp = ['id' => null, 'is_test' => $test ? 1 : 0, 'code' => ''];
   foreach (array_slice($rows, 1) as $n => $r) {
@@ -77,7 +80,7 @@ function gf_import(array $me, string $formKey, string $csv, bool $invite, bool $
       $k2 = $kind === 'membership' ? 'membership' : ((world_all()[$cc]['au'] ?? false) ? 'eoi_africa' : 'eoi_diaspora');
       $name = trim($v('first') . ' ' . $v('last')); if (mb_strlen($name) < 3) throw new RuntimeException('no name');
       $phone = mb_substr($v('phone'), 0, 40); if ($email === '' && strlen(intake_digits($phone)) < 7) throw new RuntimeException('no email and no usable phone');
-      $extra = array_filter(['Level applied for' => $v('level'), 'Place she would lead' => $v('place'), 'Hours each week' => $v('hours'), 'Led a group before' => $v('led'),
+      $extra = array_filter(['Sex' => $v('sex'), 'Level applied for' => $v('level'), 'Place she would lead' => $v('place'), 'Hours each week' => $v('hours'), 'Led a group before' => $v('led'),
         'Interests' => $v('interests'), 'Would serve as a leader later' => $v('later'), 'Experience' => $v('exp'), 'Agreement' => $v('agree'), 'Sent on Google Forms' => $v('ts')], fn($x) => $x !== '');
       $chap = ['Yes' => 'yes', 'No, please place me in a chapter near me' => 'no', 'I am not sure' => 'unsure'][$v('chapter')] ?? '';
       $key = $email !== '' ? 'e:' . $email : 'p:' . substr(intake_digits($phone), -9); $hash = hash('sha256', $k2 . '|' . $key);

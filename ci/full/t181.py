@@ -77,7 +77,7 @@ try:
     [*base[:2],'Bad','Country','01/01/1980',f'bad.{X}@example.org','+1 555 000','English','Atlantis','X','Y','Z',*base[12:]],
     [*base[:2],'Ngozi','Okeke-Updated','04/03/1980',f'ngozi.{X}@example.org','+234 803 111 2222','French','Nigeria','Enugu','Nsukka','Ward 5',*base[12:]],
     [*base[:2],'Ada','Ac'+X,'04/03/1985',e1,'+234 1','English','Nigeria','Akwa Ibom','Uyo','Etoi 1',*base[12:]]]
-  r=hq.post(B+'/hq/intakes/import',json={'form':'WGMN_MEMBER','csv':mk(rows),'invite':False}); chk('a leadership file imported as a membership form is refused, naming what is missing', r.status_code==422 and 'chapter' in r.text, r.text)
+  r=hq.post(B+'/hq/intakes/import',json={'form':'WGMN_MEMBER','csv':mk(rows),'invite':False}); chk('a leadership file imported as a membership form is refused, saying it is a leadership form', r.status_code==422 and 'leadership form' in r.text, r.text)
   r=hq.post(B+'/hq/intakes/import',json={'form':'WGMN_LEAD','csv':'a,b\n1,2\n'}); chk('a file that is not the form is refused', r.status_code==422, r.text)
   p=logpos(); r=hq.post(B+'/hq/intakes/import',json={'form':'WGMN_LEAD','csv':mk(rows),'invite':True}); res=r.json() if r.ok else {}
   chk('the WGMN leadership responses are imported', r.ok and res['added']==3 and res['updated']==1 and res['existing_members']==1, r.text)
