@@ -68,7 +68,7 @@ function linkBox(link) {
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
       h('a', { class: 'btn btn--primary btn--s', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener' }, icon('send', 16), h('span', { text: 'Share on WhatsApp' })),
       navigator.share ? h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => navigator.share({ title: 'WODDI', text: msg }).catch(() => {}), text: 'Share another way' }) : null),
-    h('small', { class: 'faint', text: 'Whoever joins through this link starts her referral activation (Day 1 to Day 3) for this seat. WODDI HQ approves before she is appointed. You are credited for her.' }));
+    h('small', { class: 'faint', text: app.config.leader_activation === false ? 'Whoever joins through this link applies for this seat, and you are credited for her. WDOS appoints her at once if the seat is still free, and her letter of appointment comes from WODDI HQ.' : 'Whoever joins through this link starts her referral activation (Day 1 to Day 3) for this seat. WODDI HQ approves before she is appointed. You are credited for her.' }      // v109.136: the wording follows the leadership activation policy));
 }
 
 export async function render(root) {
