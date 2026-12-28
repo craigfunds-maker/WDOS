@@ -11,10 +11,11 @@ final class WPdf {
   public const MUTED = [0.42, 0.42, 0.47]; public const LINE = [0.86, 0.85, 0.88]; public const ZEBRA = [0.985, 0.955, 0.972]; public const HEAD = [0.98, 0.91, 0.95];
   public float $W; public float $H; public float $M = 40; public float $y = 0;
   private array $pages = []; private string $cur = ''; private string $title; private string $sub; private ?string $logo = null; private array $logoWH = [0, 0];
+  private bool $band = false;      // v109.136: a magenta band with the round WODDI logo (the minutes)
 
-  public function __construct(string $title, string $sub = '', bool $landscape = false) {
-    [$this->W, $this->H] = $landscape ? [842.0, 595.0] : [595.0, 842.0]; $this->title = $title; $this->sub = $sub;
-    $f = __DIR__ . '/../assets/img/report-logo.jpg';
+  public function __construct(string $title, string $sub = '', bool $landscape = false, bool $band = false) {
+    [$this->W, $this->H] = $landscape ? [842.0, 595.0] : [595.0, 842.0]; $this->title = $title; $this->sub = $sub; $this->band = $band;
+    $f = __DIR__ . '/../assets/img/' . ($band ? 'minutes-logo.jpg' : 'report-logo.jpg');
     if (is_file($f) && ($i = @getimagesize($f)) && $i[2] === IMAGETYPE_JPEG) { $this->logo = (string) file_get_contents($f); $this->logoWH = [$i[0], $i[1]]; }
     $this->page();
   }
@@ -55,6 +56,13 @@ final class WPdf {
   /* ---- pages ---- */
   public function page(): void {
     if ($this->cur !== '') $this->pages[] = $this->cur; $this->cur = '';
+    if ($this->band) {      // v109.136: magenta band, lemon green stripe, the round logo on the left, the title in white
+      $bh = 66; $this->rect(0, 0, $this->W, $bh, self::MAGENTA); $this->rect(0, $bh, $this->W, 5, self::GREEN);
+      if ($this->logo) { $d = 50; $this->cur .= sprintf("q %.2f 0 0 %.2f %.2f %.2f cm /Im1 Do Q\n", $d, $d, $this->M, $this->H - 8 - $d); }
+      $x = $this->M + 62; $tl = $this->wrap($this->title, $this->W - $x - $this->M, 13, true);
+      $this->txt($x, 30, $tl[0], 13, true, [1, 1, 1]); if ($this->sub !== '') $this->txt($x, 46, $this->wrap($this->sub, $this->W - $x - $this->M, 8.5)[0], 8.5, false, [1, 0.9, 0.95]);
+      $this->y = $bh + 26; return;
+    }
     $top = 28;
     if ($this->logo) { $h = 30; $w = $h * $this->logoWH[0] / $this->logoWH[1]; $this->cur .= sprintf("q %.2f 0 0 %.2f %.2f %.2f cm /Im1 Do Q\n", $w, $h, $this->M, $this->H - $top - $h); }
     $this->txt($this->W - $this->M - $this->w($this->title, 9, true), $top + 12, $this->title, 9, true, self::MAGENTA);
@@ -167,6 +175,42 @@ final class WPdf {
     $this->y += $h + 8;
   }
   /* ---- output ---- */
+  /** v109.136: the Markdown WDOS writes for minutes (headings, paragraphs, lists, tables, bold, a rule), drawn on the page. */
+  public function markdown(string $md): void {
+    $plain = fn($s) => trim(str_replace(['**', '__'], '', preg_replace('/(?<![*\w])\*(?!\s)([^*]+)(?<!\s)\*(?![*\w])/', '$1', (string) $s)));
+    $lines = preg_split('/\r?\n/', $md); $n = count($lines); $buf = []; $list = [];
+    $flushP = function () use (&$buf, $plain) { if ($buf) { $this->para($plain(implode(' ', $buf))); $buf = []; } };
+    $flushL = function () use (&$list, $plain) { if (!$list) return;
+      if (preg_match('/^\d+\. /', $list[0])) {      // a numbered list: the number in magenta, the text beside it
+        foreach ($list as $it) { [$no, $tx] = explode(' ', $it, 2) + ['', '']; $ls = $this->wrap($plain($tx), $this->W - 2 * $this->M - 22, 9.5); $lh = 9.5 * 1.4;
+          foreach ($ls as $k => $l) { $this->room($lh); $this->y += $lh; if ($k === 0) $this->txt($this->M, $this->y, $no, 9.5, true, self::MAGENTA); $this->txt($this->M + 22, $this->y, $l, 9.5); } $this->y += 3; }
+        $this->y += 4;
+      } else $this->bullets(array_map($plain, $list));
+      $list = []; };
+    $facts = [];      // "**Label:** value" lines: label on the left, value beside it
+    $flushF = function () use (&$facts, $plain) { if (!$facts) return; $this->gap(2);
+      foreach ($facts as [$k, $v]) { $ls = $this->wrap($plain($v), $this->W - 2 * $this->M - 96, 9.5); foreach ($ls as $i => $l) { $this->room(14); $this->y += 13.5; if ($i === 0) $this->txt($this->M, $this->y, $plain($k), 9, true, self::MAGENTA); $this->txt($this->M + 96, $this->y, $l, 9.5); } }
+      $this->gap(8); $facts = []; };
+    for ($i = 0; $i < $n; $i++) {
+      $l = rtrim($lines[$i]);
+      if (preg_match('/^\|(.+)\|\s*$/', $l)) {      // a table: the header row, the |---| row, then the rows
+        $flushF(); $flushP(); $flushL(); $rows = [];
+        for (; $i < $n && preg_match('/^\|(.+)\|\s*$/', rtrim($lines[$i]), $m); $i++) { if (preg_match('/^[\s|:\-]+$/', $m[1])) continue; $rows[] = array_map($plain, explode('|', $m[1])); }
+        $i--; $head = array_shift($rows) ?: []; $k = max(1, count($head));
+        $w = $k === 3 ? [0.38, 0.4, 0.22] : array_fill(0, $k, 1 / $k);
+        $this->table(array_map(fn($h, $x) => [$h, $x, 'L'], $head, array_slice($w, 0, $k)), array_map(fn($r) => array_pad(array_slice($r, 0, $k), $k, ''), $rows), false, 8.5, ['bold_first' => true]);
+        $this->gap(6); continue;
+      }
+      if (preg_match('/^(#{1,3})\s+(.*)$/', $l, $m)) { $flushF(); $flushP(); $flushL(); $t = $plain($m[2]); strlen($m[1]) === 1 ? $this->h1($t) : (strlen($m[1]) === 2 ? $this->h2($t) : $this->h3($t)); continue; }
+      if (preg_match('/^\s*([-*]|\d+\.)\s+(.*)$/', $l, $m)) { $flushP(); $list[] = (preg_match('/^\d/', $m[1]) ? $m[1] . ' ' : '') . $m[2]; continue; }
+      if (preg_match('/^\s*-{3,}\s*$/', $l)) { $flushP(); $flushL(); $this->room(14); $this->gap(4); $this->hline($this->M, $this->W - $this->M, $this->y, self::GREEN, 1.2); $this->gap(8); continue; }
+      if (!$buf && preg_match('/^\*\*([^*]{1,40}):\*\*\s*(.+?)\s*$/', $l, $m)) { $flushL(); $facts[] = [$m[1], $m[2]]; continue; }
+      $flushF();
+      if (trim($l) === '') { $flushP(); $flushL(); continue; }
+      $flushL(); $buf[] = trim($l);
+    }
+    $flushF(); $flushP(); $flushL();
+  }
   public function output(string $file): void { $pdf = $this->render(); header('Content-Type: application/pdf'); header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $file) . '"'); header('Cache-Control: no-store'); header('Content-Length: ' . strlen($pdf)); header('Connection: close'); echo $pdf; if (function_exists('finish_with_after')) finish_with_after(); exit; }
   public function render(): string {
     $pages = $this->pages; $pages[] = $this->cur; $n = count($pages);

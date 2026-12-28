@@ -1,5 +1,5 @@
 /* Messages between a person and WODDI HQ. Everyone writes to HQ; HQ answers from one shared inbox and can start a conversation with anyone. */
-import { h, icon, avatar, flag, card, sk, empty, ago, toast, input, field, tabs, netTag, linkify } from '../ui.js';
+import { h, tf, icon, avatar, flag, card, sk, empty, ago, toast, input, field, tabs, netTag, linkify } from '../ui.js';
 import { api } from '../api.js';
 import { app } from '../app.js';
 import { kpi } from './hq.js';
@@ -11,7 +11,7 @@ export async function render(root, params) {
   const kpis = h('div', { class: 'row row--4' }, sk.kpi(), sk.kpi(), sk.kpi()); const list = h('div', {}, sk.rows(5));
   const search = hq ? input({ type: 'search', placeholder: 'Search by name or subject', 'aria-label': 'Search messages', style: 'max-width:260px' }) : null;
   root.append(tabs(hq ? [['', 'All'], ['unread', 'Unread'], ['open', 'Open'], ['resolved', 'Resolved']] : [['', 'All'], ['open', 'Open'], ['resolved', 'Resolved']], tab, '#/messages'), hq ? kpis : '',
-    card(hq ? 'Messages from members and leaders' : 'My messages with WODDI HQ', hq ? 'One inbox shared by HQ staff. Replies are signed with your name.' : 'Write to WODDI HQ here. You are told in the app, on your phone and by email when HQ replies.', list,
+    card(hq ? 'Messages from members and leaders' : 'My messages with WODDI HQ', hq ? 'One inbox shared by HQ staff. Each reply carries your name and designation.' : 'Write to WODDI HQ here. You are told in the app, on your phone and by email when HQ replies.', list,
       h('div', { class: 'toolbar' }, search, h('a', { class: 'btn', href: '#/messages/new' }, icon('plus', 18), hq ? 'Write to someone' : 'New message'))));
   let timer; if (search) search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
   async function load() {
@@ -43,10 +43,10 @@ async function thread(root, id) {
   const box = h('div', { style: 'display:grid;gap:16px' }, h('div', { class: 'card' }, sk.rows(4))); root.append(h('a', { class: 'btn btn--ghost btn--s', href: '#/messages', style: 'justify-self:start' }, 'Back to messages'), box);
   async function load(scroll) {
     let d; try { d = await api('/messages/' + id); } catch (e) { box.replaceChildren(h('div', { class: 'card' }, empty('x', 'This conversation did not open', e.message))); return; }
-    const t = d.thread, hq = d.is_hq; const body = h('textarea', { class: 'input', rows: 3, placeholder: hq ? 'Reply as WODDI HQ' : 'Write your reply' });
+    const t = d.thread, hq = d.is_hq; const body = h('textarea', { class: 'input', rows: 3, placeholder: hq ? (app.user.designation ? tf('Reply as {1}, {2}', app.user.first_name + ' ' + app.user.last_name, app.user.designation) : 'Reply as WODDI HQ') : 'Write your reply' });
     const send = h('button', { class: 'btn', type: 'button', onclick: async () => { send.disabled = true; try { await api(`/messages/${id}/reply`, { body: body.value }); load(true); } catch (e) { toast('Not sent', e.message, 'bad'); send.disabled = false; } } }, icon('send', 18), 'Send');
     const chat = h('div', { class: 'chat' }, d.messages.map((m) => { const mine = Number(m.sender_id) === app.user.id; const fromHq = Number(m.from_hq) === 1;
-      return h('div', { class: 'bubble' + (mine ? ' is-mine' : '') + (fromHq ? ' is-hq' : '') }, h('small', { text: (fromHq ? tf('WODDI HQ ({1})', m.first_name) : `${m.first_name} ${m.last_name}`) + ' · ' + ago(m.created_at) }), h('p', {}, linkify(m.body))); }));
+      return h('div', { class: 'bubble' + (mine ? ' is-mine' : '') + (fromHq ? ' is-hq' : '') }, h('small', { text: (fromHq ? (m.sender_title || `${m.first_name} ${m.last_name}` + (m.designation ? ', ' + m.designation : '') + ', WODDI HQ') : `${m.first_name} ${m.last_name}`) + ' · ' + ago(m.created_at) }), h('p', {}, linkify(m.body))); }));
     box.replaceChildren(h('section', { class: 'card' }, h('div', { class: 'card__body', style: 'display:grid;gap:14px' },
       h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, hq ? avatar(t.person, 44) : null, h('div', { class: 'grow' }, h('h2', { style: 'margin:0;font-size:20px', text: t.subject }), h('small', { class: 'faint', text: (hq ? `${t.person.first_name} ${t.person.last_name} · ` : 'With WODDI HQ · ') + t.category_label })),
         hq ? flag(t.person.country_code) : null, hq && t.person.network ? netTag(t.person.network) : null, h('span', { class: 'tag' + (t.status === 'resolved' ? ' tag--wnnn' : ''), text: t.status === 'resolved' ? 'Resolved' : 'Open' }),

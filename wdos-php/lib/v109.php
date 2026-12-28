@@ -101,7 +101,7 @@ route('GET', '/dm', function () {
 });
 route('GET', '/dm/(\d+)', function ($id) {
   $u = require_user(); $me = (int) $u['id']; $t = dm_thread_for($u, (int) $id);
-  $msgs = rows('SELECT m.id, m.sender_id, m.subject, m.body, m.created_at, m.deleted_at, m.batch_id, b.undo_until, b.recipients FROM dm_messages m LEFT JOIN dm_batches b ON b.id=m.batch_id WHERE m.thread_id=? AND ' . dm_visible_sql($me) . ' AND (b.undone_at IS NULL OR b.id IS NULL) ORDER BY m.id LIMIT 500', [(int) $id]);
+  $msgs = rows('SELECT m.id, m.sender_id, m.subject, m.body, m.created_at, m.deleted_at, m.batch_id, m.sender_title, b.undo_until, b.recipients FROM dm_messages m LEFT JOIN dm_batches b ON b.id=m.batch_id WHERE m.thread_id=? AND ' . dm_visible_sql($me) . ' AND (b.undone_at IS NULL OR b.id IS NULL) ORDER BY m.id LIMIT 500', [(int) $id]);
   $max = 0; foreach ($msgs as &$m) { $m['id'] = (int) $m['id']; $m['mine'] = (int) $m['sender_id'] === $me; if ($m['deleted_at']) $m['body'] = ''; $m['can_undo'] = $m['mine'] && $m['undo_until'] && $m['undo_until'] > now(); $m['to_many'] = (int) ($m['recipients'] ?? 1) > 1; unset($m['undo_until'], $m['recipients']); if (!$m['mine']) $max = max($max, $m['id']); }
   if ($max) q('UPDATE dm_threads SET ' . $t['side'] . '_read=GREATEST(' . $t['side'] . '_read, ?) WHERE id=?', [$max, (int) $id]);
   q("UPDATE notifications SET read_at=? WHERE user_id=? AND kind='message' AND read_at IS NULL AND url IN ('#/inbox', ?)", [now(), $me, '#/inbox/' . (int) $id]);
@@ -149,7 +149,7 @@ route('POST', '/dm/(\d+)/reply', function ($id) {
   // a reply stays inside the conversation even when the sender could not have started it (for example a member answering her leader)
   $me = (int) $u['id']; $n = now();
   $bid = ins('INSERT INTO dm_batches (sender_id,subject,audience,recipients,undo_until,created_at) VALUES (?,?,?,?,?,?)', [$me, '', 'reply', 1, gmdate('Y-m-d H:i:s', time() + DM_UNDO_SECONDS), $n]);
-  ins('INSERT INTO dm_messages (thread_id,sender_id,batch_id,subject,body,created_at) VALUES (?,?,?,?,?,?)', [(int) $id, $me, $bid, '', $text, $n]);
+  ins('INSERT INTO dm_messages (thread_id,sender_id,batch_id,subject,body,created_at,sender_title) VALUES (?,?,?,?,?,?,?)', [(int) $id, $me, $bid, '', $text, $n, is_hq($u) ? staff_signature($u) : null]);      // v109.136
   q('UPDATE dm_threads SET last_at=?, last_sender=?, last_snippet=?, lo_hidden=0, hi_hidden=0 WHERE id=?', [$n, $me, mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 200), (int) $id]);
   after_response(fn() => dm_release_due());
   return ['ok' => true, 'batch_id' => $bid, 'undo_seconds' => DM_UNDO_SECONDS];

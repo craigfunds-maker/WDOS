@@ -11,7 +11,7 @@ function rm_files(array $msgs): array {
 }
 function rm_shape(array $m, array $files, array $u, bool $mod): array {
   return ['id' => (int) $m['id'], 'kind' => $m['kind'], 'title' => $m['title'], 'body' => $m['body'], 'created_at' => $m['created_at'], 'replies' => (int) $m['replies'], 'last_at' => $m['last_at'],
-    'author' => ['id' => (int) $m['user_id'], 'first_name' => $m['first_name'], 'last_name' => $m['last_name'], 'has_photo' => (int) $m['has_photo'], 'last_seen_at' => $m['last_seen_at']],
+    'author' => ['id' => (int) $m['user_id'], 'first_name' => $m['first_name'], 'last_name' => $m['last_name'], 'has_photo' => (int) $m['has_photo'], 'last_seen_at' => $m['last_seen_at'], 'hq_title' => in_array($m['u_role'] ?? '', ['hq_admin', 'super_admin'], true) ? preg_replace('/^.*?, /', '', staff_signature(['first_name' => '', 'last_name' => '', 'designation' => $m['u_desig'] ?? '', 'staff_role' => $m['staff_role'] ?? ''])) : null],
     'files' => array_values(array_filter(array_map(fn($f) => $files[(int) $f] ?? null, array_filter(explode(',', (string) $m['files']))))),
     'can_remove' => $mod || (int) $m['user_id'] === (int) $u['id'],
     // v109.134: group features
@@ -90,7 +90,7 @@ route('GET', '/rooms/room', function () {
 route('GET', '/rooms/chat', function () {
   $u = require_user(); [$net, $n] = rm_in($_GET); if (!rm_can($u, $net, $n)) fail(403, 'This region chat is outside your area.', 'scope');
   $k = rm_key($net, $n); $after = (int) ($_GET['after'] ?? 0); $mod = rm_moderator($u, $net, $n);
-  $sql = "SELECT m.*, u.first_name, u.last_name, u.has_photo, u.last_seen_at FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.room=? AND m.kind IN (" . ROOM_KINDS . ",'sys') AND m.hidden_at IS NULL"; $before = (int) ($_GET['before'] ?? 0);
+  $sql = "SELECT m.*, u.first_name, u.last_name, u.has_photo, u.last_seen_at, u.role u_role, u.designation u_desig, u.staff_role FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.room=? AND m.kind IN (" . ROOM_KINDS . ",'sys') AND m.hidden_at IS NULL"; $before = (int) ($_GET['before'] ?? 0);
   if ($before) { $msgs = array_reverse(rows("$sql AND m.id<? ORDER BY m.id DESC LIMIT 60", [$k, $before])); $f = rm_files($msgs); $rp = rm_reply_previews($msgs);
     return ['messages' => array_map(fn($m) => rm_shape($m, $f, $u, $mod) + ['reply' => $rp[(int) ($m['reply_to'] ?? 0)] ?? null], $msgs), 'more' => count($msgs) === 60]; }
   $msgs = $after ? rows("$sql AND m.id>? ORDER BY m.id LIMIT 200", [$k, $after]) : array_reverse(rows("$sql ORDER BY m.id DESC LIMIT 80", [$k]));
@@ -114,7 +114,7 @@ route('POST', '/rooms/chat', function () {
 route('GET', '/rooms/forum', function () {
   $u = require_user(); [$net, $n] = rm_in($_GET); if (!rm_can($u, $net, $n)) fail(403, 'This region forum is outside your area.', 'scope');
   $mod = rm_moderator($u, $net, $n);
-  $t = rows("SELECT m.*, u.first_name, u.last_name, u.has_photo, u.last_seen_at FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.room=? AND m.kind='topic' AND m.hidden_at IS NULL ORDER BY m.last_at DESC, m.id DESC LIMIT 100", [rm_key($net, $n)]);
+  $t = rows("SELECT m.*, u.first_name, u.last_name, u.has_photo, u.last_seen_at, u.role u_role, u.designation u_desig, u.staff_role FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.room=? AND m.kind='topic' AND m.hidden_at IS NULL ORDER BY m.last_at DESC, m.id DESC LIMIT 100", [rm_key($net, $n)]);
   $f = rm_files($t);
   return ['topics' => array_map(fn($m) => rm_shape($m, $f, $u, $mod), $t)];
 });
@@ -130,11 +130,11 @@ route('POST', '/rooms/forum', function () {
   return ['ok' => true, 'id' => $id];
 });
 route('GET', '/rooms/topic/(\d+)', function ($id) {
-  $u = require_user(); $t = row("SELECT m.*, u.first_name, u.last_name, u.has_photo, u.last_seen_at FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.id=? AND m.kind='topic' AND m.hidden_at IS NULL", [(int) $id]);
+  $u = require_user(); $t = row("SELECT m.*, u.first_name, u.last_name, u.has_photo, u.last_seen_at, u.role u_role, u.designation u_desig, u.staff_role FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.id=? AND m.kind='topic' AND m.hidden_at IS NULL", [(int) $id]);
   if (!$t) fail(404, 'That topic was not found.', 'not_found');
   $n = (json_decode((string) $t['room_place'], true) ?: []) + ['chapter' => 0]; if (!rm_can($u, (string) $t['room_net'], $n)) fail(403, 'This region forum is outside your area.', 'scope');
   $mod = rm_moderator($u, (string) $t['room_net'], $n);
-  $r = rows("SELECT m.*, u.first_name, u.last_name, u.has_photo, u.last_seen_at FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.parent_id=? AND m.kind='reply' AND m.hidden_at IS NULL ORDER BY m.id LIMIT 500", [(int) $id]);
+  $r = rows("SELECT m.*, u.first_name, u.last_name, u.has_photo, u.last_seen_at, u.role u_role, u.designation u_desig, u.staff_role FROM room_msgs m JOIN users u ON u.id=m.user_id WHERE m.parent_id=? AND m.kind='reply' AND m.hidden_at IS NULL ORDER BY m.id LIMIT 500", [(int) $id]);
   $f = rm_files(array_merge([$t], $r));
   return ['topic' => rm_shape($t, $f, $u, $mod), 'replies' => array_map(fn($m) => rm_shape($m, $f, $u, $mod), $r)];
 });

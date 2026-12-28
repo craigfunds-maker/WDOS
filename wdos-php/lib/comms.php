@@ -18,13 +18,14 @@ function thread_shape(array $t, bool $hq): array {
 /** Add one message to a conversation and tell the other side: in the app, by push, and by e-mail when mail is set up. */
 function thread_post(array $t, array $sender, string $body): void {
   $fromHq = is_hq($sender); $snip = mb_substr(preg_replace('/\s+/', ' ', $body), 0, 200);
-  q('INSERT INTO thread_messages (thread_id,sender_id,from_hq,body,created_at) VALUES (?,?,?,?,?)', [(int) $t['id'], (int) $sender['id'], $fromHq ? 1 : 0, $body, now()]);
+  $sig = $fromHq ? staff_signature($sender) : null;      // v109.136: a reply from HQ carries the name and designation of the person who wrote it
+  q('INSERT INTO thread_messages (thread_id,sender_id,from_hq,body,created_at,sender_title) VALUES (?,?,?,?,?,?)', [(int) $t['id'], (int) $sender['id'], $fromHq ? 1 : 0, $body, now(), $sig]);
   q('UPDATE threads SET last_at=?, last_snippet=?, last_from_hq=?, status=?, ' . ($fromHq ? 'user_unread=user_unread+1' : 'hq_unread=hq_unread+1') . ' WHERE id=?', [now(), $snip, $fromHq ? 1 : 0, $fromHq ? $t['status'] : 'open', (int) $t['id']]);
   $url = '#/messages/' . $t['id'];
   if ($fromHq) {
-    notify((int) $t['user_id'], 'message', 'WODDI HQ: ' . mb_substr($t['subject'], 0, 120), $snip, $url);
+    notify((int) $t['user_id'], 'message', 'WODDI HQ: ' . mb_substr($t['subject'], 0, 120), mb_substr($sig . ': ' . $snip, 0, 250), $url);
     $p = row('SELECT email, first_name FROM users WHERE id=?', [(int) $t['user_id']]);
-    if ($p) mail_queue($p['email'], $p['first_name'], 'WODDI HQ sent you a message: ' . mb_substr($t['subject'], 0, 120), mail_wrap('Dear ' . $p['first_name'] . ',', '<p>WODDI HQ wrote to you about <b>' . htmlspecialchars($t['subject']) . '</b>:</p><p style="white-space:pre-wrap;border-left:3px solid #D4006A;padding-left:12px">' . nl2br(htmlspecialchars(mb_substr($body, 0, 1500))) . '</p>', 'Reply in WDOS', app_url() . '/' . $url));
+    if ($p) mail_queue($p['email'], $p['first_name'], 'WODDI HQ sent you a message: ' . mb_substr($t['subject'], 0, 120), mail_wrap('Dear ' . $p['first_name'] . ',', '<p><b>' . htmlspecialchars((string) $sig) . '</b> wrote to you about <b>' . htmlspecialchars($t['subject']) . '</b>:</p><p style="white-space:pre-wrap;border-left:3px solid #D4006A;padding-left:12px">' . nl2br(htmlspecialchars(mb_substr($body, 0, 1500))) . '</p>', 'Reply in WDOS', app_url() . '/' . $url));
   } else { notify_hq('message', trim($sender['first_name'] . ' ' . $sender['last_name']) . ': ' . mb_substr($t['subject'], 0, 110), $snip, $url); if (function_exists('hq_mail')) hq_mail('New message in WDOS from ' . trim($sender['first_name'] . ' ' . $sender['last_name']), 'A message reached WODDI HQ', '<p><b>' . htmlspecialchars(trim($sender['first_name'] . ' ' . $sender['last_name'])) . '</b> (' . htmlspecialchars(function_exists('dm_title_of') ? dm_title_of((int) $sender['id']) : '') . ') wrote about <b>' . htmlspecialchars($t['subject']) . '</b>:</p><p>' . htmlspecialchars(mb_substr($body, 0, 400)) . '</p>', $url); }
   after_response(fn() => push_drain(20)); after_response(fn() => mail_drain(6));
 }
@@ -59,7 +60,7 @@ route('GET', '/messages/(\d+)', function ($id) {
   q('UPDATE threads SET ' . ($hq ? 'hq_unread' : 'user_unread') . '=0 WHERE id=?', [(int) $id]);
   q("UPDATE notifications SET read_at=? WHERE user_id=? AND kind='message' AND url=? AND read_at IS NULL", [now(), (int) $u['id'], '#/messages/' . (int) $id]);
   return ['thread' => thread_shape($t, $hq), 'is_hq' => $hq,
-    'messages' => rows('SELECT m.id, m.body, m.from_hq, m.created_at, m.sender_id, s.first_name, s.last_name, s.has_photo FROM thread_messages m JOIN users s ON s.id=m.sender_id WHERE m.thread_id=? ORDER BY m.id', [(int) $id])];
+    'messages' => rows('SELECT m.id, m.body, m.from_hq, m.created_at, m.sender_id, m.sender_title, s.first_name, s.last_name, s.designation, s.has_photo FROM thread_messages m JOIN users s ON s.id=m.sender_id WHERE m.thread_id=? ORDER BY m.id', [(int) $id])];
 });
 route('POST', '/messages/(\d+)/reply', function ($id) {
   $u = require_user(); $t = thread_get((int) $id, $u); $body = str_in('body', 6000);

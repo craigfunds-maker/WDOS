@@ -168,9 +168,9 @@ try:
     if sql(f"select minutes_status from live_meetings where id={mid}")=='ready': break
     time.sleep(1)
   md=sql(f"select minutes_md from live_meetings where id={mid}")
-  chk('the AI minutes are written as soon as it ends', 'Hold the Lagos outreach on 10 January' in md and '**Ada:** Prepare the budget' in md, md[:600])
+  chk('the AI minutes are written as soon as it ends', 'Hold the Lagos outreach on 10 January' in md and '| Ada | Prepare the budget |' in md, md[:600])
   chk('the minutes carry the agenda and the attendance from WDOS', '## Agenda' in md and '## Attendance' in md and 'Mrs Partner (UN Women)' in md and 'Guest' in md, md)
-  chk('the minutes are marked as drafted by AI', 'Drafted by AI' in md)
+  chk('the minutes are marked as written by AI', 'Written by AI' in md)
   who=sql(f"select group_concat(user_id) from notifications where title like 'WDOS Live minutes:%' or title like 'Compte rendu WDOS Live%'").split(',')
   chk('every invited leader gets the minutes, also one who did not come', str(g1_id) in who and str(g2_id) in who and str(hq_id) in who and str(w1_id) not in who, who)
   mails=sql("select group_concat(to_email) from mail_outbox where subject like 'WDOS Live minutes:%' or subject like 'Compte rendu WDOS Live%'")

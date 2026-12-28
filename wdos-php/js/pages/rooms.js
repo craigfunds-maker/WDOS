@@ -142,7 +142,7 @@ async function room(root) {
     p.reacts = h('div', { class: 'wm-reacts', hidden: true }); p.tick = mine ? h('button', { class: 'wm-tick', type: 'button', onclick: () => seenBy(m) }, svg(I.tick, 15)) : null;
     p.pin = h('span', { class: 'wm-pinned', hidden: !m.pinned }, svg(I.pushpin, 11)); p.poll = m.poll ? h('div', { class: 'wm-poll' }) : null; if (p.poll) drawPoll(p.poll, m, m.poll);
     const media = m.files.filter((f) => /^(image|video)\//.test(f.mime) && !/^audio/.test(f.mime)), rest = m.files.filter((f) => !media.includes(f));
-    const bubble = h('div', { class: 'wm-b' }, !mine && !run ? h('div', { class: 'wm-who', style: `--h:${hueOf(m.author.id)}` }, h('b', { text: full(m.author) }), who && who.rank < 900 ? h('small', { text: t(who.title) }) : m.author.id === me || who ? null : h('small', { text: 'WODDI HQ' })) : null,
+    const bubble = h('div', { class: 'wm-b' }, !mine && !run ? h('div', { class: 'wm-who', style: `--h:${hueOf(m.author.id)}` }, h('b', { text: full(m.author) }), m.author.hq_title ? h('small', { text: m.author.hq_title }) : who && who.rank < 900 ? h('small', { text: t(who.title) }) : m.author.id === me || who ? null : h('small', { text: 'WODDI HQ' })) : null,
       m.reply ? h('button', { class: 'wm-q', type: 'button', onclick: () => jump(m.reply.id) }, h('b', { text: m.reply.by }), h('span', { text: m.reply.removed ? t('This message was deleted') : m.reply.text })) : null,
       m.minutes ? h('div', { class: 'wm-tagline' }, icon('book', 14), t('Meeting minutes')) : null,
       m.kind === 'meet' ? meetCard(m) : m.kind === 'poll' ? h('p', { class: 'wm-ask' }, h('b', { text: m.body })) : null,

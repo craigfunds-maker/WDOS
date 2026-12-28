@@ -273,10 +273,56 @@ function live_ai_json(string $sys, string $user, int $max = 1800): ?array {
   if (!($r['ok'] ?? false) || !preg_match('/\{.*\}/s', (string) $r['text'], $x)) return null;
   $j = json_decode($x[0], true); return is_array($j) ? $j : null;
 }
-const LIVE_MIN_RULES = 'You write the minutes of a WODDI meeting (WODDI is a women\'s development organisation; WGMN and WNNN are its networks; WDOS is its platform). '
+/* v109.136 (Azeez, 28 Dec 2026): "the AI must be super intelligent without just giving summary only but very detailed minutes of the meeting
+ * without leaving anything out". Each part of the transcript is minuted in full (every item, every speaker's contribution, every figure),
+ * then checked against the transcript for anything left out; the parts are kept in order, never squeezed into one short merge. */
+const LIVE_MIN_RULES = 'You are the secretary of a WODDI meeting (WODDI is a women\'s development organisation; WGMN and WNNN are its networks; WDOS is its platform). '
+  . 'Write FULL, DETAILED minutes, not a summary. Record every agenda item and every topic in the order it came up; under each, record what EACH speaker said, in reported speech, '
+  . 'keeping every fact, reason, example, suggestion, concern, number, date, amount, place, name and commitment. Record every question with who asked it and the answer given and by whom, '
+  . 'every decision with who proposed or agreed it, every action with its owner and deadline, and every announcement. Leave nothing out; if two people said the same thing, record both. '
   . 'Use ONLY what is in the transcript and chat given. Never invent names, numbers, dates, decisions or tasks. Use each speaker\'s name exactly as labelled. '
-  . 'If something is unclear in the recording, say "(not clear in the recording)" rather than guessing. The transcript is machine-made: fix obvious mishearings only when the meaning is certain. '
-  . 'Write plain, clear English. Answer with JSON only, in this shape: {"summary":"3 to 6 sentences","discussion":[{"topic":"...","points":["..."]}],"decisions":["..."],"actions":[{"owner":"name or \'Not named\'","task":"...","due":"date or \'\'"}],"questions":["questions raised and the answers given"],"next_meeting":"what was said about the next meeting, or \'\'"}';
+  . 'If something is unclear in the recording, write "(not clear in the recording)" rather than guessing. The transcript is machine-made: fix obvious mishearings only when the meaning is certain. '
+  . 'Write plain, formal English in the past tense. Answer with JSON only, in this shape: '
+  . '{"proceedings":[{"topic":"...","account":"2 to 5 sentences on how the item was discussed","contributions":[{"speaker":"name","said":"what she or he said, in full"}],"outcome":"what was agreed, decided or left open"}],'
+  . '"decisions":[{"decision":"...","by":"who proposed or agreed it, or \'\'"}],"actions":[{"owner":"name or \'Not named\'","task":"...","due":"date or \'\'"}],'
+  . '"questions":[{"asked_by":"name","question":"...","answered_by":"name or \'\'","answer":"the answer, or \'Not answered in the meeting\'"}],'
+  . '"announcements":["..."],"figures":["each number, date, amount or place mentioned, with what it refers to"],"opening":"how the meeting opened, or \'\'","closing":"how it closed, or \'\'","next_meeting":"what was said about the next meeting, or \'\'"}';
+const LIVE_MIN_CHECK = 'You check minutes for completeness. Compare the transcript part with the minutes written from it. List EVERY point, contribution, question, answer, figure, '
+  . 'date, decision or action that is in the transcript part but missing from the minutes, each as one full sentence naming who said it. Use only the transcript. '
+  . 'Answer with JSON only: {"missing":["..."]}. If nothing is missing, answer {"missing":[]}.';
+/** The parts of a long transcript, cut at line ends, about 9,000 characters each. */
+function live_parts(string $tr): array {
+  $parts = []; $buf = '';
+  foreach (explode("\n", $tr) as $l) { if (mb_strlen($buf) + mb_strlen($l) > 9000 && $buf !== '') { $parts[] = $buf; $buf = ''; } $buf .= $l . "\n"; }
+  if (trim($buf) !== '') $parts[] = $buf;
+  return $parts;
+}
+/** Minutes for each part, then one check of each part, then the decisions and actions of all parts made into one list. */
+function live_ai_minutes(string $ctx, string $tr, string $ch): ?array {
+  $parts = live_parts($tr); if (!$parts) $parts = ['(no speech transcribed)'];
+  $all = ['proceedings' => [], 'decisions' => [], 'actions' => [], 'questions' => [], 'announcements' => [], 'figures' => [], 'opening' => '', 'closing' => '', 'next_meeting' => ''];
+  $n = count($parts); $got = 0;
+  foreach ($parts as $i => $pt) {
+    $tag = $n > 1 ? ' This is part ' . ($i + 1) . ' of ' . $n . ' of the transcript, in order; minute this part only.' : '';
+    $j = live_ai_json(LIVE_MIN_RULES . $tag, $ctx . "\n\nTranscript" . ($n > 1 ? ' part' : '') . ":\n" . $pt . ($i === $n - 1 ? "\n\nChat written during the meeting:\n" . ($ch ?: '(none)') : ''), 3800);
+    if (!$j) continue; $got++;
+    $chk = live_ai_json(LIVE_MIN_CHECK, "Transcript part:\n" . $pt . "\n\nMinutes written from it:\n" . json_encode($j, JSON_UNESCAPED_UNICODE), 1500);
+    $miss = array_values(array_filter(is_array($chk['missing'] ?? null) ? $chk['missing'] : [], fn($x) => is_string($x) && trim($x) !== ''));
+    if ($miss) $j['proceedings'][] = ['topic' => $n > 1 ? 'Other points raised (part ' . ($i + 1) . ')' : 'Other points raised', 'account' => '', 'contributions' => array_map(fn($x) => ['speaker' => '', 'said' => $x], $miss), 'outcome' => ''];
+    foreach (['proceedings', 'decisions', 'actions', 'questions', 'announcements', 'figures'] as $k) if (is_array($j[$k] ?? null)) $all[$k] = array_merge($all[$k], $j[$k]);
+    if ($all['opening'] === '' && is_string($j['opening'] ?? null)) $all['opening'] = trim($j['opening']);
+    if (is_string($j['closing'] ?? null) && trim($j['closing']) !== '') $all['closing'] = trim($j['closing']);
+    if (is_string($j['next_meeting'] ?? null) && trim($j['next_meeting']) !== '') $all['next_meeting'] = trim($j['next_meeting']);
+  }
+  if (!$got) return null;
+  // one summary of the whole meeting, and repeats taken out of the decisions and actions (never out of the proceedings)
+  $sum = live_ai_json('You are the secretary of a WODDI meeting. From the detailed minutes given, write the summary and tidy two lists. Use only what is given. '
+    . 'Answer with JSON only: {"summary":"5 to 8 sentences covering every item and the main outcomes","decisions":[same shape as given, repeats merged, none dropped],"actions":[same shape as given, repeats merged, none dropped]}',
+    $ctx . "\n\nDetailed minutes:\n" . json_encode($all, JSON_UNESCAPED_UNICODE), 2600);
+  $all['summary'] = is_string($sum['summary'] ?? null) ? trim($sum['summary']) : '';
+  foreach (['decisions', 'actions'] as $k) if (is_array($sum[$k] ?? null) && count($sum[$k]) >= (int) ceil(count($all[$k]) * 0.5)) $all[$k] = $sum[$k];
+  return $all;
+}
 /** The minutes as Markdown: facts from the database, the discussion from the AI (or a plain record when there is no speech). */
 function live_minutes_build(array $m): array {
   $mid = (int) $m['id']; $att = live_attendance($mid); $tz = 'Africa/Lagos';
@@ -289,39 +335,58 @@ function live_minutes_build(array $m): array {
   if (!live_ai_allowed($m)) $note = 'AI minutes were switched off for this meeting.';      // v109.126: also when HQ has not switched them on for the country
   elseif (trim($tr) === '' && trim($ch) === '') $note = 'No speech was transcribed and no chat was written, so the discussion could not be minuted.';
   else {
-    $ctx = 'Meeting: ' . $m['title'] . "\nAgenda:\n" . ($m['agenda'] ?: '(none given)') . "\nPeople present: " . implode(', ', array_map(fn($a) => $a['name'], $att));
-    $parts = []; $buf = '';
-    foreach (explode("\n", $tr) as $l) { if (mb_strlen($buf) + mb_strlen($l) > 12000 && $buf !== '') { $parts[] = $buf; $buf = ''; } $buf .= $l . "\n"; }
-    if (trim($buf) !== '') $parts[] = $buf;
-    if (count($parts) <= 1) $ai = live_ai_json(LIVE_MIN_RULES, $ctx . "\n\nTranscript:\n" . ($parts[0] ?? '(no speech transcribed)') . "\n\nChat:\n" . ($ch ?: '(none)'));
-    else {
-      $notes = [];
-      foreach ($parts as $i => $pt) { $j = live_ai_json(LIVE_MIN_RULES . ' This is part ' . ($i + 1) . ' of ' . count($parts) . ' of the transcript; minute this part only.', $ctx . "\n\nTranscript part:\n" . $pt, 1500); if ($j) $notes[] = $j; }
-      if ($notes) $ai = live_ai_json(LIVE_MIN_RULES . ' You are given the minutes of each part of one meeting, in order. Merge them into one set of minutes without losing any decision or action, removing repeats.',
-        $ctx . "\n\nMinutes of each part:\n" . json_encode($notes, JSON_UNESCAPED_UNICODE) . "\n\nChat:\n" . ($ch ?: '(none)'), 2200);
-    }
+    $ctx = 'Meeting: ' . $m['title'] . "\nHost: " . live_host_name($m) . "\nAgenda:\n" . ($m['agenda'] ?: '(none given)') . "\nPeople present: " . implode(', ', array_map(fn($a) => $a['name'] . ' (' . $a['title'] . ')', $att));
+    $ai = live_ai_minutes($ctx, $tr, $ch);
     if (!$ai) $note = 'The AI could not write the discussion this time. HQ can try again from the meeting page. The transcript is kept.';
   }
+  $one = fn($x) => trim(is_string($x) ? $x : json_encode($x, JSON_UNESCAPED_UNICODE));
   $md = '# Minutes: ' . $m['title'] . "\n\n" . '**Date:** ' . tz_when($st, $tz, true, true) . ' (Nigeria time)  ' . "\n"
+    . '**Ended:** ' . tz_when($en, $tz, false) . ' (Nigeria time)  ' . "\n"
     . '**Duration:** ' . live_mins($en - $st) . '  ' . "\n" . '**Type:** ' . ($m['kind'] === 'voice' ? 'Voice call' : 'Video meeting') . ' on WDOS  ' . "\n"
     . '**Host:** ' . live_host_name($m) . '  ' . "\n" . '**Present:** ' . count($att) . ' ' . (count($att) === 1 ? 'person' : 'people') . "\n";
-  if (trim((string) $m['agenda']) !== '') $md .= "\n## Agenda\n\n" . trim((string) $m['agenda']) . "\n";
-  $li = fn($xs) => implode("\n", array_map(fn($x) => '- ' . trim(is_string($x) ? $x : json_encode($x, JSON_UNESCAPED_UNICODE)), $xs)) . "\n";
-  if ($ai) {
-    if (trim((string) ($ai['summary'] ?? '')) !== '') $md .= "\n## Summary\n\n" . trim((string) $ai['summary']) . "\n";
-    $disc = array_filter(is_array($ai['discussion'] ?? null) ? $ai['discussion'] : [], fn($d) => is_array($d) && !empty($d['points']));
-    if ($disc) { $md .= "\n## Discussion\n"; foreach ($disc as $d) $md .= "\n### " . trim((string) ($d['topic'] ?? 'Discussion')) . "\n\n" . $li(array_filter((array) $d['points'], 'is_string')); }
-    $dec = array_filter(is_array($ai['decisions'] ?? null) ? $ai['decisions'] : [], 'is_string'); $md .= "\n## Decisions\n\n" . ($dec ? $li($dec) : "No decision was recorded.\n");
-    $acts = array_filter(is_array($ai['actions'] ?? null) ? $ai['actions'] : [], fn($a) => is_array($a) && trim((string) ($a['task'] ?? '')) !== '');
-    $md .= "\n## Action points\n\n" . ($acts ? implode("\n", array_map(fn($a) => '- **' . trim((string) ($a['owner'] ?? 'Not named') ?: 'Not named') . ':** ' . trim((string) $a['task']) . (trim((string) ($a['due'] ?? '')) !== '' ? ' (by ' . trim((string) $a['due']) . ')' : ''), $acts)) . "\n" : "No action point was recorded.\n");
-    $qs = array_filter(is_array($ai['questions'] ?? null) ? $ai['questions'] : [], 'is_string'); if ($qs) $md .= "\n## Questions raised\n\n" . $li($qs);
-    if (trim((string) ($ai['next_meeting'] ?? '')) !== '') $md .= "\n## Next meeting\n\n" . trim((string) $ai['next_meeting']) . "\n";
-  } elseif ($chat) $md .= "\n## Chat\n\n" . $li(array_map(fn($c) => '**' . $c['_n'] . ':** ' . $c['text'], array_slice($chat, 0, 80)));
-  if (function_exists('live_polls_md')) $md .= live_polls_md($mid);      // v109.122: the polls and their results
   $md .= "\n## Attendance\n\n| Name | Role | Time in the meeting |\n|---|---|---|\n";
   foreach ($att as $a) $md .= '| ' . str_replace('|', '/', $a['name']) . ' | ' . str_replace('|', '/', $a['title']) . ' | ' . live_mins($a['seconds']) . " |\n";
-  $md .= "\n---\n\n*" . ($ai ? 'Drafted by AI from the meeting\'s transcript and chat; attendance and times come from WDOS. Tell WODDI HQ of any correction.' : ($note !== '' ? $note : 'Recorded by WDOS.')) . "*\n";
+  if (trim((string) $m['agenda']) !== '') $md .= "\n## Agenda\n\n" . trim((string) $m['agenda']) . "\n";
+  $li = fn($xs) => implode("\n", array_map(fn($x) => '- ' . $one($x), $xs)) . "\n";
+  if ($ai) {
+    if ($ai['summary'] !== '') $md .= "\n## Summary\n\n" . $ai['summary'] . "\n";
+    if ($ai['opening'] !== '') $md .= "\n## Opening\n\n" . $ai['opening'] . "\n";
+    $items = array_values(array_filter($ai['proceedings'], fn($d) => is_array($d) && (!empty($d['contributions']) || trim((string) ($d['account'] ?? '')) !== '')));
+    if ($items) { $md .= "\n## Proceedings\n";
+      foreach ($items as $k => $d) {
+        $md .= "\n### " . ($k + 1) . '. ' . trim((string) ($d['topic'] ?? 'Discussion')) . "\n\n";
+        if (trim((string) ($d['account'] ?? '')) !== '') $md .= trim((string) $d['account']) . "\n\n";
+        foreach ((array) ($d['contributions'] ?? []) as $c) { if (!is_array($c) || trim((string) ($c['said'] ?? '')) === '') continue; $sp = trim((string) ($c['speaker'] ?? '')); $said = trim((string) $c['said']); $md .= '- ' . ($sp !== '' && mb_stripos($said, $sp) !== 0 ? '**' . $sp . ':** ' : '') . $said . "\n"; }      // "Ada said ..." is not written as "Ada: Ada said ..."
+        if (trim((string) ($d['outcome'] ?? '')) !== '') $md .= "\n**Outcome:** " . trim((string) $d['outcome']) . "\n";
+      } }
+    $dec = array_values(array_filter($ai['decisions'], fn($x) => (is_array($x) && trim((string) ($x['decision'] ?? '')) !== '') || (is_string($x) && trim($x) !== '')));
+    $md .= "\n## Decisions\n\n" . ($dec ? implode("\n", array_map(fn($x, $k) => ($k + 1) . '. ' . (is_array($x) ? trim((string) $x['decision']) . (trim((string) ($x['by'] ?? '')) !== '' ? ' (' . trim((string) $x['by']) . ')' : '') : trim($x)), $dec, array_keys($dec))) . "\n" : "No decision was recorded.\n");
+    $acts = array_values(array_filter($ai['actions'], fn($a) => is_array($a) && trim((string) ($a['task'] ?? '')) !== ''));
+    $md .= "\n## Action points\n\n" . ($acts ? "| Owner | Action | Due |\n|---|---|---|\n" . implode("\n", array_map(fn($a) => '| ' . str_replace('|', '/', trim((string) ($a['owner'] ?? '')) ?: 'Not named') . ' | ' . str_replace('|', '/', trim((string) $a['task'])) . ' | ' . str_replace('|', '/', trim((string) ($a['due'] ?? '')) ?: 'Not set') . ' |', $acts)) . "\n" : "No action point was recorded.\n");
+    $qs = array_values(array_filter($ai['questions'], fn($q) => is_array($q) && trim((string) ($q['question'] ?? '')) !== ''));
+    if ($qs) $md .= "\n## Questions and answers\n\n" . implode("\n", array_map(fn($q) => '- **' . (trim((string) ($q['asked_by'] ?? '')) ?: 'A participant') . ' asked:** ' . trim((string) $q['question']) . ' **Answer' . (trim((string) ($q['answered_by'] ?? '')) !== '' ? ' (' . trim((string) $q['answered_by']) . ')' : '') . ':** ' . (trim((string) ($q['answer'] ?? '')) ?: 'Not answered in the meeting'), $qs)) . "\n";
+    $an = array_filter($ai['announcements'], fn($x) => is_string($x) && trim($x) !== ''); if ($an) $md .= "\n## Announcements\n\n" . $li($an);
+    $fg = array_filter($ai['figures'], fn($x) => is_string($x) && trim($x) !== ''); if ($fg) $md .= "\n## Figures, dates and places mentioned\n\n" . $li($fg);
+    if ($ai['closing'] !== '') $md .= "\n## Closing\n\n" . $ai['closing'] . "\n";
+    if ($ai['next_meeting'] !== '') $md .= "\n## Next meeting\n\n" . $ai['next_meeting'] . "\n";
+  }
+  if (function_exists('live_polls_md')) $md .= live_polls_md($mid);      // v109.122: the polls and their results
+  if ($chat) $md .= "\n## Chat during the meeting\n\n" . $li(array_map(fn($c) => '**' . $c['_n'] . ':** ' . $c['text'], array_slice($chat, 0, 300)));
+  $md .= "\n---\n\n*" . ($ai ? 'Written by AI from the whole transcript and chat, then checked part by part for anything left out; attendance and times come from WDOS. Tell WODDI HQ of any correction.' : ($note !== '' ? $note : 'Recorded by WDOS.')) . "*\n";
   return [$md, $ai ? '' : $note];
+}
+/** v109.136: the minutes PDF. The first line of the Markdown is the title; the transcript follows as an annex when it is kept. */
+function live_minutes_pdf(array $m, string $md): WPdf {
+  require_once __DIR__ . '/pdf_fns.php';
+  $st = strtotime(($m['started_at'] ?: $m['starts_at']) . ' UTC');
+  $pdf = new WPdf('Minutes of the meeting', mb_substr($m['title'], 0, 90) . ' · ' . tz_when($st, 'Africa/Lagos', true, false), false, true);
+  $pdf->markdown($md);
+  if ((int) ($m['minutes_transcript'] ?? 1) === 1) {
+    $lines = rows('SELECT name, at_ms, text FROM live_transcript WHERE meeting_id=? ORDER BY at_ms, id', [(int) $m['id']]);
+    if ($lines) { $pdf->page(); $pdf->h2('Annex: the full transcript'); $pdf->note('Made by machine from the meeting\'s sound, line by line, with each speaker\'s name. It is kept so that nothing said in the meeting is lost.');
+      $pdf->table([['Time', 0.1, 'L'], ['Speaker', 0.2, 'L'], ['What was said', 0.7, 'L']], array_map(fn($l) => [sprintf('%02d:%02d', intdiv((int) $l['at_ms'], 60000), intdiv((int) $l['at_ms'] % 60000, 1000)), (string) $l['name'], (string) $l['text']], $lines), false, 8, ['bold_first' => false]); }
+  }
+  return $pdf;
 }
 /** Simple Markdown (what live_minutes_build writes) to email HTML. */
 function live_md_html(string $md): string {

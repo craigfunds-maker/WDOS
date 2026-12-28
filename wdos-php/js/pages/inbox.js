@@ -69,6 +69,7 @@ async function thread(root, id) {
     let d; try { d = await api('/dm/' + id); } catch (e) { box.replaceChildren(card('Messages', null, empty('x', 'This conversation did not open', e.message))); return; }
     const p = d.thread.person;
     const msgs = h('div', { class: 'dmthread' }, d.messages.map((m) => h('div', { class: 'dmmsg' + (m.mine ? ' is-mine' : '') },
+      m.sender_title ? h('small', { class: 'dmsig', style: 'display:block;font-weight:700;color:var(--primary,#D4006A);margin-bottom:2px', text: m.sender_title }) : null,      // v109.136: who at HQ wrote it, and her designation
       m.subject ? h('b', { style: 'display:block', text: m.subject }) : null,
       m.deleted_at ? h('i', { class: 'faint', text: t('This message was deleted.') }) : h('p', { style: 'margin:0;white-space:pre-wrap;overflow-wrap:anywhere', text: m.body }),
       h('small', { class: 'faint' }, ago(m.created_at), m.to_many && m.mine ? ' · ' + t('sent to a group') : '', m.can_undo ? ' · ' + t('not delivered yet') : ''),

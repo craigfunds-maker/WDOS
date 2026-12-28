@@ -40,6 +40,7 @@ require __DIR__ . '/../lib/handoff_fns.php';
 require __DIR__ . '/../lib/ops_fns.php';
 require __DIR__ . '/../lib/ai_fns.php';
 require __DIR__ . '/../lib/v109_fns.php';
+require __DIR__ . '/../lib/staff_roles_fns.php';      // v109.136: the approved HQ staff roles (shared functions)
 require __DIR__ . '/../lib/followup_fns.php';
 require __DIR__ . '/../lib/workcheck_fns.php';
 require __DIR__ . '/../lib/courses_fns.php';
@@ -531,6 +532,7 @@ require __DIR__ . '/../lib/amend.php';
 require __DIR__ . '/../lib/handoff.php';
 require __DIR__ . '/../lib/staff.php';
 require __DIR__ . '/../lib/staffadmin.php';
+require __DIR__ . '/../lib/staff_roles.php';    // v109.136: the approved HQ staff roles, their areas, reporting line and work
 require __DIR__ . '/../lib/opsfw.php';
 require __DIR__ . '/../lib/cohortdrive.php';       // v109.109: cohort drive routes and WODDI TV
 require __DIR__ . '/../lib/v171.php';

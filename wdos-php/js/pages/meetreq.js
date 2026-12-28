@@ -112,7 +112,7 @@ function minutesView(m) {
     h('div', { class: 'kv' }, h('div', {}, h('span', { text: t('Number who attended') }), h('b', { text: fmt(m.attendance_count) }))),
     m.attended && m.attended.length ? h('div', { style: 'display:grid;gap:6px' }, h('b', { text: tf('Leaders who attended ({1})', fmt(m.attended.length)) }), h('div', { class: 'list' }, m.attended.map((p) => personRow(p)))) : null,
     m.attendance_names ? h('div', {}, h('b', { text: t('Others present') }), h('p', { style: 'white-space:pre-wrap;margin:4px 0 0', text: m.attendance_names })) : null,
-    h('div', {}, h('b', { text: t('Minutes') }), h('p', { style: 'white-space:pre-wrap;margin:4px 0 0', text: m.minutes })),
+    h('div', {}, h('b', { text: t('Minutes') }), h('p', { style: 'white-space:pre-wrap;margin:4px 0 0', text: m.minutes }), h('a', { class: 'btn btn--s', style: 'margin-top:10px', href: '/api/meet-requests/' + m.id + '/minutes.pdf', target: '_blank', rel: 'noopener' }, icon('download', 15), ' ', t('Download the minutes (PDF)'))),      // v109.136
     ...filesView(m.minute_files || [])));
   mc.dataset.tour = 'mr-minutes'; return mc;
 }

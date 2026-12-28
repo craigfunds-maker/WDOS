@@ -434,3 +434,27 @@ function lm_envoy_summary(array $u): ?array {
   return ['state' => $n['state'], 'seats' => array_map(fn($c) => ['network' => $c['network'], 'title' => $c['title'], 'filled' => $c['filled'], 'name' => $c['filled'] ? trim($c['person']['first_name'] . ' ' . $c['person']['last_name']) : null], array_filter($seats, fn($c) => empty($c['extra']))),
     'vacant_lga' => array_sum(array_column($kids, 'vacant')), 'lgas' => count($kids), 'lgas_without' => count(array_filter($kids, fn($k) => !array_filter($k['slots'], fn($x) => $x['principal'] && $x['holder']))), 'url' => lm_map_url($n)];
 }
+
+/* v109.136 (Azeez, 28 Dec 2026, from the Founder's review of the WDOS guides): every leader reports to the level directly above her.
+ * Chapter > Ward / Community Cluster > LGA / District (City in the diaspora) > State / Region > Country > WODDI HQ. A deputy, assistant,
+ * secretary or Campus Ambassador reports to the principal leader of her own place. A vacant seat above passes to the next filled one. */
+const LM_PRINCIPALS = ['country_rep', 'state_coordinator', 'district_coordinator', 'cluster_coordinator', 'chapter_lead'];
+/** The seat of the person this one reports to, from lm_seats(), or null when she reports to WODDI HQ. */
+function supervisor_seat(int $uid): ?array {
+  $me = lm_seat_of($uid); if (!$me) return null;
+  $principal = in_array($me['code'], LM_PRINCIPALS, true);
+  $best = null;
+  foreach (lm_seats() as $s) {
+    if ($s['user_id'] === $uid || $s['network'] !== $me['network'] || !in_array($s['code'], LM_PRINCIPALS, true) || in_array($s['status'], ['on_leave', 'suspended'], true)) continue;
+    $ok = $s['depth'] < $me['depth'] || (!$principal && $s['depth'] === $me['depth']);
+    if (!$ok || !lm_inside($me['place'], $s['place'])) continue;
+    if (!$best || $s['depth'] > $best['depth']) $best = $s;
+  }
+  return $best;
+}
+/** The same as a person: id, name, title and place, ready for a page. */
+function supervisor_of(int $uid): ?array {
+  $s = supervisor_seat($uid); if (!$s) return null;
+  return ['id' => $s['user_id'], 'first_name' => $s['person']['first_name'], 'last_name' => $s['person']['last_name'], 'has_photo' => $s['person']['has_photo'],
+    'title' => lm_title($s['position_code'], $s['network'], $s['place']['cc']), 'unit' => lm_place_name(lm_cut($s['place'], $s['depth'])), 'place' => lm_place_name(lm_cut($s['place'], $s['depth']))];
+}

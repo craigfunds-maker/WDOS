@@ -142,7 +142,7 @@ async function detail(root, id) {
         d.host && m.status === 'scheduled' ? agendaEditor(id, load) : null,      // v109.87: the host edits the agenda in WDOS
         d.host ? docList(agendaFs, { emptyText: t('No agenda file yet.'), canRemove: () => d.host, onRemove: async (f) => { await api(`/meetings/${id}/files/${f.id}/remove`, {}); load(); } }) : null,
         d.host && m.status !== 'cancelled' ? h('div', {}, uploadButton(t('Attach an agenda file'), '', async (file) => { await api(`/meetings/${id}/files`, { file_id: file.id, role: 'agenda' }); toast(t('Agenda file added'), '', 'ok'); load(); }, { multiple: true, cls: 'btn btn--ghost btn--s' })) : null) : null,
-      m.minutes ? h('div', {}, h('b', { text: 'Minutes' }), h('p', { style: 'white-space:pre-wrap;margin:6px 0 0' }, linkify(m.minutes))) : null,
+      m.minutes ? h('div', {}, h('b', { text: 'Minutes' }), h('p', { style: 'white-space:pre-wrap;margin:6px 0 0' }, linkify(m.minutes)), h('a', { class: 'btn btn--s', style: 'margin-top:10px', href: '/api/meetings/' + m.id + '/minutes.pdf', target: '_blank', rel: 'noopener' }, icon('download', 15), ' ', 'Download the minutes (PDF)')) : null,      // v109.136
       d.my_mark ? h('p', { class: 'muted', text: 'Your attendance: ' + (d.my_mark === 'present' ? 'Present' : 'Absent') }) : null)));
     if (d.flier) parts.push(card('Flier', d.flier.lang !== i18n.lang && i18n.lang !== 'en' ? t('The translation into your language is being prepared. Here are the words as written.') : null, flierView(m, d.flier)));
     if (d.host && m.status !== 'cancelled') parts.push(whoWillAttend(id, m, d.replies));

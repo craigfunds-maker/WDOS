@@ -45,7 +45,10 @@ function live_store_dir(): string {
   return $d;
 }
 function live_rec_file(int $rid): string { return live_store_dir() . '/rec-' . $rid . '.bin'; }
-const LIVE_REC_MAX_MB = 1500;
+/* v109.136 (Azeez, 28 Dec 2026): "the meeting recording video must always be less than 20mb". A recording is kept in parts; the browser starts
+   the next part at 18.5 MB and the server refuses anything that would take one part past 19.5 MB. */
+const LIVE_REC_MAX_MB = 19.5;
+const LIVE_REC_PART_MB = 18.5;
 function live_rec_state(array $m): ?array { $s = live_settings($m); $r = $s['rec'] ?? null; return is_array($r) && !empty($r['id']) ? ['id' => (int) $r['id'], 'by' => (string) ($r['by'] ?? ''), 'at' => (string) ($r['at'] ?? '')] : null; }
 /** One piece of the recording (a few seconds), sent as it is made. Pieces are numbered so none is written twice. */
 /** Watch or download a recording: HQ, the host, and the people invited or who attended. Ranges, so the player can seek. */
@@ -53,7 +56,7 @@ function live_can_watch(array $u, array $m): bool {
   return live_can_manage($u, $m) || live_is_invited($u, $m) || (bool) val('SELECT 1 FROM live_participants WHERE meeting_id=? AND user_id=? AND first_joined_at IS NOT NULL', [(int) $m['id'], (int) $u['id']]);
 }
 function live_recordings(int $mid): array {
-  return array_map(fn($r) => ['id' => (int) $r['id'], 'status' => $r['status'], 'mime' => $r['mime'], 'mb' => round((int) $r['bytes'] / 1048576, 1), 'seconds' => (int) $r['seconds'], 'started_at' => $r['started_at'] . 'Z', 'url' => '/api/live/recording/' . (int) $r['id']],
+  return array_map(fn($r) => ['id' => (int) $r['id'], 'part' => (int) ($r['part_no'] ?? 0) ?: null, 'status' => $r['status'], 'mime' => $r['mime'], 'mb' => round((int) $r['bytes'] / 1048576, 1), 'seconds' => (int) $r['seconds'], 'started_at' => $r['started_at'] . 'Z', 'url' => '/api/live/recording/' . (int) $r['id']],
     rows("SELECT * FROM live_recordings WHERE meeting_id=? AND bytes>0 ORDER BY id", [$mid]));
 }
 /* ---- deleting a meeting (a test, or one made by mistake): everything that belongs to it --------------------------------- */

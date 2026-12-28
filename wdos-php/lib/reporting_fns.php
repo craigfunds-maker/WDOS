@@ -4,7 +4,7 @@ declare(strict_types=1);
  * One report per leadership unit and period. The accountable leader files it, deputies and assistants
  * contribute, the supervisor (or HQ) reviews. Figures are counted from records, never typed in. */
 
-const RP_PRINCIPALS = ['country_rep', 'state_coordinator', 'district_coordinator', 'cluster_coordinator', 'chapter_lead'];
+const RP_PRINCIPALS = ['country_rep', 'state_coordinator', 'district_coordinator', 'city_coordinator', 'cluster_coordinator', 'chapter_lead'];      // v109.136: City leaders in the diaspora report like LGA leaders
 
 function rp_config(): array {
   $def = ['auto' => 0, 'due_day' => 5, 'before' => [7, 3, 0], 'overdue' => [1, 3, 7], 'supervisor_day' => 3, 'escalation_day' => 7];   // auto = send reminders daily; off until HQ switches it on
@@ -24,13 +24,12 @@ function rp_tree(): array {
                       u.first_name, u.last_name, u.has_photo, u.last_seen_at, CASE WHEN s.network='WNNN' THEN p.title_wnnn ELSE p.title_wgmn END title
                FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units ou ON ou.id=s.org_unit_id JOIN users u ON u.id=s.user_id
                WHERE s.ends_at IS NULL AND s.position_code IN ($in) AND u.status='active' ORDER BY p.rank_no, ou.name");
+  $byUser = []; foreach ($all as $a) $byUser[(int) $a['user_id']] = $a;
   foreach ($all as $i => $b) {
-    $best = null;
-    foreach ($all as $a) {     // only country and state leaders supervise: below a state, seats are named places we cannot nest reliably
-      if ($a['network'] !== $b['network'] || (int) $a['rank_no'] >= (int) $b['rank_no'] || !in_array($a['position_level'], ['country', 'state_region'], true)) continue;
-      if (!str_starts_with($b['unit_path'], $a['unit_path']) || ($a['unit_path'] === $b['unit_path'] && $a['position_level'] === $b['position_level'])) continue;
-      if (!$best || strlen($a['unit_path']) > strlen($best['unit_path'])) $best = $a;
-    }
+    /* v109.136 (from the Founder's review): each principal reports to the principal of the level directly above her place:
+       chapter > ward or cluster > LGA, district or city > state or region > country > HQ. A vacant level passes to the next one up. */
+    $sup = function_exists('supervisor_seat') ? supervisor_seat((int) $b['user_id']) : null; $best = $sup ? ($byUser[(int) $sup['user_id']] ?? null) : null;
+    if ($best && $best['network'] !== $b['network']) $best = null;
     $all[$i]['sup_user'] = $best ? (int) $best['user_id'] : null; $all[$i]['sup_name'] = $best ? trim($best['first_name'] . ' ' . $best['last_name']) : 'WODDI HQ';
     $all[$i]['unit_key'] = rp_unit_key($all[$i]);
   }
@@ -112,6 +111,8 @@ function rp_snapshot(array $node, string $from, string $to, string $template): a
 /** Does this report form apply to a seat at this level? The forms name the levels that file them. */
 function rp_applies(array $t, string $positionLevel): bool {
   $levels = $t['definition']['levels'] ?? []; if (!$levels) return true;
+  // v109.136 (Founder's review): the Ward / Community Cluster level reports in the chain like the LGA level above it
+  if ($positionLevel === 'community_cluster' && in_array('district_lga', $levels, true)) return true;
   return in_array($positionLevel === 'lga' ? 'district_lga' : $positionLevel, $levels, true);
 }
 function rp_template(string $code): ?array {

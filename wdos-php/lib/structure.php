@@ -78,7 +78,11 @@ route('GET', '/onboarding', function () {
     $id = $pid; $ro = true; $who = work_name($p) . ($their ? ', ' . seat_title($their) : '');
   }
   // v109.120: her reporting line, shown on the step itself, so she confirms it without leaving onboarding
-  $line = []; try { $seat = current_seat($id); if ($seat && function_exists('fw_officers')) $line = array_slice(fw_officers($seat), 0, 3); } catch (Throwable $e) { $line = []; }
+  $line = []; try { $seat = current_seat($id); if ($seat && function_exists('fw_officers')) $line = fw_officers($seat);
+    // v109.136: the first name on the list is the person she reports to: the principal leader of the level directly above
+    if ($seat && function_exists('supervisor_of') && ($sp = supervisor_of($id))) { $line = array_values(array_filter($line, fn($x) => (int) $x['id'] !== (int) $sp['id'])); array_unshift($line, ['id' => $sp['id'], 'name' => trim($sp['first_name'] . ' ' . $sp['last_name']), 'title' => $sp['title'], 'place' => $sp['place']]); }
+    elseif ($seat) $line = array_values(array_filter($line, fn($x) => (int) $x['id'] === 0));
+    $line = array_slice($line, 0, 3); } catch (Throwable $e) { $line = []; }
   $me = row('SELECT first_name FROM users WHERE id=?', [$id]);
   return ['steps' => onboarding_state($id), 'read_only' => $ro, 'who' => $who, 'starter' => (int) val("SELECT COUNT(*) FROM onboarding_steps WHERE origin<>'starter'") === 0,
     'first_name' => (string) ($me['first_name'] ?? ''), 'reports_to' => $line, 'seat' => ($s = current_seat($id)) ? seat_title($s) : ''];

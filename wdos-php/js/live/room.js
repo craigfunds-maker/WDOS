@@ -56,7 +56,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
   let api = liveApi(code, j.token);
   const M = j.meeting, voice = M.kind === 'voice';
   const me = { pid: j.pid, role: j.role, name: j.name };
-  let allPeople = [], myRoom = 0, bo = null, rec = null, recorder = null, pollsCache = [];      // v109.122
+  let allPeople = [], myRoom = 0, bo = null, rec = null, recorder = null, pollsCache = [], recStop = () => {};      // v109.122
   let people = [], waiting = [], settings = {}, locked = false, startedAt = M.started_at ? new Date(M.started_at) : null, last = j.last_event || 0, ended = false;
   let aOn = !!audioOn, vOn = !!videoOn && !voice, sharing = false, view = voice ? 'gallery' : 'gallery', pinned = 0, capsOn = !!M.ai, unread = 0, panel = '', chatTo = 0, talking = 0;
   let micTrack = stream && stream.getAudioTracks()[0] || null, camTrack = stream && stream.getVideoTracks()[0] || null, scrTrack = null;
@@ -551,13 +551,13 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     recBtn.classList.toggle('is-off', !!recorder); recBtn.querySelector('.lv__lbl').textContent = t(recorder ? 'Stop recording' : 'Record');
   }
   async function setRecord(on) {
-    if (!on) { if (recorder) { recorder.stop(); } return; }
+    if (!on) { if (recorder) { recStop(); } return; }
     if (rec) { toast(tf('{1} is already recording this meeting.', rec.by), '', 'info'); return; }
     if (!window.MediaRecorder) { toast(t('This browser cannot record. Use Chrome or Edge on a computer.'), '', 'error'); return; }
-    const W = 1280, Hh = 720, cv = h('canvas', { width: W, height: Hh }), g = cv.getContext('2d');
+    const W = 960, Hh = 540, cv = h('canvas', { width: W, height: Hh })      /* v109.136: smaller picture, so each part stays under 20 MB */, g = cv.getContext('2d');
     const mime = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((x) => MediaRecorder.isTypeSupported(x)) || '';
-    let rid;
-    try { rid = (await api('/record', { on: 1, mime })).id; } catch (x) { toast(t(x.message), '', 'error'); return; }
+    let rid, partMax = 18.5;
+    try { const r0 = await api('/record', { on: 1, mime }); rid = r0.id; partMax = r0.max_mb || 18.5; } catch (x) { toast(t(x.message), '', 'error'); return; }
     // the picture: the shared screen if there is one, otherwise up to nine people, with their names
     const draw = () => {
       g.fillStyle = '#0f0f12'; g.fillRect(0, 0, W, Hh);
@@ -579,20 +579,30 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     recMix = (ms) => { if (!ms || mixed.has(ms)) return; mixed.add(ms); try { c.createMediaStreamSource(ms).connect(dest); } catch { /* not this one */ } };
     sounds.querySelectorAll('audio').forEach((a) => recMix(a.srcObject)); if (micTrack) recMix(new MediaStream([micTrack]));
     const stream = new MediaStream([...cv.captureStream(15).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-    recorder = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 800000, audioBitsPerSecond: 64000 }, mime ? { mimeType: mime } : {}));
-    let seq = 0, q2 = Promise.resolve(), failed = 0;
-    const send = (blob) => { q2 = q2.then(async () => {
+    /* v109.136 (Azeez: "the meeting recording video must always be less than 20mb"): the recording is made in parts. When a part reaches
+       18.5 MB the recorder closes it as a whole file and starts the next part at once; each part plays on its own. */
+    let seq = 0, q2 = Promise.resolve(), failed = 0, partBytes = 0, rolling = false, stopping = false;
+    const send = (blob) => { const myRid = rid; q2 = q2.then(async () => {
       for (let tries = 0; tries < 4; tries++) {
-        try { const r = await fetch('/api/live/r/' + code + '/record/' + rid + '/piece?seq=' + seq, { method: 'POST', credentials: 'same-origin', headers: { 'X-WDOS': '1', 'X-Live': j.token, 'Content-Type': 'application/octet-stream' }, body: blob });
-          const d = await r.json().catch(() => ({})); if (r.ok) { seq = d.next ?? seq + 1; return; } if (r.status === 413 || r.status === 507) { toast(d.message || t('The recording stopped.'), '', 'error'); recorder && recorder.state !== 'inactive' && recorder.stop(); return; } }
+        try { const r = await fetch('/api/live/r/' + code + '/record/' + myRid + '/piece?seq=' + seq, { method: 'POST', credentials: 'same-origin', headers: { 'X-WDOS': '1', 'X-Live': j.token, 'Content-Type': 'application/octet-stream' }, body: blob });
+          const d = await r.json().catch(() => ({})); if (r.ok) { seq = d.next ?? seq + 1; partBytes += blob.size; return; } if (r.status === 413 || r.status === 507) { toast(d.message || t('The recording stopped.'), '', 'error'); stopping = true; recorder && recorder.state !== 'inactive' && recorder.stop(); return; } }
         catch { /* the network: try again */ }
         await new Promise((res) => setTimeout(res, 1500 * (tries + 1)));
       }
       failed++; if (failed === 1) toast(t('Part of the recording could not be sent. WDOS keeps trying.'), '', 'error');
     }); };
-    recorder.ondataavailable = (e) => { if (e.data && e.data.size) send(e.data); };
-    recorder.onstop = () => { clearInterval(drawT); recMix = null; recorder = null; paintRec(); q2.then(() => api('/record', { on: 0 }).catch(() => {})).then(() => { if (!ended) toast(t('Recording saved. It is on the meeting page in WDOS.'), '', 'ok'); }); };
-    recorder.start(5000); paintRec();
+    const begin = () => {
+      recorder = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 360000, audioBitsPerSecond: 48000 }, mime ? { mimeType: mime } : {}));
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size) { send(e.data); if (!rolling && !stopping && partBytes + e.data.size > partMax * 1048576) { rolling = true; recorder.stop(); } } };
+      recorder.onstop = () => {
+        if (rolling && !stopping && !ended) { q2.then(async () => { try { const r = await api('/record', { on: 1, next_part: 1, mime }); rid = r.id; seq = 0; partBytes = 0; rolling = false; begin(); } catch (x) { rolling = false; stopping = true; finish(); toast(t(x.message), '', 'error'); } }); return; }
+        finish();
+      };
+      recorder.start(5000); paintRec();
+    };
+    recStop = () => { stopping = true; if (recorder && recorder.state !== 'inactive') recorder.stop(); };
+    const finish = () => { clearInterval(drawT); recMix = null; recorder = null; paintRec(); q2.then(() => api('/record', { on: 0 }).catch(() => {})).then(() => { if (!ended) toast(t('Recording saved. It is on the meeting page in WDOS.'), '', 'ok'); }); };
+    begin();
   }
 
   /* ---- the heartbeat: every second and a half ---- */

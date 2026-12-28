@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { download } from './coverage.js';
 import { inviteCard, securityCard, roleButton } from '../staffsec.js';
 import { activityCard } from '../staffactivity.js';      // v109.120
+import { structureCard } from '../staffroles.js';      // v109.136
 
 const csv = (rows) => rows.map((r) => r.map((v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
 /* A temporary password is shown once, with a copy button, and is gone when the box is closed. */
@@ -19,7 +20,7 @@ export async function render(root) {
   const find = input({ type: 'search', placeholder: 'Find a leader by name, email or area', style: 'max-width:340px' });
   const access = h('div', {}, sk.rows(3));
   const sec = securityCard(() => { loadStaff(); loadAccess(); });
-  root.append(tempBox, inviteCard(() => { loadStaff(); }), sec,
+  root.append(tempBox, structureCard(() => { loadStaff(); loadAccess(); }), inviteCard(() => { loadStaff(); }), sec,
     card('HQ staff logins', 'People who can open the HQ admin dashboard', h('div', { style: 'display:grid;gap:16px;grid-template-columns:minmax(0,1fr)' }, staff, formHost)),
     card('What each staff login opens', 'A super administrator ticks the areas each person may use. The server refuses the others, so a hidden button is never the only protection.', access),
     activityCard(),
@@ -68,7 +69,7 @@ export async function render(root) {
       r.user_id ? h('span', { class: 'tag tag--wnnn', text: r.account_role === 'hq_admin' || r.account_role === 'super_admin' ? 'Has a staff login' : 'Has a WDOS account' }) : d.can_manage ? h('button', { class: 'btn btn--quiet btn--s', type: 'button', onclick: async (e) => { if (!confirm(tf('Create a staff login for {1} and email {2} a link to choose a password?', r.name, r.email))) return; e.currentTarget.disabled = true;
         try { const x = await api('/hq/staff', { first_name: r.first, last_name: r.last, email: r.email, designation: r.designation, all: r.features === null, features: r.features || [], send_invite: true }); if (!x.invited) showTemp(tempBox, r.first, x.email, x.temporary_password); else toast('Login created', tf('{1} has been emailed a link to choose a password.', r.email), 'ok'); loadAccess(); loadStaff(); } catch (x) { toast('Not created', x.message, 'bad'); e.currentTarget.disabled = false; } } }, 'Create login and email the link') : h('span', { class: 'tag', text: 'No login yet' }))));
     access.replaceChildren(h('div', { style: 'display:grid;gap:16px' }, h('p', { class: 'muted', style: 'margin:0', text: tf('Work that reaches HQ (reports, tasks, messages, meeting requests) is also emailed to {1}. Change it in System rules.', d.hq_inbox) }),
-      h('b', { text: 'WODDI HQ staff' }), roster, rows.length ? h('b', { text: 'Areas for each login' }) : null, ...rows));
+      d.roster.length ? h('b', { text: 'WODDI HQ staff' }) : null, d.roster.length ? roster : null, rows.length ? h('b', { text: 'Areas for each login' }) : null, ...rows));
   }
   loadAccess();
   loadStaff(); api('/hq/leader-logins').then((d) => { leaderRows = d.items; paint(); }).catch((e) => leaders.replaceChildren(empty('x', 'The list did not load', e.message)));

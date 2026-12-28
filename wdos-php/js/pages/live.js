@@ -208,7 +208,7 @@ async function detail(root, id) {
           h('button', { class: 'btn btn--s', type: 'button', style: 'margin-top:8px', onclick: async () => { try { await api('/hq/live/' + m.id + '/minutes', { md: ed.value, send: 1 }); toast(t('Corrected minutes sent to everyone invited.'), '', 'ok'); paintMin(ed.value); } catch (x) { toast(t(x.message), '', 'error'); } } }, t('Save and send again')));
       }
     };
-    root.append(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: t('Minutes') }), hq && d.minutes_sent ? h('small', { class: 'muted', text: tf('Sent to {1} people', fmt(d.minutes_sent)) }) : null, hq && d.minutes_sent ? h('a', { class: 'btn btn--quiet btn--s', href: `#/hq/engagement/minutes/${m.id}` }, icon('chart', 15), ' ', t('Who read them')) : null),      /* v109.124 */ mc));
+    root.append(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: t('Minutes') }), m.minutes_status === 'ready' ? h('a', { class: 'btn btn--s', href: '/api/live/' + m.id + '/minutes.pdf', target: '_blank', rel: 'noopener', 'data-tour': 'minutes-pdf' }, icon('download', 15), ' ', t('Download the minutes (PDF)')) : null,      /* v109.136 */ hq && d.minutes_sent ? h('small', { class: 'muted', text: tf('Sent to {1} people', fmt(d.minutes_sent)) }) : null, hq && d.minutes_sent ? h('a', { class: 'btn btn--quiet btn--s', href: `#/hq/engagement/minutes/${m.id}` }, icon('chart', 15), ' ', t('Who read them')) : null),      /* v109.124 */ mc));
     paintMin(minutesMd);
   }
   // v109.122: recordings and poll results
@@ -217,7 +217,7 @@ async function detail(root, id) {
     const out = [];
     if (x.recordings.length) out.push(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: tf('Recordings ({1})', x.recordings.length) })),
       h('div', { class: 'card__body', style: 'display:grid;gap:14px' }, x.recordings.map((r) => h('div', {}, h('video', { controls: true, preload: 'metadata', src: r.url, style: 'width:100%;max-width:820px;border-radius:12px;background:#000' }),
-        h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px' }, h('small', { class: 'muted', text: when(r.started_at) + ' · ' + mins(r.seconds) + ' · ' + r.mb + ' MB' }),
+        h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px' }, h('small', { class: 'muted', text: (r.part && x.recordings.length > 1 ? tf('Part {1} of {2}', r.part, x.recordings.length) + ' · ' : '') + when(r.started_at) + ' · ' + mins(r.seconds) + ' · ' + r.mb + ' MB' }),
           h('a', { class: 'btn btn--quiet btn--s', href: r.url + '?download=1' }, icon('download', 15), ' ', t('Download')),
           x.can_delete && hq ? twice(t('Delete the recording'), async () => { await api('/hq/live/recording/' + r.id + '/delete', {}); toast(t('Recording deleted.'), '', 'ok'); detailReload(); }) : null))))));
     if (x.polls.length) out.push(h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'card__head' }, h('h3', { text: tf('Polls ({1})', x.polls.length) })),

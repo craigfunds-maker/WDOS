@@ -98,13 +98,16 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/record', function ($code) {
   [$m, $p] = live_ctx($code); live_host_only($p); $on = !empty(body()['on']); $mid = (int) $m['id']; $cur = live_rec_state($m);
   if ($on) {
     if (!live_rec_allowed($m)) fail(403, 'Recording is switched off for this meeting\'s country in WODDI HQ\'s data protection settings.', 'recording_off');      // v109.126
-    if ($cur) fail(409, 'The meeting is already being recorded.', 'already');
+    $roll = !empty(body()['next_part']) && $cur;      // v109.136: the part reached 18.5 MB; the next part begins at once, with no break in the recording
+    if ($cur && !$roll) fail(409, 'The meeting is already being recorded.', 'already');
+    if ($roll) q("UPDATE live_recordings SET status='done', ended_at=?, seconds=TIMESTAMPDIFF(SECOND, started_at, ?) WHERE id=?", [now(), now(), $cur['id']]);
     $mime = preg_match('#^(video|audio)/(webm|mp4)(;[a-z0-9=.,\s-]+)?$#i', (string) (body()['mime'] ?? '')) ? (string) body()['mime'] : 'video/webm';
-    $rid = ins('INSERT INTO live_recordings (meeting_id,started_by,mime,status,started_at) VALUES (?,?,?,?,?)', [$mid, $p['user_id'] ? (int) $p['user_id'] : null, mb_substr($mime, 0, 60), 'recording', now()]);
+    $part = 1 + (int) val('SELECT COUNT(*) FROM live_recordings WHERE meeting_id=?', [$mid]);
+    $rid = ins('INSERT INTO live_recordings (meeting_id,started_by,mime,status,started_at,part_no) VALUES (?,?,?,?,?,?)', [$mid, $p['user_id'] ? (int) $p['user_id'] : null, mb_substr($mime, 0, 60), 'recording', now(), $part]);
     @file_put_contents(live_rec_file($rid), '');
-    live_set($m, ['rec' => ['id' => $rid, 'by' => $p['name'], 'at' => now() . 'Z', 'pid' => (int) $p['id']]]);
-    live_event($mid, 'cmd', (int) $p['id'], null, ['t' => 'rec', 'on' => 1, 'by' => $p['name']]);
-    return ['ok' => true, 'id' => $rid];
+    live_set($m, ['rec' => ['id' => $rid, 'by' => $p['name'], 'at' => $roll ? $cur['at'] : now() . 'Z', 'pid' => (int) $p['id']]]);
+    if (!$roll) live_event($mid, 'cmd', (int) $p['id'], null, ['t' => 'rec', 'on' => 1, 'by' => $p['name']]);
+    return ['ok' => true, 'id' => $rid, 'part' => $part, 'max_mb' => LIVE_REC_PART_MB];
   }
   if ($cur) {
     q("UPDATE live_recordings SET status='done', ended_at=?, seconds=TIMESTAMPDIFF(SECOND, started_at, ?) WHERE id=?", [now(), now(), $cur['id']]);
@@ -154,4 +157,35 @@ route('POST', '/hq/live/(\d+)/delete', function ($id) {
   if ($m['status'] === 'live' && live_in_room((int) $id)) fail(409, 'People are in this meeting now. End it first.', 'live');
   live_delete_meeting((int) $id); log_activity((int) $u['id'], null, 'live_deleted', $m['title']);
   return ['ok' => true];
+});
+
+/* v109.136: the minutes of a scheduled meeting and of a leaders' video meeting, as the same branded PDF. Written by the host, so
+   the PDF prints them as written, with the attendance WDOS recorded. */
+function minutes_pdf_send(string $title, array $facts, string $minutes, array $att, string $file): void {
+  require_once __DIR__ . '/pdf_fns.php';
+  $md = '# Minutes: ' . $title . "\n\n" . implode("\n", array_map(fn($k, $v) => '**' . $k . ':** ' . $v . '  ', array_keys($facts), $facts)) . "\n";
+  if ($att) $md .= "\n## Attendance\n\n| Name | Role | Attendance |\n|---|---|---|\n" . implode("\n", array_map(fn($a) => '| ' . str_replace('|', '/', $a[0]) . ' | ' . str_replace('|', '/', $a[1]) . ' | ' . $a[2] . ' |', $att)) . "\n";
+  $md .= "\n## Minutes\n\n" . trim($minutes) . "\n\n---\n\n*Recorded in WDOS by the person who held the meeting.*\n";
+  $pdf = new WPdf('Minutes of the meeting', mb_substr($title, 0, 90), false, true); $pdf->markdown($md);
+  $pdf->output('WDOS-minutes-' . preg_replace('/[^A-Za-z0-9]+/', '-', mb_substr($title, 0, 60)) . '.pdf');
+}
+route('GET', '/meetings/(\d+)/minutes\.pdf', function ($id) {
+  $u = require_user(); $m = row('SELECT * FROM meetings WHERE id=?', [(int) $id]); if (!$m) fail(404, 'That meeting was not found.', 'not_found');
+  if (!is_hq($u) && !meeting_is_invited($u, $m)) fail(403, 'This meeting is not one you were invited to.', 'forbidden');
+  if (trim((string) $m['minutes']) === '') fail(409, 'No minutes have been recorded for this meeting yet.', 'not_ready');
+  $tz = (string) ($u['timezone'] ?? '') ?: 'Africa/Lagos'; $host = row('SELECT first_name, last_name FROM users WHERE id=?', [(int) $m['host_id']]);
+  $att = array_map(fn($r) => [trim($r['first_name'] . ' ' . $r['last_name']), function_exists('dm_title_of') ? dm_title_of((int) $r['user_id']) : '', $r['status'] === 'present' ? 'Present' : 'Absent'],
+    rows("SELECT a.user_id, a.status, u.first_name, u.last_name FROM meeting_attendance a JOIN users u ON u.id=a.user_id WHERE a.meeting_id=? ORDER BY a.status='present' DESC, u.first_name", [(int) $id]));
+  minutes_pdf_send((string) $m['title'], ['Date' => tz_when(strtotime($m['starts_at'] . ' UTC'), $tz, true, true), 'Place or link' => (string) ($m['location'] ?: 'Not given'), 'Host' => $host ? trim($host['first_name'] . ' ' . $host['last_name']) : 'WODDI'], (string) $m['minutes'], $att, (string) $m['title']);
+});
+route('GET', '/meet-requests/(\d+)/minutes\.pdf', function ($id) {
+  $u = require_user(); $m = row('SELECT * FROM meeting_requests WHERE id=?', [(int) $id]); if (!$m) fail(404, 'That meeting was not found.', 'not_found');
+  if (mr_role($u, $m) === '') fail(403, 'This meeting is not one you were invited to.', 'forbidden');
+  if (trim((string) $m['minutes']) === '') fail(409, 'No minutes have been recorded for this meeting yet.', 'not_ready');
+  $req = row('SELECT first_name, last_name FROM users WHERE id=?', [(int) $m['requester_id']]);
+  $att = array_map(fn($r) => [trim($r['first_name'] . ' ' . $r['last_name']), function_exists('dm_title_of') ? dm_title_of((int) $r['id']) : '', 'Present'],
+    ($ids = array_values(array_filter(array_map('intval', explode(',', (string) $m['attended_ids']))))) ? rows('SELECT id, first_name, last_name FROM users WHERE id IN (' . implode(',', $ids) . ') ORDER BY first_name') : []);
+  $facts = ['Date' => tz_when(strtotime($m['starts_at'] . ' UTC'), (string) ($u['timezone'] ?? '') ?: 'Africa/Lagos', true, true), 'Asked for by' => $req ? trim($req['first_name'] . ' ' . $req['last_name']) : '', 'People present' => (string) (int) $m['attendance_count']];
+  if (trim((string) $m['attendance_names']) !== '') $facts['Others present'] = (string) $m['attendance_names'];
+  minutes_pdf_send((string) $m['title'], $facts, (string) $m['minutes'], $att, (string) $m['title']);
 });

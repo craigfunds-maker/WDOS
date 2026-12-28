@@ -291,10 +291,7 @@ route('GET', '/leader/dashboard', function () {
                 FROM seats s JOIN positions pp ON pp.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id JOIN users u ON u.id=s.user_id
                 WHERE s.ends_at IS NULL AND s.network=? AND o.path LIKE ? AND pp.rank_no>? AND s.user_id<>? ORDER BY pp.rank_no, o.name LIMIT 12",
     [$seat['network'], $seat['unit_path'] . '%', (int) $seat['rank_no'], (int) $u['id']]);
-  $above = row("SELECT u.id, u.first_name, u.last_name, u.has_photo, CASE WHEN s.network='WNNN' THEN pp.title_wnnn ELSE pp.title_wgmn END title, o.name unit
-                FROM seats s JOIN positions pp ON pp.code=s.position_code JOIN org_units o ON o.id=s.org_unit_id JOIN users u ON u.id=s.user_id
-                WHERE s.ends_at IS NULL AND s.network=? AND pp.rank_no<? AND ? LIKE CONCAT(o.path,'%') AND s.user_id<>? ORDER BY pp.rank_no DESC LIMIT 1",
-    [$seat['network'], (int) $seat['rank_no'], $seat['unit_path'], (int) $u['id']]);
+  $above = function_exists('supervisor_of') ? supervisor_of((int) $seat['user_id']) : null;      // v109.136: the level directly above her, not the nearest rank
   return [
     'days' => $days,
     'seat' => ['title' => seat_title($seat), 'network' => $seat['network'], 'status' => $seat['status'], 'level' => $seat['position_level'], 'unit' => $seat['unit_name'], 'country_code' => $seat['unit_country'], 'since' => $seat['starts_at']],

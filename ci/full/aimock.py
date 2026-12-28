@@ -57,6 +57,8 @@ class H(BaseHTTPRequestHandler):
             c,r=self.sfu(b); d=json.dumps(r).encode(); self.send_response(c); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
         if open('/tmp/aimock.mode').read().strip()=='down' and 'smtp' not in self.path: self.send_response(503); self.end_headers(); self.wfile.write(b'{"error":{"message":"busy"}}'); return
         if 'smtp' in self.path:
+            try: open('/tmp/aimock-mail.jsonl','a').write(json.dumps(b)+'\n')      # v109.136: tests read what was sent
+            except Exception: pass
             d=b'{"messageId":"mock"}'; self.send_response(201); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
         if self.path.endswith('/chat/completions'):
             sysm=b['messages'][0]['content']; usr=b['messages'][1]['content']
@@ -82,6 +84,15 @@ class H(BaseHTTPRequestHandler):
             if 'You translate a WODDI meeting flier into' in sysm:
                 lang=sysm.split('flier into ')[1].split('.')[0]; src=json.loads(usr)
                 out=json.dumps({'headline':'['+lang+'] '+src.get('headline',''),'body':'['+lang+'] '+src.get('body','')},ensure_ascii=False)
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You check minutes for completeness' in sysm:      # v109.136
+                out=json.dumps({'missing':['Bisi said the venue holds 200 people.']})
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You are the secretary of a WODDI meeting' in sysm and 'From the detailed minutes given' in sysm:      # v109.136
+                out=json.dumps({'summary':'The meeting planned the Lagos outreach.','decisions':[{'decision':'Hold the Lagos outreach on 10 January.','by':'Ada'}],'actions':[{'owner':'Ada','task':'Prepare the budget','due':''}]})
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You are the secretary of a WODDI meeting' in sysm:      # v109.136: the detailed minutes of one part
+                out=json.dumps({'proceedings':[{'topic':'Lagos outreach','account':'The meeting discussed the outreach in Lagos.','contributions':[{'speaker':'Ada','said':'Ada said the outreach will be on 10 January in Ikeja.'}],'outcome':'The date was agreed.'}],'decisions':[{'decision':'Hold the Lagos outreach on 10 January.','by':'Ada'}],'actions':[{'owner':'Ada','task':'Prepare the budget','due':''}],'questions':[{'asked_by':'Bisi','question':'Who pays for transport?','answered_by':'Ada','answer':'HQ will.'}],'announcements':['The WIWS summit is in March.'],'figures':['10 January: the outreach date'],'opening':'Ada opened the meeting with a welcome.','closing':'','next_meeting':''})
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
             if 'You write the minutes of a WODDI meeting' in sysm:      # v109.121
                 out=json.dumps({'summary':'The meeting planned the Lagos outreach.','discussion':[{'topic':'Lagos outreach','points':['The outreach will be on 10 January.']}],'decisions':['Hold the Lagos outreach on 10 January.'],'actions':[{'owner':'Ada','task':'Prepare the budget','due':''}],'questions':[],'next_meeting':''})

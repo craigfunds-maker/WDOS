@@ -147,7 +147,7 @@ chk('envoy sees the task', ev.get(B+'/envoy/home').json()['tasks']['open']==1)
 chk('suspend envoy', hq.post(B+f'/hq/envoys/{me["id"]}',json={'active':False}).ok and S().get(B+'/ref/'+code).status_code==404)
 # ---- HQ staff areas
 st=login('hq@test.local','hq-password-1')
-ac=hq.get(B+'/hq/staff/access').json(); chk('roster lists the six staff', len(ac['roster'])==6 and ac['hq_inbox']=='woddingo@gmail.com', ac['roster'][0])
+ac=hq.get(B+'/hq/staff/access').json(); sr=hq.get(B+'/hq/staff/structure').json(); chk('the approved staff roles are listed (v109.136: ten roles replace the old roster)', ac['roster']==[] and len(sr['roles'])==10 and ac['hq_inbox']=='woddingo@gmail.com', [r['key'] for r in sr['roles']])
 s=hq.post(B+'/hq/staff',json={'first_name':'Mfon','last_name':'Nta','email':'mfon.t108@wdos-mail.org','designation':'Network Administrative Secretary','features':['members','reports']}).json()
 chk('staff created with areas', s['ok'], s)
 ms=S(); ms.post(B+'/auth/login',json={'email':'mfon.t108@wdos-mail.org','password':s['temporary_password']}); ms.post(B+'/me/password',json={'current_password':s['temporary_password'],'new_password':'mfon-pass-1'})

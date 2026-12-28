@@ -146,6 +146,18 @@ route('GET', '/live/(\d+)', function ($id) {
   return ['meeting' => $s, 'minutes' => $m['minutes_status'] === 'ready' ? live_minutes_in((int) $id, (string) ($u['lang'] ?? 'en')) : null];
 });
 
+/* v109.136: the minutes as a PDF in WODDI's colours with the round logo, for everyone who may read them (her own language when
+   it was translated), with the full transcript printed at the end unless the host switched that off. */
+route('GET', '/live/(\d+)/minutes\.pdf', function ($id) {
+  $u = require_user(); $m = live_get((int) $id);
+  $came = (bool) val('SELECT 1 FROM live_participants WHERE meeting_id=? AND user_id=? AND first_joined_at IS NOT NULL', [(int) $id, (int) $u['id']]);
+  if (!$came && !live_is_invited($u, $m) && !live_can_manage($u, $m)) fail(403, 'This meeting is not one you were invited to.', 'forbidden');
+  if ($m['minutes_status'] !== 'ready') fail(409, 'The minutes are not ready yet.', 'not_ready');
+  $lang = in_array((string) ($_GET['lang'] ?? ''), ['en', 'fr', 'pt', 'ar', 'sw'], true) ? (string) $_GET['lang'] : (string) ($u['lang'] ?? 'en');
+  if (!is_hq($u) && function_exists('eng_event')) eng_event('minutes', (int) $id, (int) $u['id'], 'seen');
+  live_minutes_pdf($m, live_minutes_in((int) $id, $lang))->output('WDOS-minutes-' . preg_replace('/[^A-Za-z0-9]+/', '-', mb_substr($m['title'], 0, 60)) . '.pdf');
+});
+
 /* ---- the room ------------------------------------------------------------------------------------------------------------ */
 function live_open_state(array $m): string {
   if ($m['status'] === 'cancelled') return 'cancelled';
