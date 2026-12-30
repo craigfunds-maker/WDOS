@@ -70,6 +70,12 @@ function vc_people(array $u, string $q = '', ?int $only = null): array {
     if ($only !== null) { $w2 .= ' AND u.id=?'; $p2[] = $only; }
     foreach (rows("SELECT u.id, u.first_name, u.last_name, u.has_photo, u.network, u.designation FROM users u JOIN envoys e ON e.user_id=u.id WHERE $w2 ORDER BY u.first_name LIMIT 200", $p2) as $r)
       if (!isset($out[(int) $r['id']])) $out[(int) $r['id']] = vc_person($r, (string) $r['designation'] ?: 'WODDI Envoy');
+    // v109.138 (Azeez, 30 Dec 2026): HQ staff ring each other too, each named with her designation
+    $w3 = "u.role IN ('hq_admin','super_admin') AND u.status='active' AND u.id<>?"; $p3 = [(int) $u['id']];
+    if ($q !== '') { $w3 .= " AND CONCAT(u.first_name,' ',u.last_name) LIKE ?"; $p3[] = vc_like($q); }
+    if ($only !== null) { $w3 .= ' AND u.id=?'; $p3[] = $only; }
+    foreach (rows("SELECT u.id, u.first_name, u.last_name, u.has_photo, u.network, u.designation, u.staff_role FROM users u WHERE $w3 ORDER BY u.first_name LIMIT 60", $p3) as $r)
+      if (!isset($out[(int) $r['id']])) $out[(int) $r['id']] = vc_person($r, function_exists('sc_designation') ? sc_designation($r) : ((string) $r['designation'] ?: 'WODDI HQ')) + ['staff' => true];
   }
   return array_values($out);
 }
@@ -86,7 +92,8 @@ function vc_out(array $u, array $c): array {
   $name = $role === 'caller' && (int) $c['to_hq'] === 1 && !$other ? 'WODDI HQ' : ($other ? vc_name($other) : '');
   $seat = $other ? current_seat($other) : null;
   return ['id' => (int) $c['id'], 'role' => $role, 'status' => $c['status'], 'to_hq' => (int) $c['to_hq'] === 1, 'with_id' => $other, 'with' => $name,
-    'with_title' => $seat ? seat_title($seat) : ($other && ($p = row('SELECT role FROM users WHERE id=?', [$other])) && in_array($p['role'], ['hq_admin', 'super_admin'], true) ? 'WODDI HQ' : ''),
+    'with_title' => $seat ? seat_title($seat) : ($other && ($p = row('SELECT role, designation, staff_role FROM users WHERE id=?', [$other])) && in_array($p['role'], ['hq_admin', 'super_admin'], true) ? (function_exists('sc_designation') ? sc_designation($p) : 'WODDI HQ') : ''),
+    'video' => (int) ($c['video'] ?? 0) === 1,
     'created_at' => $c['created_at'], 'answered_at' => $c['answered_at'], 'ended_at' => $c['ended_at']];
 }
 /** The network helpers given to both browsers: STUN always; Cloudflare TURN (relay) when its keys are set. */
@@ -137,11 +144,13 @@ route('POST', '/calls', function () {
   // one call at a time: anything this person was still ringing is cancelled
   q("UPDATE voice_calls SET status='cancelled', ended_at=? WHERE caller_id=? AND status='ringing'", [now(), (int) $u['id']]);
   $room = 'WODDI-call-' . bin2hex(random_bytes(10));
+  $video = !empty(body()['video']) && !$hq ? 1 : 0;      // v109.138: a video call between two people
   $id = ins('INSERT INTO voice_calls (caller_id,callee_id,to_hq,room,status,created_at) VALUES (?,?,?,?,?,?)', [(int) $u['id'], $callee, $hq ? 1 : 0, $room, 'ringing', now()]);
+  if ($video) q('UPDATE voice_calls SET video=1 WHERE id=?', [$id]);
   $from = trim($u['first_name'] . ' ' . $u['last_name']); $seat = work_seat($u);
   $who = $seat ? seat_title($seat) : (is_hq($u) ? 'WODDI HQ' : (($u['role'] ?? '') === 'envoy' ? ((string) ($u['designation'] ?? '') ?: 'WODDI Envoy') : 'Joined through your link'));
   if ($hq) notify_hq('call', 'Voice call from ' . $from, $who, '#/calls/' . $id);
-  else notify($callee, 'call', 'Voice call from ' . $from, $who, '#/calls/' . $id);
+  else notify($callee, 'call', ($video ? 'Video call from ' : 'Voice call from ') . $from, $who, '#/calls/' . $id);
   log_activity((int) $u['id'], $callee, 'voice_call', $hq ? 'Rang WODDI HQ' : 'Rang ' . vc_name((int) $callee), 'call', (int) $id);
   $c = row('SELECT * FROM voice_calls WHERE id=?', [$id]);
   return ['ok' => true, 'call' => vc_out($u, $c), 'ice' => vc_ice(), 'ring_seconds' => VC_RING_SECONDS];

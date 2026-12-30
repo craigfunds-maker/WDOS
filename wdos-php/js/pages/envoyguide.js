@@ -9,7 +9,7 @@ export const ENVOY_GUIDE = [
   ['Sign in', 'Open woddicrm.org and press Sign in. Type the phone number or email HQ gave you, then your password, and press Sign in. Your envoy dashboard opens.'],
   ['Your dashboard', 'At the top you see your name and your state. Below are your numbers: the leaders you brought in, the people who joined through your link, and the visits to your link.'],
   ['Copy and send your link', 'Press Copy link and paste it in WhatsApp, a text or an email to the woman you recommend, or press Send on WhatsApp. When she opens it, she chooses the leadership role, adds her photo and creates her account.'],
-  ['Track your candidates', 'Everyone who joins through your link appears in your list. The three dots show her three days of activation. When she finishes, WDOS gives her a score out of 100, and 60 is the pass mark. She becomes a volunteer leader only after she passes and HQ approves her. You are told when that happens.'],
+  ['Track your candidates', 'Everyone who joins through your link appears in your list. A woman who joins for a volunteer leadership seat is appointed at once when the seat is free, and the list shows the seat she now serves in. You are told when that happens.'],
   ['Message a candidate or HQ', 'Press Message beside a candidate to write to her. Press Message WODDI HQ to write to headquarters. You have 30 seconds to undo a message after you send it.'],
   ['Your profile photo', 'Open Settings and press Add photograph or Change photograph. Take a photo with your camera or choose one from your phone. It becomes your picture everywhere in WDOS.'],
 ];

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * taken from the current WDOS; programme content (days, questions, assessment) is data. */
 
 const ACT_ROUTES = ['ref3' => ['label' => 'Referral activation, Day 1 to Day 3', 'days' => 3], 'open7' => ['label' => 'Open activation, Day 1 to Day 7', 'days' => 7], 'direct' => ['label' => 'Direct appointment (no activation)', 'days' => 0]];      // v109.128: 'direct' when the activation is switched off      // v109.71: named by its days, never "3-Day" or "7-Day"
-const ACT_NOTICE = 'Referral and activation are important steps in the process, but they do not guarantee appointment. Activation helps assess readiness for the role.';
+const ACT_NOTICE = 'When the seat you choose is free, WDOS appoints you to it at once. If a serving leader already holds it, WODDI HQ places you in the nearest free seat and tells you.';
 const REF_CATS = ['envoy' => 'A WODDI Envoy', 'focal_person' => 'A WODDI focal person or referral lead', 'volunteer_leader' => 'An existing WODDI volunteer leader', 'individual' => 'An individual who knows WODDI', 'other' => 'Other'];
 const ACT_OUTCOMES = ['selected' => 'Selected', 'reserve' => 'Reserve', 'further_review' => 'Further review', 'alternative_role' => 'Alternative role offered', 'not_selected' => 'Not selected'];
 
@@ -306,11 +306,11 @@ function fw_auto_seat_due(): int {
 /* v109.116 (Azeez, 16 Dec 2026): the women a serving leader brought in before v109.115, filed as members, are told on the phone, in WDOS
  * and by email that a volunteer leadership seat is waiting for them. Each woman is told once, in her WDOS language. */
 const LEAD_INVITE = [
-  'en' => ['You are invited to serve as a volunteer leader', '{1} brought you into WODDI as a volunteer leader. Open WDOS, choose your position and start a short three-day activation, with no test.', 'Dear {2},', 'Choose my position'],
-  'fr' => ['Vous êtes invitée à servir comme responsable bénévole', '{1} vous a fait entrer à WODDI comme responsable bénévole. Ouvrez WDOS, choisissez votre poste et commencez une courte activation de trois jours, sans examen.', 'Chère {2},', 'Choisir mon poste'],
-  'pt' => ['Está convidada a servir como líder voluntária', '{1} trouxe-a para a WODDI como líder voluntária. Abra o WDOS, escolha o seu cargo e comece uma curta ativação de três dias, sem teste.', 'Cara {2},', 'Escolher o meu cargo'],
-  'ar' => ['أنتِ مدعوة للخدمة كقائدة متطوعة', 'أحضرتكِ {1} إلى WODDI كقائدة متطوعة. افتحي WDOS واختاري منصبك وابدئي تفعيلاً قصيرًا لمدة ثلاثة أيام، بلا اختبار.', 'عزيزتي {2}،', 'اختيار منصبي'],
-  'sw' => ['Umealikwa kutumikia kama kiongozi wa kujitolea', '{1} alikuleta WODDI kama kiongozi wa kujitolea. Fungua WDOS, chagua nafasi yako na uanze uamilisho mfupi wa siku tatu, bila mtihani.', 'Mpendwa {2},', 'Chagua nafasi yangu'],
+  'en' => ['You are invited to serve as a volunteer leader', '{1} brought you into WODDI as a volunteer leader. Open WDOS, choose your position, and WDOS appoints you at once when the seat is free.', 'Dear {2},', 'Choose my position'],
+  'fr' => ['Vous êtes invitée à servir comme responsable bénévole', '{1} vous a fait entrer à WODDI comme responsable bénévole. Ouvrez WDOS, choisissez votre poste, et WDOS vous nomme aussitôt lorsque le siège est libre.', 'Chère {2},', 'Choisir mon poste'],
+  'pt' => ['Está convidada a servir como líder voluntária', '{1} trouxe-a para a WODDI como líder voluntária. Abra o WDOS, escolha o seu cargo, e o WDOS nomeia-a de imediato quando o lugar estiver livre.', 'Cara {2},', 'Escolher o meu cargo'],
+  'ar' => ['أنتِ مدعوة للخدمة كقائدة متطوعة', 'أحضرتكِ {1} إلى WODDI كقائدة متطوعة. افتحي WDOS واختاري منصبك، وسيعيّنكِ WDOS فورًا عندما يكون المقعد شاغرًا.', 'عزيزتي {2}،', 'اختيار منصبي'],
+  'sw' => ['Umealikwa kutumikia kama kiongozi wa kujitolea', '{1} alikuleta WODDI kama kiongozi wa kujitolea. Fungua WDOS, chagua nafasi yako, na WDOS itakuteua mara moja nafasi ikiwa wazi.', 'Mpendwa {2},', 'Chagua nafasi yangu'],
 ];
 const LEAD_INVITE_URL = '#/?invite=lead';
 function lead_invite_waiting(): array {
@@ -352,7 +352,9 @@ function lead_invite_send(): int {
  *   on  - the Day 1 to 3 and Day 1 to 7 activations as before.
  * Nothing already recorded is deleted. Women still on an activation when it is switched off are seated by HQ with one button
  * (Referrals > Activations > "Appoint everyone still on an activation"), because that sends each of them an appointment. */
-function act_direct_on(): bool { return !function_exists('policy') || policy('leader_activation') !== 'on'; }
+/* v109.138 (Azeez, 30 Dec 2026): "ensure the 3 days and 7 days activation is completely removed". There is no switch any more: every
+ * volunteer leader is appointed at once when her seat is free. Past activation records stay as history. */
+function act_direct_on(): bool { return true; }
 /** Seat her now if her seat is free. Returns the seat title, or null (seat held: HQ is told once). */
 const ACT_DEPUTY = ['country_rep' => 'deputy_country_rep', 'state_coordinator' => 'assistant_state_coordinator', 'district_coordinator' => 'assistant_district_coordinator', 'city_coordinator' => 'assistant_city_coordinator', 'cluster_coordinator' => 'assistant_cluster_coordinator', 'chapter_lead' => 'assistant_chapter_lead'];
 function act_direct_seat(int $activationId): ?string {

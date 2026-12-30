@@ -65,7 +65,7 @@ export async function render(root) {
     : empty('megaphone', 'No announcements yet', 'When WODDI HQ writes to your network, you will read it here and get a notification.'));
 }
 
-/** v109.115: the volunteer leadership invitation, for a woman a serving leader brought in. She chooses her position and her three-day activation starts. */
+/** v109.115: the volunteer leadership invitation, for a woman a serving leader brought in. She chooses her position and is appointed at once when the seat is free (v109.138). */
 function leadOffer(o, u) {
   const pos = h('select', { class: 'input', id: 'lo-pos' }, h('option', { value: '', text: tr('Choose the position') }), ...roleOptions(o.positions, u.network));
   const lga = h('input', { class: 'input', id: 'lo-lga', maxlength: 120, value: o.lga || '' }); const comm = h('input', { class: 'input', id: 'lo-comm', maxlength: 120, value: o.community || '' });
@@ -73,9 +73,9 @@ function leadOffer(o, u) {
   pos.addEventListener('change', () => { const p = o.positions.find((x) => x.code === pos.value); place.hidden = !p || !['lga', 'community_cluster', 'chapter'].includes(p.level); });
   const err = h('p', { class: 'err', role: 'alert' });
   const btn = h('button', { class: 'btn', type: 'button', onclick: async () => { err.textContent = ''; if (!pos.value) { err.textContent = tr('Choose the position you are joining for.'); pos.focus(); return; }
-    btn.disabled = true; try { await api('/activation/offer', { position: pos.value, lga: lga.value, community: comm.value }); toast(tr('Your activation has started'), tr('Three days of short, simple steps.'), 'ok'); await refreshUser().catch(() => {}); location.hash = '#/activation'; } catch (e) { err.textContent = e.message; btn.disabled = false; } } }, tr('Start my three-day activation'));
+    btn.disabled = true; try { await api('/activation/offer', { position: pos.value, lga: lga.value, community: comm.value }); toast(tr('Thank you for joining as a volunteer leader'), tr('When the seat is free, WDOS appoints you at once. If a serving leader holds it, WODDI HQ places you and tells you.'), 'ok'); await refreshUser().catch(() => {}); location.hash = '#/'; } catch (e) { err.textContent = e.message; btn.disabled = false; } } }, tr('Join as a volunteer leader'));
   return h('section', { class: 'card nudge' }, h('div', { class: 'card__body', style: 'display:grid;gap:12px' },
     h('b', { text: tr('You are invited to serve as a volunteer leader') }),
-    h('p', { class: 'muted', style: 'margin:0', text: tf('{1} ({2}) brought you into WODDI as a volunteer leader. Choose the position you are joining for. A short three-day activation follows: a few simple steps, with no test.', o.referrer, o.referrer_title) }),
+    h('p', { class: 'muted', style: 'margin:0', text: tf('{1} ({2}) brought you into WODDI as a volunteer leader. Choose the position you are joining for. When the seat is free, WDOS appoints you at once.', o.referrer, o.referrer_title) }),
     h('label', { class: 'field', for: 'lo-pos' }, h('span', { text: tr('Position you are joining for') }), pos), place, err, h('div', {}, btn)));
 }

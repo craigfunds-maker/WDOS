@@ -35,12 +35,13 @@ require __DIR__ . '/../lib/annitems_fns.php';     // v109.124: polls and forms o
 require __DIR__ . '/../lib/v120_fns.php';
 require __DIR__ . '/../lib/demo_fns.php';        // v109.122: the WDOS demo (HQ staff test every feature as volunteers)
 require __DIR__ . '/../lib/live_fns.php';
-require __DIR__ . '/../lib/live_extra_fns.php';  // v109.122: breakout rooms, polls, recording (shared functions)        // v109.121: WDOS Live video meetings and voice calls (separate from meetings and calls)        // v109.120: leaders' repository, reminders, HQ search, staff log, personal notices
+require __DIR__ . '/../lib/live_extra_fns.php'; require __DIR__ . '/../lib/live_rec_fns.php';      // v109.138: one video per meeting  // v109.122: breakout rooms, polls, recording (shared functions)        // v109.121: WDOS Live video meetings and voice calls (separate from meetings and calls)        // v109.120: leaders' repository, reminders, HQ search, staff log, personal notices
 require __DIR__ . '/../lib/handoff_fns.php';
 require __DIR__ . '/../lib/ops_fns.php';
 require __DIR__ . '/../lib/ai_fns.php';
 require __DIR__ . '/../lib/v109_fns.php';
-require __DIR__ . '/../lib/staff_roles_fns.php';      // v109.136: the approved HQ staff roles (shared functions)
+require __DIR__ . '/../lib/staff_roles_fns.php';
+require __DIR__ . '/../lib/outreach_fns.php';      // v109.138: partner outreach (sending and tracking, also run by the timer)      // v109.136: the approved HQ staff roles (shared functions)
 require __DIR__ . '/../lib/followup_fns.php';
 require __DIR__ . '/../lib/workcheck_fns.php';
 require __DIR__ . '/../lib/courses_fns.php';
@@ -96,7 +97,7 @@ route('GET', '/health', fn() => ['ok' => true, 'build' => WDOS_BUILD, 'db' => (b
 
 route('GET', '/config', function () { require_once __DIR__ . '/../lib/migrate.php'; ensure_migrated(); photos_seed_once(); after_response(fn() => insp_photos_tick()); return [
   'build' => WDOS_BUILD,
-  'leader_activation' => function_exists('act_direct_on') ? !act_direct_on() : true,      // v109.128: the sign-up page words follow the switch
+  'leader_activation' => false,      // v109.128: the sign-up page words follow the switch
   'google' => (bool) cfg('GOOGLE_CLIENT_ID') && (bool) cfg('GOOGLE_CLIENT_SECRET'),
   'push' => push_configured(), 'vapid' => cfg('VAPID_PUBLIC', ''),
   'mail' => mail_configured(),
@@ -499,6 +500,8 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   if (function_exists('live_automations')) live_automations($auto);      // v109.121: WDOS Live countdown, empty rooms, minutes
   if (function_exists('camp_automations')) try { camp_automations($auto); } catch (Throwable $e) { error_log('[wdos campaigns] ' . $e->getMessage()); }   // v109.127
   if (function_exists('priv_automations')) try { priv_automations($auto); } catch (Throwable $e) { error_log('[wdos privacy] ' . $e->getMessage()); }   // v109.126
+  if (function_exists('outreach_tick')) outreach_tick();      // v109.138: partner emails, paced, and what Brevo saw happen to them
+  if (function_exists('live_rec_consolidate_due')) try { live_rec_consolidate_due(); } catch (Throwable $e) { error_log('[wdos recordings] ' . $e->getMessage()); }      // v109.138: one video per meeting
   if (function_exists('erase_automations')) try { erase_automations($auto); } catch (Throwable $e) { error_log('[wdos erase] ' . $e->getMessage()); }   // v109.125
   out(['ok' => true, 'automations' => $auto, 'push' => push_drain(150), 'time' => now()]);
 }
@@ -532,7 +535,10 @@ require __DIR__ . '/../lib/amend.php';
 require __DIR__ . '/../lib/handoff.php';
 require __DIR__ . '/../lib/staff.php';
 require __DIR__ . '/../lib/staffadmin.php';
-require __DIR__ . '/../lib/staff_roles.php';    // v109.136: the approved HQ staff roles, their areas, reporting line and work
+require __DIR__ . '/../lib/staff_roles.php';
+require __DIR__ . '/../lib/staffchat.php';      // v109.138: HQ staff chat, calls, files and profiles
+require __DIR__ . '/../lib/outreach.php';       // v109.138: partner outreach emails with tracking
+require __DIR__ . '/../lib/mne.php';            // v109.138: the M&E dashboard and leader learning    // v109.136: the approved HQ staff roles, their areas, reporting line and work
 require __DIR__ . '/../lib/opsfw.php';
 require __DIR__ . '/../lib/cohortdrive.php';       // v109.109: cohort drive routes and WODDI TV
 require __DIR__ . '/../lib/v171.php';

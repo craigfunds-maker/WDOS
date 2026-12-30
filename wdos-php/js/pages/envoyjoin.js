@@ -51,7 +51,7 @@ export async function render(root, params) {
   });
   card.replaceChildren(
     h('div', { class: 'envoyjoin__head' }, h('span', { class: 'envoyjoin__ico' }, icon('users', 26)), h('div', {}, h('h1', { class: 'display', text: complete ? t('Finish your envoy sign-up') : t('Become a WODDI Envoy') }),
-      h('p', { class: 'muted', style: 'margin:4px 0 0', text: t('An envoy shares her own WODDI link, welcomes the women who join through it and helps each one finish her 3 days. You get a simple dashboard to follow them up.') }))),
+      h('p', { class: 'muted', style: 'margin:4px 0 0', text: t('An envoy shares her own WODDI link, welcomes the women who join through it and helps each one settle into her network. You get a simple dashboard to follow them up.') }))),
     complete ? null : g, complete ? null : h('div', { class: 'or', text: t('or') }), form,
     complete ? null : h('p', { class: 'muted', style: 'text-align:center;font-size:14.5px;margin:4px 0 0' }, t('Already an envoy?') + ' ', h('a', { href: '#/login', text: t('Sign in') })));
 }

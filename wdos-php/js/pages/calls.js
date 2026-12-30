@@ -70,15 +70,16 @@ export async function render(root, params) {
 }
 
 /** Ring someone. The caller's browser prepares the call and waits for the answer. */
-export async function ring(to, name, title) {
+export async function ring(to, name, title, opts = {}) {
   if (document.querySelector('.vcall')) return;
-  let mic; try { mic = await getMic(); } catch (e) { toast(t('WDOS cannot use your microphone'), t('Allow the microphone for woddicrm.org in your browser settings, then try again.'), 'error'); return; }
-  let r; try { r = await api('/calls', { to }); } catch (e) { mic.getTracks().forEach((x) => x.stop()); toast(e.message, '', 'error'); return; }
-  const scr = callScreen(r.call.id, name, title, mic, 'caller');
+  const video = !!opts.video;      // v109.138: a video call between two people
+  let mic; try { mic = await getMic(video); } catch (e) { toast(t(video ? 'WDOS cannot use your camera or microphone' : 'WDOS cannot use your microphone'), t(video ? 'Allow the camera and microphone for woddicrm.org in your browser settings, then try again.' : 'Allow the microphone for woddicrm.org in your browser settings, then try again.'), 'error'); return; }
+  let r; try { r = await api('/calls', { to, video }); } catch (e) { mic.getTracks().forEach((x) => x.stop()); toast(e.message, '', 'error'); return; }
+  const scr = callScreen(r.call.id, name, title, mic, 'caller', video);
   scr.say(tf('Ringing {1}…', name)); scr.tone(ringback());
   try {
     const pc = scr.peer(r.ice);
-    await pc.setLocalDescription(await pc.createOffer({ offerToReceiveAudio: true }));
+    await pc.setLocalDescription(await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: video }));
     await gathered(pc);
     await api('/calls/' + r.call.id + '/signal', { kind: 'offer', data: pc.localDescription.toJSON() });
   } catch (e) { scr.fail(t('The call could not start on this phone.')); return; }
@@ -87,9 +88,9 @@ export async function ring(to, name, title) {
 
 /** Answer: take the call, read the caller's offer, send the answer. */
 async function take(c) {
-  let mic; try { mic = await getMic(); } catch { toast(t('WDOS cannot use your microphone'), t('Allow the microphone for woddicrm.org in your browser settings, then try again.'), 'error'); api('/calls/' + c.id + '/decline', {}).catch(() => {}); return; }
+  let mic; try { mic = await getMic(!!c.video); } catch { try { mic = await getMic(false); } catch { toast(t('WDOS cannot use your microphone'), t('Allow the microphone for woddicrm.org in your browser settings, then try again.'), 'error'); api('/calls/' + c.id + '/decline', {}).catch(() => {}); return; } }
   let r; try { r = await api('/calls/' + c.id + '/answer', {}); } catch (e) { mic.getTracks().forEach((x) => x.stop()); toast(e.message, '', 'error'); return; }
-  const scr = callScreen(c.id, c.with, c.with_title, mic, 'callee'); scr.say(t('Connecting…'));
+  const scr = callScreen(c.id, c.with, c.with_title, mic, 'callee', !!c.video); scr.say(t('Connecting…'));
   const pc = scr.peer(r.ice); let done = false;
   scr.listen(async (sig) => {
     if (sig.kind !== 'offer' || done) return; done = true;
@@ -102,20 +103,27 @@ async function take(c) {
   });
 }
 
-const getMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+const getMic = (video = false) => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: video ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } : false });
 /** Wait until the browser has listed its network routes (at most 4 seconds), so one offer and one answer are enough. */
 const gathered = (pc) => new Promise((res) => { if (pc.iceGatheringState === 'complete') return res(); const tm = setTimeout(res, 4000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(tm); res(); } }); });
 
 /** The call screen: name, state, timer, mute, speaker and hang up. It also asks WDOS for the other side's messages. */
-function callScreen(id, name, title, mic, role) {
+function callScreen(id, name, title, mic, role, video = false) {
   const audio = h('audio', { autoplay: true, playsinline: true });
+  // v109.138: on a video call the other person fills the screen and her own picture sits in the corner
+  const remoteV = video ? h('video', { class: 'vcall__remote', autoplay: true, playsinline: true }) : null;
+  const localV = video ? h('video', { class: 'vcall__local', autoplay: true, playsinline: true, muted: true }) : null;
+  if (localV) { localV.muted = true; localV.srcObject = mic; }
+  let camOff = false;
+  const camBtn = video ? h('button', { class: 'vcall__btn', type: 'button', 'aria-pressed': 'false', onclick: () => { camOff = !camOff; mic.getVideoTracks().forEach((x) => { x.enabled = !camOff; }); camBtn.setAttribute('aria-pressed', String(camOff)); camBtn.lastChild.textContent = t(camOff ? 'Camera on' : 'Camera off'); } }, icon('camera', 22), h('span', { text: t('Camera off') })) : null;
   const state = h('p', { class: 'vcall__state', 'aria-live': 'polite' }); const clock = h('p', { class: 'vcall__clock' });
   let pc = null, tone = null, ended = false, after = 0, started = 0, tick = null, poll = null, muted = false;
   const muteBtn = h('button', { class: 'vcall__btn', type: 'button', 'aria-pressed': 'false', onclick: () => { muted = !muted; mic.getAudioTracks().forEach((x) => { x.enabled = !muted; }); muteBtn.setAttribute('aria-pressed', String(muted)); muteBtn.lastChild.textContent = t(muted ? 'Unmute' : 'Mute'); } }, icon('mic', 22), h('span', { text: t('Mute') }));
   const endBtn = h('button', { class: 'vcall__btn vcall__end', type: 'button', onclick: () => hang(true) }, icon('phone', 24), h('span', { text: t('Hang up') }));
-  const wrap = h('div', { class: 'vcall', role: 'dialog', 'aria-modal': 'true', 'aria-label': tf('Voice call: {1}', name) },
-    h('div', { class: 'vcall__who' }, h('div', { class: 'vcall__ico' }, icon('phone', 34)), h('b', { text: name }), title ? h('small', { text: title }) : null, state, clock),
-    h('div', { class: 'vcall__btns' }, muteBtn, endBtn), audio);
+  const wrap = h('div', { class: 'vcall' + (video ? ' vcall--video' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': tf(video ? 'Video call: {1}' : 'Voice call: {1}', name) },
+    remoteV, localV,
+    h('div', { class: 'vcall__who' }, h('div', { class: 'vcall__ico' }, icon(video ? 'camera' : 'phone', 34)), h('b', { text: name }), title ? h('small', { text: title }) : null, state, clock),
+    h('div', { class: 'vcall__btns' }, muteBtn, camBtn, endBtn), audio);
   document.body.append(wrap); document.body.classList.add('in-call');
   const say = (x) => { state.textContent = x; };
   function hang(mine, why) {
@@ -132,7 +140,7 @@ function callScreen(id, name, title, mic, role) {
     peer(ice) {
       pc = new RTCPeerConnection({ iceServers: ice });
       mic.getTracks().forEach((tr) => pc.addTrack(tr, mic));
-      pc.ontrack = (e) => { audio.srcObject = e.streams[0]; audio.play().catch(() => {}); };
+      pc.ontrack = (e) => { if (remoteV && e.track.kind === 'video') { remoteV.srcObject = e.streams[0]; remoteV.play().catch(() => {}); wrap.classList.add('has-video'); return; } if (remoteV && remoteV.srcObject === e.streams[0]) return; audio.srcObject = e.streams[0]; audio.play().catch(() => {}); };
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'connected' && !started) { tone && tone.stop(); started = Date.now(); say(t('Connected')); tick = setInterval(() => { const s = Math.floor((Date.now() - started) / 1000); clock.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000); }
         if (pc.connectionState === 'failed') hang(true, t('The call could not connect. The network may be blocking it. Try again, or send a message.'));
@@ -180,7 +188,7 @@ function incoming(c) {
   const decline = () => { close(); api((c.group ? '/gcalls/' : '/calls/') + c.id + '/decline', {}).catch(() => {}); };
   const box = h('div', { class: 'ringbox', role: 'alertdialog', 'aria-live': 'assertive', 'aria-label': tf('Voice call from {1}', c.with) },
     h('div', { class: 'ringbox__ico' }, icon('phone', 26)),
-    h('div', { class: 'grow' }, h('b', { text: c.with }), h('small', { text: c.group ? tf('Group call, {1} people on', c.on ?? 1) : [c.with_title, c.to_hq ? t('Calling WODDI HQ') : t('Voice call')].filter(Boolean).join(' · ') })),
+    h('div', { class: 'grow' }, h('b', { text: c.with }), h('small', { text: c.group ? tf('Group call, {1} people on', c.on ?? 1) : [c.with_title, c.to_hq ? t('Calling WODDI HQ') : t(c.video ? 'Video call' : 'Voice call')].filter(Boolean).join(' · ') })),
     h('div', { class: 'ringbox__btns' },
       h('button', { class: 'btn ringbox__no', type: 'button', onclick: decline }, t('Decline')),
       h('button', { class: 'btn ringbox__yes', type: 'button', onclick: answer }, icon('phone', 16), ' ', t('Answer'))));

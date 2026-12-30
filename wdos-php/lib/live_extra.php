@@ -122,6 +122,7 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/record/(\d+)/piece', function ($code, $
   $bin = file_get_contents('php://input') ?: '';
   if ($bin === '' || strlen($bin) > 20 * 1048576) fail(422, 'That piece could not be read.', 'piece');
   if ((int) $r['bytes'] + strlen($bin) > LIVE_REC_MAX_MB * 1048576) fail(413, 'The recording has reached its size limit.', 'too_big');
+  if (($free = @disk_free_space(live_store_dir())) !== false && $free < 300 * 1048576) fail(507, 'The server is nearly full, so the recording stopped. What was recorded is kept.', 'disk');      // v109.138
   if (@file_put_contents(live_rec_file((int) $rid), $bin, FILE_APPEND | LOCK_EX) !== strlen($bin)) fail(507, 'WDOS could not save the recording. The server may be full.', 'disk');
   q('UPDATE live_recordings SET bytes=bytes+?, pieces=pieces+1, seconds=TIMESTAMPDIFF(SECOND, started_at, ?) WHERE id=? AND pieces=?', [strlen($bin), now(), (int) $rid, $seq]);
   return ['ok' => true, 'next' => $seq + 1];
@@ -137,7 +138,7 @@ route('GET', '/live/recording/(\d+)', function ($rid) {
     http_response_code(206); header('Content-Range: bytes ' . $start . '-' . $end . '/' . $size);
   }
   header('Content-Type: ' . $mime); header('Accept-Ranges: bytes'); header('Content-Length: ' . ($end - $start + 1)); header('Cache-Control: private, max-age=3600');
-  if (!empty($_GET['download'])) header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9 _-]+/', '', $m['title']) . ' recording ' . (int) $rid . (str_contains($mime, 'mp4') ? '.mp4' : '.webm') . '"');
+  if (!empty($_GET['download'])) header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9 _-]+/', '', $m['title']) . ' ' . (($r['kind'] ?? '') === 'recap' ? 'recap' : 'recording') . ' ' . (int) $rid . (str_contains($mime, 'mp4') ? '.mp4' : '.webm') . '"');
   $h = fopen($f, 'rb'); fseek($h, $start); $left = $end - $start + 1;
   while ($left > 0 && !feof($h)) { $chunk = fread($h, (int) min(1048576, $left)); echo $chunk; $left -= strlen($chunk); flush(); }
   fclose($h); exit;
@@ -146,6 +147,64 @@ route('GET', '/live/(\d+)/recordings', function ($id) {
   $u = require_user(); $m = live_get((int) $id); if (!live_can_watch($u, $m)) fail(403, 'This meeting is not one you were invited to.', 'forbidden');
   return ['recordings' => live_recordings((int) $id), 'can_delete' => live_can_manage($u, $m), 'polls' => array_map(fn($pl) => live_poll_shape($pl, true, null), rows("SELECT * FROM live_polls WHERE meeting_id=? AND status<>'draft' ORDER BY id", [(int) $id]))];
 });
+/* ---- v109.138: the meeting recap ("like Google Meet"): the executive summary, who said what, decisions, action points, and the
+ * highlight moments played from the one video. The recap can also be saved as a short video file (made in the browser, sent here). ---- */
+route('GET', '/live/(\d+)/recap', function ($id) {
+  $u = require_user(); $m = live_get((int) $id); if (!live_can_watch($u, $m)) fail(403, 'This meeting is not one you were invited to.', 'forbidden');
+  $r = json_decode((string) ($m['recap_json'] ?? ''), true);
+  $full = row("SELECT id, bytes, seconds, dur_ms FROM live_recordings WHERE meeting_id=? AND kind='full' AND status='done' ORDER BY id DESC LIMIT 1", [(int) $id]);
+  $vid = row("SELECT id, bytes, seconds FROM live_recordings WHERE meeting_id=? AND kind='recap' AND status='done' AND bytes>0 ORDER BY id DESC LIMIT 1", [(int) $id]);
+  $joining = !$full && (bool) val("SELECT 1 FROM live_recordings WHERE meeting_id=? AND kind='part' AND status IN ('done','recording') AND bytes>0 LIMIT 1", [(int) $id]);
+  if (is_array($r)) {
+    foreach ($r['highlights'] as &$h) { $a = $full ? live_rec_video_ms($m, (int) $h['from_ms']) : null; $h['video_from_ms'] = $a; $h['video_to_ms'] = $a === null ? null : $a + ((int) $h['to_ms'] - (int) $h['from_ms']); } unset($h);
+    foreach (['points', 'decisions', 'actions'] as $k) foreach ($r[$k] as &$x) { $x['video_ms'] = $full && $x['at_ms'] !== null ? live_rec_video_ms($m, (int) $x['at_ms']) : null; } unset($x);
+  }
+  return ['recap' => is_array($r) ? $r : null, 'title' => $m['title'], 'started_at' => ($m['started_at'] ?: $m['starts_at']) . 'Z', 'minutes_ready' => $m['minutes_status'] === 'ready',
+    'full' => $full ? ['id' => (int) $full['id'], 'url' => '/api/live/recording/' . (int) $full['id'], 'mb' => round((int) $full['bytes'] / 1048576, 1), 'seconds' => (int) $full['seconds']] : null,
+    'video' => $vid ? ['id' => (int) $vid['id'], 'url' => '/api/live/recording/' . (int) $vid['id'], 'mb' => round((int) $vid['bytes'] / 1048576, 1), 'seconds' => (int) $vid['seconds']] : null,
+    'joining' => $joining, 'can_make' => live_can_manage($u, $m)];
+});
+/** Write the minutes and recap again with AI, without sending anything (for a meeting minuted before v109.138, or after a correction). */
+route('POST', '/hq/live/(\d+)/recap/remake', function ($id) {
+  $u = live_hq(); $m = live_get((int) $id); if ($m['status'] !== 'ended') fail(409, 'The recap is made when the meeting ends.', 'not_ended');
+  @set_time_limit(600); $GLOBALS['wdos_live_recap'] = null; [$md, $note] = live_minutes_build($m);
+  if (!$GLOBALS['wdos_live_recap']) fail(422, $note ?: 'The AI could not write the recap this time. Try again in a few minutes.', 'no_recap');
+  q("UPDATE live_meetings SET minutes_md=?, minutes_note='', minutes_status='ready', minutes_at=?, recap_json=? WHERE id=?", [$md, now(), json_encode($GLOBALS['wdos_live_recap'], JSON_UNESCAPED_UNICODE), (int) $id]);
+  q('DELETE FROM live_minutes_texts WHERE meeting_id=?', [(int) $id]);
+  log_activity((int) $u['id'], null, 'live_recap_made', $m['title']);
+  if (!val("SELECT 1 FROM live_recordings WHERE meeting_id=? AND kind='full' LIMIT 1", [(int) $id])) after_response(fn() => live_rec_consolidate((int) $id));
+  return ['ok' => true];
+});
+/** The recap video, made in the host's or HQ's browser from the one video, sent in pieces. */
+route('POST', '/live/(\d+)/recap/video', function ($id) {
+  $u = require_user(); $m = live_get((int) $id); if (!live_can_manage($u, $m)) fail(403, 'Only the host or WODDI HQ can save the recap video.', 'forbidden');
+  $mime = preg_match('#^video/(webm|mp4)(;[a-z0-9=.,\s-]+)?$#i', (string) (body()['mime'] ?? '')) ? (string) body()['mime'] : 'video/webm';
+  $rid = ins('INSERT INTO live_recordings (meeting_id,started_by,mime,status,started_at,part_no,kind) VALUES (?,?,?,?,?,?,?)', [(int) $id, (int) $u['id'], mb_substr($mime, 0, 60), 'recording', now(), 0, 'recap']);
+  @file_put_contents(live_rec_file($rid), ''); return ['ok' => true, 'id' => $rid];
+});
+route('POST', '/live/recap/(\d+)/piece', function ($rid) {
+  $u = require_user(); $r = row("SELECT * FROM live_recordings WHERE id=? AND kind='recap' AND status='recording'", [(int) $rid]); if (!$r) fail(404, 'That recap video was not found.', 'not_found');
+  if (!live_can_manage($u, live_get((int) $r['meeting_id']))) fail(403, 'Only the host or WODDI HQ can save the recap video.', 'forbidden');
+  $seq = (int) ($_GET['seq'] ?? -1); if ($seq !== (int) $r['pieces']) return ['ok' => true, 'skipped' => true, 'next' => (int) $r['pieces']];
+  $bin = file_get_contents('php://input') ?: ''; if ($bin === '' || strlen($bin) > 20 * 1048576) fail(422, 'That piece could not be read.', 'piece');
+  if ((int) $r['bytes'] + strlen($bin) > 400 * 1048576) fail(413, 'The recap video is too long.', 'too_big');
+  if (@file_put_contents(live_rec_file((int) $rid), $bin, FILE_APPEND | LOCK_EX) !== strlen($bin)) fail(507, 'WDOS could not save the video. The server may be full.', 'disk');
+  q('UPDATE live_recordings SET bytes=bytes+?, pieces=pieces+1 WHERE id=? AND pieces=?', [strlen($bin), (int) $rid, $seq]);
+  return ['ok' => true, 'next' => $seq + 1];
+});
+route('POST', '/live/recap/(\d+)/done', function ($rid) {
+  $u = require_user(); $r = row("SELECT * FROM live_recordings WHERE id=? AND kind='recap'", [(int) $rid]); if (!$r) fail(404, 'That recap video was not found.', 'not_found');
+  $m = live_get((int) $r['meeting_id']); if (!live_can_manage($u, $m)) fail(403, 'Only the host or WODDI HQ can save the recap video.', 'forbidden');
+  if ((int) $r['bytes'] < 1000) { @unlink(live_rec_file((int) $rid)); q('DELETE FROM live_recordings WHERE id=?', [(int) $rid]); fail(422, 'The recap video was empty, so it was not kept.', 'empty'); }
+  $tmp = live_rec_file((int) $rid) . '.fix';      // the browser's file gets its duration and an index, so it can be played and jumped through
+  $res = function_exists('webm_join') && !str_contains((string) $r['mime'], 'mp4') ? webm_join([live_rec_file((int) $rid)], $tmp) : null;
+  if ($res) { @rename($tmp, live_rec_file((int) $rid)); } else @unlink($tmp);
+  foreach (rows("SELECT id FROM live_recordings WHERE meeting_id=? AND kind='recap' AND id<>?", [(int) $r['meeting_id'], (int) $rid]) as $old) { @unlink(live_rec_file((int) $old['id'])); q('DELETE FROM live_recordings WHERE id=?', [(int) $old['id']]); }      // one recap video: the newest
+  q("UPDATE live_recordings SET status='done', ended_at=?, bytes=?, seconds=?, dur_ms=? WHERE id=?", [now(), (int) @filesize(live_rec_file((int) $rid)), $res ? (int) round($res[1] / 1000) : (int) (body()['seconds'] ?? 0), $res ? $res[1] : 0, (int) $rid]);
+  log_activity((int) $u['id'], null, 'live_recap_video', $m['title']);
+  return ['ok' => true];
+});
+
 route('POST', '/hq/live/recording/(\d+)/delete', function ($rid) {
   $u = live_hq(); $r = row('SELECT * FROM live_recordings WHERE id=?', [(int) $rid]); if (!$r) fail(404, 'That recording was not found.', 'not_found');
   @unlink(live_rec_file((int) $rid)); q('DELETE FROM live_recordings WHERE id=?', [(int) $rid]); log_activity((int) $u['id'], null, 'live_recording_deleted', (string) $r['meeting_id']);

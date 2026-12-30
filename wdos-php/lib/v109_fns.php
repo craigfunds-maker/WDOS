@@ -20,6 +20,8 @@ const HQ_FEATURES = [
   'programmes' => 'Programmes, resource requests, impact, stakeholders and Institute cohorts',
   'privacy' => 'Data protection: registers, privacy requests, incidents and switches',
   'campaigns' => 'Video campaigns and the forms people send through them (applications and registrations)',
+  'monitoring' => 'Monitoring and evaluation: the M&E dashboard, verification, analytics and leader learning',      // v109.138
+  'outreach' => 'Partner outreach: emails to organisations, their answers and follow-up',      // v109.138
 ];
 /** Which API paths belong to which feature. Paths a person uses for herself (her profile, her notifications) are never gated. */
 const HQ_FEATURE_PATHS = [
@@ -36,6 +38,8 @@ const HQ_FEATURE_PATHS = [
   'programmes' => '#^/hq/(programmes|finance|impact|cohorts)#',
   'privacy' => '#^/hq/privacy#',      // v109.126
   'campaigns' => '#^/hq/(campaigns|intakes)#',      // v109.127
+  'monitoring' => '#^/hq/(mne|learning)#',      // v109.138
+  'outreach' => '#^/hq/outreach#',      // v109.138
   'administration' => '#^/(hq/handoff|hq/health|hq/workflows|hq/ai|hq/guide-audio|hq/integrations|hq/operations|hq/sources|hq/content-import|decisions|policy)#',
 ];
 /* v109.136: replaced by the approved staff roles in lib/staff_roles.php (Azeez, 28 Dec 2026). Kept empty so older callers still work. */
@@ -138,7 +142,7 @@ function doc_list(string $type, int $ownerId): array {
 }
 /** May this person open the file? Through any report or task it belongs to, or because she uploaded it. */
 function doc_can(array $u, int $fileId): bool {
-  if (is_hq($u)) return true;
+  if (is_hq($u)) return !(function_exists('sc_file_blocked') && sc_file_blocked($u, $fileId));      // v109.138: a file in a direct staff conversation opens only for its two people
   $f = row('SELECT uploaded_by FROM doc_files WHERE id=?', [$fileId]); if (!$f) return false;
   if ((int) $f['uploaded_by'] === (int) $u['id']) return true;
   foreach (rows('SELECT owner_type, owner_id FROM doc_links WHERE file_id=? AND removed_at IS NULL', [$fileId]) as $l) {
@@ -359,6 +363,8 @@ function envoy_kpis(int $envoyId, int $linkId): array {
   return ['visits_30' => (int) val('SELECT COUNT(*) FROM referral_visits WHERE link_id=? AND created_at>=?', [$linkId, $d30]), 'visits_total' => (int) val('SELECT COUNT(*) FROM referral_visits WHERE link_id=?', [$linkId]),
     'referred' => count($ppl), 'referred_30' => count(array_filter($ppl, fn($p) => $p['referred_at'] >= $d30)),
     'activation_started' => count(array_filter($ppl, fn($p) => $p['activation'] && $p['activation']['days_opened'] > 0)),
+    'appointed' => count(array_filter($ppl, fn($p) => $p['approved_as'] !== '')),      // v109.138: no activation days any more; what counts is who now serves
+    'leader_candidates' => count(array_filter($ppl, fn($p) => $p['role'] !== '')),
     'three_days_done' => count(array_filter($ppl, fn($p) => $p['activation'] && $p['activation']['days_done'] >= 3)),
     'assessment_submitted' => count(array_filter($ppl, fn($p) => $p['activation'] && $p['activation']['assessment_submitted'])),
     'active_7' => count(array_filter($ppl, fn($p) => $p['last_seen_at'] && $p['last_seen_at'] >= gmdate('Y-m-d H:i:s', time() - 7 * 86400))),

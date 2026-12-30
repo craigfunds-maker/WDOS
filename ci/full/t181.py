@@ -50,15 +50,13 @@ try:
   d=hq.get(B+'/hq/activations?route=direct').json(); chk('HQ sees her under Direct appointment, awaiting review', d['direct_on'] is True and any(x['user_id']==u2 and x['status']=='submitted' for x in d['items']), d.get('counts'))
   sql(f"update seats set ends_at=utc_timestamp() where user_id={u1}"); requests.get(B+'/cron?key=t181')
   chk('once the seat is free WDOS seats her by itself', sql(f"select count(*) from seats where user_id={u2} and ends_at is null")=='1')
-  # switched back on: the activation returns
-  r=hq.post(B+'/policy',json={'key':'leader_activation','value':'on','note':'test'}); chk('HQ switches the activation back on', r.ok, r.text)
+  # v109.138: the switch is gone; activations left from before are still appointed with the one button
+  r=hq.post(B+'/policy',json={'key':'leader_activation','value':'on','note':'test'}); chk('the activation switch is gone and cannot be put back on', r.status_code==422, r.text)
   s3,u3,e3=reg('Chi'+X[:2], pos='assistant_state_coordinator')
   a3=sql(f"select concat(route,'|',status) from activations where user_id={u3} order by id desc limit 1")
-  chk('with the policy on, the Day 1 to 7 activation starts as before', a3=='open7|in_progress', a3)
-  chk('and no seat is opened', sql(f"select count(*) from seats where user_id={u3} and ends_at is null")=='0')
-  r=hq.post(B+'/hq/activations/appoint-open',json={'expect':1}); chk('the one button refuses while the policy is on', r.status_code==409, r.text)
-  hq.post(B+'/policy',json={'key':'leader_activation','value':'off','note':'test'})
-  sql(f"update seats set ends_at=utc_timestamp() where user_id={u2}")
+  chk('a new volunteer leader is still appointed directly, with no activation days', a3.startswith('direct|'), a3)
+  sql(f"update seats set ends_at=utc_timestamp() where user_id in ({u2},{u3}) and ends_at is null")
+  sql(f"insert into activations (user_id,route,network,position_code,org_unit_id,area_label,referrer_name,status,deadline,started_at) select {u3},'open7',network,position_code,org_unit_id,area_label,'','in_progress',curdate() + interval 3 day,utc_timestamp() from activations where user_id={u3} order by id desc limit 1")      # one left over from before (synthetic)
   n=hq.get(B+'/hq/activations?route=open7').json()['still_on_activation']
   r=hq.post(B+'/hq/activations/appoint-open',json={'expect':n+5}); chk('HQ must confirm how many will be appointed', r.status_code==409 and str(n) in r.text, r.text)
   r=hq.post(B+'/hq/activations/appoint-open',json={'expect':n}); chk('everyone still on an activation is appointed with one button', r.ok and r.json()['appointed']>=1 and sql(f"select count(*) from seats where user_id={u3} and ends_at is null")=='1', r.text)

@@ -68,7 +68,7 @@ function linkBox(link) {
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
       h('a', { class: 'btn btn--primary btn--s', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener' }, icon('send', 16), h('span', { text: 'Share on WhatsApp' })),
       navigator.share ? h('button', { class: 'btn btn--ghost btn--s', type: 'button', onclick: () => navigator.share({ title: 'WODDI', text: msg }).catch(() => {}), text: 'Share another way' }) : null),
-    h('small', { class: 'faint', text: app.config.leader_activation === false ? 'Whoever joins through this link applies for this seat, and you are credited for her. WDOS appoints her at once if the seat is still free, and her letter of appointment comes from WODDI HQ.' : 'Whoever joins through this link starts her referral activation (Day 1 to Day 3) for this seat. WODDI HQ approves before she is appointed. You are credited for her.' }));      // v109.136: the wording follows the leadership activation policy
+    h('small', { class: 'faint', text: 'Whoever joins through this link applies for this seat, and you are credited for her. WDOS appoints her at once if the seat is still free, and her letter of appointment comes from WODDI HQ.' }));      // v109.136: the wording follows the leadership activation policy
 }
 
 export async function render(root) {
@@ -117,7 +117,7 @@ export async function render(root) {
     kpi('award', 'Volunteer leaders', d.totals.leaders, [h('span', { text: d.depth ? t('here and below') : t('across WODDI') })]),
     kpi('user', 'Vacant seats', d.totals.vacant_here + d.totals.vacant_next, [h('span', { text: d.depth ? tf('{1} here, {2} one level down', d.totals.vacant_here, d.totals.vacant_next) : tf('{1} country seats', d.totals.vacant_next) })]),
     kpi('users', 'Members', d.totals.members, [h('span', { text: d.network || t('Both networks') })]),
-    kpi('route', 'Candidates in activation', (a.ref3 || 0) + (a.open7 || 0), [h('span', { text: tf('{1} on the referral activation (Day 1 to Day 3), {2} on the open activation (Day 1 to Day 7)', a.ref3 || 0, a.open7 || 0) })]));
+    kpi('route', 'Waiting for a free seat', (a.direct || 0) + (a.ref3 || 0) + (a.open7 || 0), [h('span', { text: t('Volunteer leaders who chose a seat a serving leader holds. WODDI HQ places them.') })]));
 
   /* ---- the leadership above ---- */
   if (d.above.length) {

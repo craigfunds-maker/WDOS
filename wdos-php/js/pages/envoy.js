@@ -1,4 +1,4 @@
-/* The WODDI Envoy's own dashboard: one referral link, the people who joined through it, how far each is in her activation, Day 1 to Day 3, tasks, and messages. */
+/* The WODDI Envoy's own dashboard: one referral link, the people who joined through it, whether each now serves, tasks, and messages (v109.138: no activation days). */
 import { h, t, tf, icon, avatar, card, sk, empty, ago, fmt, fmtDate, toast, greeting, netTag } from '../ui.js';
 import { api } from '../api.js';
 import { app } from '../app.js';
@@ -7,7 +7,9 @@ import { birthdayAsk } from '../birthday.js';
 import { birthdayCard } from '../bdaycard.js';
 import { photoNudge } from '../photoask.js';
 
-export function stepsBar(a) {
+export function stepsBar(a, p) {
+  if (p && p.approved_as) return h('span', { class: 'tag tag--wnnn', text: p.approved_as });      // v109.138: appointed at once, no activation days
+  if (!a || a.route === 'direct' || !(a.days_opened || a.days_done)) return h('span', { class: 'tag', text: t(p && p.role ? 'Waiting for her seat' : 'Member') });
   if (!a) return h('span', { class: 'tag', text: t('Not started') });
   if (a.score && a.score.framework) {      // v109.46: the Leadership Activation Framework: 3 days, or 7 for a woman who applied with no referral
     const n = a.score.days_total || 3, dn = a.score.days_done || 0;
@@ -27,13 +29,13 @@ function followHref(p) {
 }
 const opts_call = () => !!(app.user && (app.user.can_call || app.user.is_hq));     // v109.45: envoys ring HQ and the people they referred
 export function peopleTable(people, opts = {}) {
-  if (!people.length) return empty('users', opts.emptyTitle || 'Nobody has joined through this link yet', opts.emptyText || 'Share the link. Each person who joins appears here, with how far she is in her 3 days.');
-  return h('div', { class: 'tablewrap' }, h('table', { class: 'table table--stack-s' }, h('thead', {}, h('tr', {}, ['Person', 'Joined', 'Activation (Day 1 to Day 3) and score', 'Last seen', ''].map((c, i) => h('th', { class: i === 1 || i === 3 || i === 4 ? 'hide-s' : '', text: c })))),
+  if (!people.length) return empty('users', opts.emptyTitle || 'Nobody has joined through this link yet', opts.emptyText || 'Share the link. Each person who joins appears here, with the seat she now serves in.');
+  return h('div', { class: 'tablewrap' }, h('table', { class: 'table table--stack-s' }, h('thead', {}, h('tr', {}, ['Person', 'Joined', 'Appointment', 'Last seen', ''].map((c, i) => h('th', { class: i === 1 || i === 3 || i === 4 ? 'hide-s' : '', text: c })))),
     h('tbody', {}, people.map((p) => h('tr', { style: 'cursor:default' },
       h('td', {}, h('div', { class: 'who' }, avatar(p, 34), h('div', {}, h('b', { text: `${p.first_name} ${p.last_name}` }), h('small', { class: 'muted', text: [p.network, p.role, p.state_region, p.country].filter(Boolean).join(' · ') }),
         opts.message === false ? null : h('a', { class: 'btn btn--quiet btn--s show-s', 'data-tour': 'envoy-msg', href: followHref(p), style: 'margin-top:6px' }, icon('send', 16), t('Follow up'))))),
       h('td', { class: 'hide-s' }, h('small', { text: fmtDate(p.referred_at) })),
-      h('td', {}, stepsBar(p.activation), p.activation && p.activation.deadline && !p.activation.score?.final ? h('small', { class: 'faint', style: 'display:block', text: tf('Finish by {1}', fmtDate(p.activation.deadline)) }) : null, scoreLine(p)),
+      h('td', {}, stepsBar(p.activation, p), !p.approved_as && p.activation && p.activation.days_opened && p.activation.deadline && !p.activation.score?.final ? h('small', { class: 'faint', style: 'display:block', text: tf('Finish by {1}', fmtDate(p.activation.deadline)) }) : null, scoreLine(p)),
       h('td', { class: 'hide-s' }, h('small', { text: p.last_seen_at ? ago(p.last_seen_at) : t('Never') })),
       h('td', { class: 'hide-s' }, opts.message === false ? null : h('a', { class: 'btn btn--quiet btn--s', href: followHref(p) }, icon('send', 16), t('Follow up')), opts.message === false || !opts_call() ? null : h('a', { class: 'btn btn--quiet btn--s', href: '#/calls', 'aria-label': tf('Call {1}', p.first_name || '') }, icon('phone', 16), t('Call'))))))));
 }

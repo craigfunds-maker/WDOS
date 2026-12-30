@@ -476,7 +476,13 @@ export function said(el) {
 /* v109.5: the leadership roles of the WGMN & WNNN Volunteer Leadership Framework, grouped by level, top to bottom.
  * WGMN titles say Coordinator, WNNN titles say Lead; both networks have a Country Representative and a Deputy. */
 const ROLE_LEVELS = [['country', 'Country'], ['state_region', 'State / Region'], ['lga', 'LGA / District'], ['community_cluster', 'Ward / Community / Cluster'], ['chapter', 'Chapter']];
+/* v109.138: every role is offered. Campus Ambassador is an institution outreach role, not a place in the hierarchy, so it has its own
+ * group; the City roles are the diaspora's equivalent of the LGA or district roles and say so. */
+const ROLE_OUTREACH = ['campus_ambassador'];
+const ROLE_DIASPORA = ['city_coordinator', 'assistant_city_coordinator'];
 export function roleOptions(roles, network) {
-  return ROLE_LEVELS.map(([lv, name]) => { const rs = roles.filter((p) => p.level === lv); return rs.length ? h('optgroup', { label: t(name) }, ...rs.map((p) => h('option', { value: p.code, text: network === 'WNNN' ? p.title_wnnn : p.title_wgmn }))) : null; }).filter(Boolean);
+  const name = (p) => (network === 'WNNN' ? p.title_wnnn : p.title_wgmn) + (ROLE_DIASPORA.includes(p.code) ? ' (' + t('diaspora') + ')' : '');
+  const groups = ROLE_LEVELS.map(([lv, label]) => [label, roles.filter((p) => p.level === lv && !ROLE_OUTREACH.includes(p.code))]).concat([['Institution outreach', roles.filter((p) => ROLE_OUTREACH.includes(p.code))]]);
+  return groups.map(([label, rs]) => rs.length ? h('optgroup', { label: t(label) }, ...rs.map((p) => h('option', { value: p.code, text: name(p) }))) : null).filter(Boolean);
 }
 

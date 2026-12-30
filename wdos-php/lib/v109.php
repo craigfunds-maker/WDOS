@@ -21,7 +21,9 @@ route('POST', '/uploads/part', function () {
 route('POST', '/files', function () {
   $u = require_user(); $b = body(); $data = (string) ($b['data'] ?? '');
   if (!str_starts_with($data, 'upload:')) { throttle('upload:' . (int) $u['id'], 80, 3600); throttle_hit('upload:' . (int) $u['id']); }
-  $bin = upload_bytes($u, $data);
+  $bin = upload_bytes($u, $data, ($b['purpose'] ?? '') === 'staffchat' && is_hq($u) ? SC_FILE_MAX : 16000000);
+  if (($b['purpose'] ?? '') === 'staffchat') { if (!is_hq($u)) fail(403, 'Staff chat is for WODDI HQ staff.', 'forbidden');      // v109.138: documents, pictures, voice notes and videos up to 50 MB
+    return ['ok' => true, 'file' => doc_store($u, mb_substr(basename((string) ($b['name'] ?? 'file')), 0, 190), $bin, false, false, true, SC_FILE_MAX)]; }
   return ['ok' => true, 'file' => doc_store($u, mb_substr(basename((string) ($b['name'] ?? 'document')), 0, 190), $bin, ($b['purpose'] ?? '') === 'report', ($b['purpose'] ?? '') === 'recording', ($b['purpose'] ?? '') === 'room')];
 });
 route('GET', '/files/(\d+)', function ($id) {

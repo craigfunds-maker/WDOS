@@ -28,7 +28,7 @@ export const MEMBER_STEPS = [
 ];
 export const ENVOY_STEPS = [
   ['Your link', 'Your dashboard shows your own referral link. Copy it, or send it on WhatsApp, to women who should join WODDI.'],
-  ['The people you referred', 'Everyone who joins through your link appears on your dashboard, with how far she is in her 3 days.'],
+  ['The people you referred', 'Everyone who joins through your link appears on your dashboard, with the seat she now serves in.'],
   ['Follow up', 'Press Message under a person\'s name to write to her. She is told in the app, on her phone and by email.'],
   ['Tasks', 'Open Tasks to see what HQ has given you. Do it, upload your work if needed, and submit it.'],
 ];

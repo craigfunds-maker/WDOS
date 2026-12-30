@@ -45,10 +45,12 @@ function live_store_dir(): string {
   return $d;
 }
 function live_rec_file(int $rid): string { return live_store_dir() . '/rec-' . $rid . '.bin'; }
-/* v109.136 (Azeez, 28 Dec 2026): "the meeting recording video must always be less than 20mb". A recording is kept in parts; the browser starts
-   the next part at 18.5 MB and the server refuses anything that would take one part past 19.5 MB. */
-const LIVE_REC_MAX_MB = 19.5;
-const LIVE_REC_PART_MB = 18.5;
+/* v109.138 (Azeez, 30 Dec 2026): "I want one single consolidated video, no matter how long the meeting takes". The 18.5 MB parts of v109.136
+   are gone: the host's browser records the whole meeting as one recording, and after the meeting the timer joins any parts (a stop and start,
+   a reconnection) into one video (lib/live_rec_fns.php). The short recap video is the small one to share. A recording stops only if the
+   server's disk is nearly full. */
+const LIVE_REC_MAX_MB = 6000;
+const LIVE_REC_PART_MB = 6000;
 function live_rec_state(array $m): ?array { $s = live_settings($m); $r = $s['rec'] ?? null; return is_array($r) && !empty($r['id']) ? ['id' => (int) $r['id'], 'by' => (string) ($r['by'] ?? ''), 'at' => (string) ($r['at'] ?? '')] : null; }
 /** One piece of the recording (a few seconds), sent as it is made. Pieces are numbered so none is written twice. */
 /** Watch or download a recording: HQ, the host, and the people invited or who attended. Ranges, so the player can seek. */
@@ -56,8 +58,9 @@ function live_can_watch(array $u, array $m): bool {
   return live_can_manage($u, $m) || live_is_invited($u, $m) || (bool) val('SELECT 1 FROM live_participants WHERE meeting_id=? AND user_id=? AND first_joined_at IS NOT NULL', [(int) $m['id'], (int) $u['id']]);
 }
 function live_recordings(int $mid): array {
-  return array_map(fn($r) => ['id' => (int) $r['id'], 'part' => (int) ($r['part_no'] ?? 0) ?: null, 'status' => $r['status'], 'mime' => $r['mime'], 'mb' => round((int) $r['bytes'] / 1048576, 1), 'seconds' => (int) $r['seconds'], 'started_at' => $r['started_at'] . 'Z', 'url' => '/api/live/recording/' . (int) $r['id']],
-    rows("SELECT * FROM live_recordings WHERE meeting_id=? AND bytes>0 ORDER BY id", [$mid]));
+  // v109.138: the one joined video and the recap; the parts only until they are joined (a few minutes after the meeting)
+  return array_map(fn($r) => ['id' => (int) $r['id'], 'kind' => (string) ($r['kind'] ?? 'part'), 'part' => (int) ($r['part_no'] ?? 0) ?: null, 'status' => $r['status'], 'mime' => $r['mime'], 'mb' => round((int) $r['bytes'] / 1048576, 1), 'seconds' => (int) $r['seconds'], 'started_at' => $r['started_at'] . 'Z', 'url' => '/api/live/recording/' . (int) $r['id']],
+    rows("SELECT * FROM live_recordings WHERE meeting_id=? AND bytes>0 AND status<>'merged' ORDER BY FIELD(kind,'full','recap','single','part'), id", [$mid]));
 }
 /* ---- deleting a meeting (a test, or one made by mistake): everything that belongs to it --------------------------------- */
 function live_delete_meeting(int $mid): void {

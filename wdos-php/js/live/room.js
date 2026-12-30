@@ -554,7 +554,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     if (!on) { if (recorder) { recStop(); } return; }
     if (rec) { toast(tf('{1} is already recording this meeting.', rec.by), '', 'info'); return; }
     if (!window.MediaRecorder) { toast(t('This browser cannot record. Use Chrome or Edge on a computer.'), '', 'error'); return; }
-    const W = 960, Hh = 540, cv = h('canvas', { width: W, height: Hh })      /* v109.136: smaller picture, so each part stays under 20 MB */, g = cv.getContext('2d');
+    const W = 960, Hh = 540, cv = h('canvas', { width: W, height: Hh }), g = cv.getContext('2d');
     const mime = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((x) => MediaRecorder.isTypeSupported(x)) || '';
     let rid, partMax = 18.5;
     try { const r0 = await api('/record', { on: 1, mime }); rid = r0.id; partMax = r0.max_mb || 18.5; } catch (x) { toast(t(x.message), '', 'error'); return; }
@@ -579,8 +579,8 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     recMix = (ms) => { if (!ms || mixed.has(ms)) return; mixed.add(ms); try { c.createMediaStreamSource(ms).connect(dest); } catch { /* not this one */ } };
     sounds.querySelectorAll('audio').forEach((a) => recMix(a.srcObject)); if (micTrack) recMix(new MediaStream([micTrack]));
     const stream = new MediaStream([...cv.captureStream(15).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-    /* v109.136 (Azeez: "the meeting recording video must always be less than 20mb"): the recording is made in parts. When a part reaches
-       18.5 MB the recorder closes it as a whole file and starts the next part at once; each part plays on its own. */
+    /* v109.138 (Azeez: "one single consolidated video, no matter how long the meeting takes"): one recording from start to stop, sent every
+       five seconds. If it is stopped and started again, or the browser reconnects, WDOS joins the parts into one video after the meeting. */
     let seq = 0, q2 = Promise.resolve(), failed = 0, partBytes = 0, rolling = false, stopping = false;
     const send = (blob) => { const myRid = rid; q2 = q2.then(async () => {
       for (let tries = 0; tries < 4; tries++) {
@@ -593,7 +593,7 @@ export function openRoom({ code, j, stream, audioOn, videoOn, rejoin, onExit }) 
     }); };
     const begin = () => {
       recorder = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: 360000, audioBitsPerSecond: 48000 }, mime ? { mimeType: mime } : {}));
-      recorder.ondataavailable = (e) => { if (e.data && e.data.size) { send(e.data); if (!rolling && !stopping && partBytes + e.data.size > partMax * 1048576) { rolling = true; recorder.stop(); } } };
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size) { send(e.data); } };
       recorder.onstop = () => {
         if (rolling && !stopping && !ended) { q2.then(async () => { try { const r = await api('/record', { on: 1, next_part: 1, mime }); rid = r.id; seq = 0; partBytes = 0; rolling = false; begin(); } catch (x) { rolling = false; stopping = true; finish(); toast(t(x.message), '', 'error'); } }); return; }
         finish();

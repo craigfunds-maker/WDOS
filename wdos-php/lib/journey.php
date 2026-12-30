@@ -3,7 +3,7 @@ declare(strict_types=1);
 /* Referral links, the candidate's activation journey, and HQ's activation register. */
 
 /* ---------------------------------------------------------------- public -- */
-route('GET', '/positions', fn() => ['positions' => rows('SELECT code, title_wgmn, title_wnnn, level FROM positions WHERE in_framework=1 OR ? ORDER BY rank_no, code', [empty($_GET['all']) ? 0 : 1]), 'categories' => REF_CATS, 'notice' => ACT_NOTICE]);
+route('GET', '/positions', fn() => ['positions' => rows('SELECT code, title_wgmn, title_wnnn, level FROM positions ORDER BY rank_no, code')      /* v109.138: every role, deputies, secretaries, city roles and Campus Ambassador included */, 'categories' => REF_CATS, 'notice' => ACT_NOTICE]);
 route('GET', '/ref/([A-Za-z0-9]{4,24})', function ($code) {
   $l = ref_link_by_code($code);
   if (!$l) fail(404, 'This invitation link is not active. Ask the person who sent it for a new link, or join WODDI directly.', 'bad_link');
@@ -105,10 +105,10 @@ route('POST', '/activation/offer', function () {
   $f = ['network' => $u['network'], 'country_code' => $u['country_code'], 'org_unit_id' => (int) $u['org_unit_id'], 'state_region' => $u['state_region'], 'lga' => $lga, 'community' => $comm, 'first_name' => $u['first_name'], 'last_name' => $u['last_name']];
   $who = work_name($u);
   $aid = ref_lead_begin((int) $u['id'], $f, $pos, null, $o['referrer'], $who);
-  if (!$aid) fail(409, 'Your activation could not start. Please try again.', 'not_started');
+  if (!$aid) fail(409, 'Your choice was not saved. Please try again.', 'not_started');
   q('UPDATE referrals SET position_code=? WHERE user_id=?', [$pos['code'], (int) $u['id']]);
   $ref = (int) val('SELECT referrer_id FROM referrals WHERE user_id=?', [(int) $u['id']]);
-  if ($ref) notify($ref, 'activation', $who . ' is joining as a volunteer leader', 'She chose ' . position_title($pos['code'], (string) $u['network']) . (act_direct_on() ? '. WDOS appoints her at once when the seat is free.' : '. Her three-day activation has started.'), '#/referrals');
+  if ($ref) notify($ref, 'activation', $who . ' is joining as a volunteer leader', 'She chose ' . position_title($pos['code'], (string) $u['network']) . '. WDOS appoints her at once when the seat is free.', '#/referrals');
   log_activity((int) $u['id'], (int) $u['id'], 'activation_opened', 'Joined as a volunteer leader through her referral');
   after_response(fn() => push_drain(10));
   return ['ok' => true, 'id' => $aid];
