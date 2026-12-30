@@ -177,7 +177,7 @@ function live_rec_consolidate(int $mid): int {
   foreach ($parts as $r) if ($r['kind'] === 'part' && !in_array($r, $webm, true)) q("UPDATE live_recordings SET kind='single' WHERE id=?", [(int) $r['id']]);      // MP4, or its file is gone: it stays as it is
   if (!$webm || (count($webm) === 1 && $webm[0]['kind'] === 'full')) return 0;
   $need = array_sum(array_map(fn($r) => (int) $r['bytes'], $webm));
-  $free = @disk_free_space(live_store_dir()); if ($free !== false && $free < $need * 1.2 + 50 * 1048576) { error_log('[wdos recordings] not enough disk to join meeting ' . $mid); return 0; }
+  $free = function_exists('disk_free_space') ? @disk_free_space(live_store_dir()) : false; if ($free !== false && $free < $need * 1.2 + 50 * 1048576) { error_log('[wdos recordings] not enough disk to join meeting ' . $mid); return 0; }      // v109.139: some hosts switch disk_free_space() off
   $tmp = live_store_dir() . '/join-' . $mid . '-' . bin2hex(random_bytes(4)) . '.part';
   $res = webm_join(array_map(fn($r) => live_rec_file((int) $r['id']), $webm), $tmp);
   if (!$res) { @unlink($tmp); q("UPDATE live_recordings SET kind='single' WHERE meeting_id=? AND kind='part' AND status='done'", [$mid]); return 0; }      // not WebM we can read: keep the parts as they are

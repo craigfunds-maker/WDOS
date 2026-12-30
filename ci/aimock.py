@@ -29,6 +29,10 @@ class H(BaseHTTPRequestHandler):
             items=[{'email':e,'reason':{'code':c,'message':c},'blockedAt':'2026-12-01T00:00:00Z'} for e,c in st.get('blocked',{}).items()][off:off+100]
             return self.bj(200,{'contacts':items,'count':len(items)})
         if '/v3/smtp/statistics/events' in self.path:
+            if 'tags=wdos-outreach' in self.path:      # v109.138: what Brevo saw happen to the partner emails, as the test sets it
+                import os
+                f='/tmp/brevo_outreach_events.json'
+                return self.bj(200,{'events':json.load(open(f)) if os.path.exists(f) else []})
             st=self.brevo_state(); ev='hardBounces' if 'hardBounces' in self.path else 'softBounces'
             why=st.get('reasons',{})      # v109.98: the provider's answer for a bounce ("550 5.1.1 ... does not exist")
             return self.bj(200,{'events':[{'email':e,'event':ev,'reason':why.get(e,'')} for e in st.get(ev,[])]})
@@ -84,6 +88,12 @@ class H(BaseHTTPRequestHandler):
             if 'You translate a WODDI meeting flier into' in sysm:
                 lang=sysm.split('flier into ')[1].split('.')[0]; src=json.loads(usr)
                 out=json.dumps({'headline':'['+lang+'] '+src.get('headline',''),'body':'['+lang+'] '+src.get('body','')},ensure_ascii=False)
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You write the concise minutes and recap of a WODDI meeting' in sysm and 'notes of each part' in sysm:      # v109.138: the merge
+                out=json.dumps({'summary':'The meeting planned the Lagos outreach on 10 January and shared out the work. Ada will prepare the budget; Bisi will book the hall.','decisions':[{'decision':'Hold the Lagos outreach on 10 January.','by':'Ada','at':'00:05'}],'actions':[{'owner':'Ada','action':'Prepare the budget','due':'5 January','at':'00:12'},{'owner':'Bisi','action':'Book the hall in Ikeja','due':'','at':'00:20'}],'highlights':[{'from':'00:05','to':'00:25','speaker':'Ada','caption':'Ada set the outreach for 10 January.'}]})
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You write the concise minutes and recap of a WODDI meeting' in sysm:      # v109.138: the notes of one part
+                out=json.dumps({'topics':[{'topic':'Lagos outreach','points':[{'speaker':'Ada','point':'The outreach will be on 10 January in Ikeja.','at':'00:05'},{'speaker':'Bisi','point':'The hall holds 200 people.','at':'00:20'}],'outcome':'The date was agreed.'}],'decisions':[{'decision':'Hold the Lagos outreach on 10 January.','by':'Ada','at':'00:05'}],'actions':[{'owner':'Ada','action':'Prepare the budget','due':'5 January','at':'00:12'},{'owner':'Bisi','action':'Book the hall in Ikeja','due':'','at':'00:20'}],'questions':[{'asked_by':'Bisi','question':'Who pays for transport?','answered_by':'Ada','answer':'HQ will.'}],'highlights':[{'from':'00:05','to':'00:25','speaker':'Ada','caption':'Ada set the outreach for 10 January.'},{'from':'00:20','to':'00:35','speaker':'Bisi','caption':'Bisi will book the hall in Ikeja.'}],'summary':'The meeting planned the Lagos outreach on 10 January. Ada will prepare the budget and Bisi will book the hall.','next_meeting':'Next Thursday.'})
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
             if 'You check minutes for completeness' in sysm:      # v109.136
                 out=json.dumps({'missing':['Bisi said the venue holds 200 people.']})

@@ -122,7 +122,7 @@ route('POST', '/live/r/([a-z0-9-]{6,16})/record/(\d+)/piece', function ($code, $
   $bin = file_get_contents('php://input') ?: '';
   if ($bin === '' || strlen($bin) > 20 * 1048576) fail(422, 'That piece could not be read.', 'piece');
   if ((int) $r['bytes'] + strlen($bin) > LIVE_REC_MAX_MB * 1048576) fail(413, 'The recording has reached its size limit.', 'too_big');
-  if (($free = @disk_free_space(live_store_dir())) !== false && $free < 300 * 1048576) fail(507, 'The server is nearly full, so the recording stopped. What was recorded is kept.', 'disk');      // v109.138
+  if (function_exists('disk_free_space') && ($free = @disk_free_space(live_store_dir())) !== false && $free < 300 * 1048576) fail(507, 'The server is nearly full, so the recording stopped. What was recorded is kept.', 'disk');      // v109.138
   if (@file_put_contents(live_rec_file((int) $rid), $bin, FILE_APPEND | LOCK_EX) !== strlen($bin)) fail(507, 'WDOS could not save the recording. The server may be full.', 'disk');
   q('UPDATE live_recordings SET bytes=bytes+?, pieces=pieces+1, seconds=TIMESTAMPDIFF(SECOND, started_at, ?) WHERE id=? AND pieces=?', [strlen($bin), now(), (int) $rid, $seq]);
   return ['ok' => true, 'next' => $seq + 1];
