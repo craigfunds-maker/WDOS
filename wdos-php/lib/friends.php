@@ -40,10 +40,17 @@ route('POST', '/friends/apply', function () {
   if (strlen($idem) !== 32) fail(422, 'Please reload the page and try again.', 'idem');
   // a repeated tap (or a retry after the connection dropped) returns the same reference
   if ($prev = row('SELECT * FROM friend_apps WHERE idem_key=?', [$idem])) {
-    if (!$me || (int) $me['id'] !== (int) $prev['user_id']) { if (!$me) session_start_for((int) $prev['user_id'], 'password'); else fail(409, 'This form was already sent from another account.', 'idem_other'); }
+    if ($me && (int) $me['id'] !== (int) $prev['user_id']) fail(409, 'This form was already sent from another account.', 'idem_other');
+    if (!$me) {
+      // a retry after the signal dropped: she is signed in again only straight after WDOS made her Friends account, never into an older account
+      $acct = row('SELECT role, signup_method, created_at FROM users WHERE id=?', [(int) $prev['user_id']]);
+      $fresh = $acct && $acct['role'] === 'friend' && $acct['signup_method'] === 'friends' && strtotime($prev['created_at'] . ' UTC') > time() - 1800;
+      if (!$fresh) return ['ok' => true, 'repeat' => true, 'signin' => true, 'application' => ['ref' => $prev['ref'], 'status' => $prev['status'], 'status_label' => FR_STATUS[$prev['status']] ?? $prev['status'], 'kind' => $prev['kind'], 'created_at' => fr_iso($prev['created_at']), 'contact_method' => $prev['contact_method'], 'contact_verified' => (bool) $prev['contact_verified_at'], 'receipt' => $prev['receipt_status'], 'support' => FR_SUPPORT]];
+      session_start_for((int) $prev['user_id'], 'password');
+    }
     return ['ok' => true, 'repeat' => true, 'application' => fr_app_public($prev)];
   }
-  throttle('frapply:' . client_ip(), 12, 3600);
+  throttle('frapply:' . client_ip(), 60, 3600);      // generous: a community event may register many people through one shared hotspot
   $kind = ($b['kind'] ?? '') === 'institution' ? 'institution' : (($b['kind'] ?? '') === 'individual' ? 'individual' : '');
   if ($kind === '') fail(422, 'Choose how you would like to become a Friend of WODDI.', 'kind');
   $name = mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($b['full_name'] ?? ''))), 0, 200);
@@ -119,7 +126,7 @@ route('POST', '/friends/apply', function () {
     if ($prev = row('SELECT * FROM friend_apps WHERE idem_key=?', [$idem])) return ['ok' => true, 'repeat' => true, 'application' => fr_app_public($prev)];
     throw $e;
   }
-  $ref = fr_ref('FA', $id); q('UPDATE friend_apps SET ref=? WHERE id=?', [$ref, $id]);
+  $ref = fr_ref('FA', $id); q('UPDATE friend_apps SET ref=? WHERE id=?', [$ref, $id]); throttle_hit('frapply:' . client_ip());      // only a real submission counts
   if ($org) q('UPDATE friend_apps SET authority_confirmed=1 WHERE id=?', [$id]);
   fr_event($id, $uid, 'submitted', 'Application received: ' . FR_KINDS[$kind] . ($org ? ' for ' . $org['name'] : '') . '.', false);
   if ($flags) fr_event($id, null, 'note', 'Possible duplicate, for HQ to check (WDOS does not merge): ' . implode('; ', $flags) . '.');
@@ -239,7 +246,7 @@ route('POST', '/friends/intros', function () {
   $owner = fr_desk_owner($desk);
   $id = ins('INSERT INTO friend_intros (ref,friend_id,opportunity,desk,network,country_code,place,details,contact_consent,contact_name,contact_email,contact_phone,dedupe_key,dup_of,status,owner_id,due_on,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     ['t-' . bin2hex(random_bytes(7)), (int) $f['id'], $opp, $desk, $net, $cc ?: null, $place, json_encode($d, JSON_UNESCAPED_UNICODE), $consent ? 1 : 0, $cn, $ce, $cp, $dk, $dup ? (int) $dup : null, $dup ? 'closed' : 'new', $owner, gmdate('Y-m-d', time() + 7 * 86400), now(), now()]);
-  $ref = fr_ref('FI', $id); q('UPDATE friend_intros SET ref=? WHERE id=?', [$ref, $id]);
+  $ref = fr_ref('FI', $id); q('UPDATE friend_intros SET ref=? WHERE id=?', [$ref, $id]); throttle_hit('frintro:' . (int) $f['id']);
   fr_ievent($id, (int) $u['id'], 'created', 'Introduction from Friend ' . $f['friend_code'] . ': ' . FR_WAYS[$opp] . ($dup ? ' (already introduced as ' . (string) val('SELECT ref FROM friend_intros WHERE id=?', [(int) $dup]) . '; kept in the history, counted once)' : ''));
   if ($dup) { fr_ievent((int) $dup, (int) $u['id'], 'repeat', 'Introduced again by Friend ' . $f['friend_code'] . ' (' . $ref . ').'); q("UPDATE friend_intros SET friend_update=? WHERE id=?", ['Headquarters already has this introduction and is following it up.', $id]); }
   elseif ($owner) notify($owner, 'account', 'Friends of WODDI: ' . FR_WAYS[$opp] . ' (' . $ref . ')', 'From Friend ' . $f['friend_code'] . ($cc ? ' · ' . country_name($cc) : '') . ($place ? ' · ' . $place : ''), '#/hq/friends/i/' . $id);

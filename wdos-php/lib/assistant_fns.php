@@ -133,7 +133,7 @@ function as_count(array $u, string $text, string $what): array {
     return ['answer' => trim($note . ' ') . "You have $tot volunteer leader" . ($tot === 1 ? '' : 's') . " in $where" . ($net ? " in $net" : '') . ($net ? '.' : ": {$by['WGMN']} WGMN and {$by['WNNN']} WNNN.") . ($parts ? ' That is ' . implode(', ', $parts) . '.' : ''),
       'data' => ['total' => $tot, 'by_network' => $by, 'by_level' => $lv, 'place' => $n], 'link' => $hq && $n['cc'] ? ['#/hq/world/' . $n['cc'] . '?' . http_build_query(array_filter(['state' => $n['state'], 'lga' => $n['lga'], 'comm' => $n['comm']])), 'Open it on the structure'] : ['#/leadmap', 'Open the leadership map']];
   }
-  $w = "u.status='active' AND u.role NOT IN ('hq_admin','super_admin')"; $p = [];
+  $w = "u.status='active' AND u.role NOT IN ('hq_admin','super_admin','friend')"; $p = [];
   foreach (['cc' => 'u.country_code', 'state' => 'u.state_region', 'lga' => 'u.lga', 'comm' => 'u.community'] as $k => $col) if ($n[$k] !== '') { $w .= " AND $col=?"; $p[] = $n[$k]; }
   if ($net) { $w .= ' AND u.network=?'; $p[] = $net; }
   if ($what === 'members') { $c = (int) val("SELECT COUNT(*) FROM users u WHERE $w", $p); return ['answer' => trim($note . ' ') . "There are $c registered members in $where" . ($net ? " in $net" : '') . '.', 'data' => ['total' => $c]]; }
@@ -364,7 +364,7 @@ function as_facts(array $u, array $n, string $net): array {
       'list_sorted_by_leaders_inside' => array_map(fn($c) => ['name' => $c['name'], 'leaders_inside_all_levels' => array_sum($c['leaders_inside']), 'wgmn' => $c['leaders_inside']['WGMN'], 'wnnn' => $c['leaders_inside']['WNNN'], 'own_seats_filled' => $c['filled'] . ' of ' . $c['seats']], array_slice($kids, 0, 60))];
     if ($d['chapters']) $f['chapters_here'] = array_slice(array_map(fn($c) => ['name' => $c['name'], 'network' => $c['network'], 'members' => $c['members'], 'status' => $c['status'], 'leader' => $c['leader'] ?: 'none'], $d['chapters']), 0, 30);
   }
-  $w = "u.status='active' AND u.role NOT IN ('hq_admin','super_admin')"; $p = []; $w2 = "status NOT IN ('merged','closed')"; $p2 = [];
+  $w = "u.status='active' AND u.role NOT IN ('hq_admin','super_admin','friend')"; $p = []; $w2 = "status NOT IN ('merged','closed')"; $p2 = [];
   foreach (['cc' => 'country_code', 'state' => 'state_region', 'lga' => 'lga', 'comm' => 'community'] as $k => $col) if ($n[$k] !== '') { $w .= " AND u.$col=?"; $p[] = $n[$k]; $w2 .= " AND $col=?"; $p2[] = $n[$k]; }
   if ($net) { $w .= ' AND u.network=?'; $p[] = $net; $w2 .= ' AND network=?'; $p2[] = $net; }
   $f['registered_members'] = (int) val("SELECT COUNT(*) FROM users u WHERE $w", $p);

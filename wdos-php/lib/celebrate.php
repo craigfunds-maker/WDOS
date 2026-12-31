@@ -106,7 +106,7 @@ function run_dob_asks(array &$done): void {
   $d = hq_today(); if ((int) $d->format('G') < 9 || !claim_send('dob_ask_' . $d->format('Y-m-d'))) return;
   try {
     $ids = array_map('intval', array_column(rows("SELECT u.id FROM users u LEFT JOIN dob_asks a ON a.user_id=u.id
-      WHERE u.status='active' AND u.dob IS NULL AND u.role NOT IN ('hq_admin','super_admin')
+      WHERE u.status='active' AND u.dob IS NULL AND u.role NOT IN ('hq_admin','super_admin','friend')
         AND (a.user_id IS NULL OR (a.asks < 2 AND a.last_at < ?)) ORDER BY u.id LIMIT 200", [gmdate('Y-m-d H:i:s', $d->getTimestamp() - 14 * 86400)]), 'id'));
   } catch (PDOException $e) { return; }      // before migration 038
   if (!$ids) return;
@@ -157,7 +157,7 @@ route('GET', '/hq/celebrations', function () {
   for ($i = 1; $i <= 7; $i++) { $day = $d->modify("+$i day");
     foreach (rows("$sel AND u.dob IS NOT NULL AND DATE_FORMAT(u.dob,'%m-%d')=? ORDER BY u.first_name LIMIT 50", [$day->format('m-d')]) as $r) $next[] = $who($r) + ['on' => $day->format('Y-m-d')]; }
   $missing = rows("SELECT u.network, COUNT(*) n, SUM(EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL)) leaders FROM users u
-                   WHERE u.status='active' AND u.dob IS NULL AND u.role NOT IN ('hq_admin','super_admin') GROUP BY u.network");
+                   WHERE u.status='active' AND u.dob IS NULL AND u.role NOT IN ('hq_admin','super_admin','friend') GROUP BY u.network");
   $sends = []; try { $sends = rows('SELECT kind, label, in_app, push, email, created_at FROM auto_sends ORDER BY id DESC LIMIT 30'); } catch (PDOException $e) { }
   $card = insp_daily_for('WGMN', $d); $cardN = insp_daily_for('WNNN', $d);
   return ['today' => $today, 'next' => $next,
@@ -169,5 +169,5 @@ route('GET', '/hq/celebrations/missing', function () {
   require_hq();
   return ['members' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => trim($r['first_name'] . ' ' . $r['last_name']), 'network' => $r['network'], 'country' => $r['country_code'], 'member_no' => $r['member_no'], 'leader' => (bool) $r['leader']],
     rows("SELECT u.id, u.first_name, u.last_name, u.network, u.country_code, u.member_no, EXISTS (SELECT 1 FROM seats s WHERE s.user_id=u.id AND s.ends_at IS NULL) leader
-          FROM users u WHERE u.status='active' AND u.dob IS NULL AND u.role NOT IN ('hq_admin','super_admin') ORDER BY leader DESC, u.first_name LIMIT 500"))];
+          FROM users u WHERE u.status='active' AND u.dob IS NULL AND u.role NOT IN ('hq_admin','super_admin','friend') ORDER BY leader DESC, u.first_name LIMIT 500"))];
 });

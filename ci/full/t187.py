@@ -19,7 +19,7 @@ try:
   chk('a login on no list is not suggested anywhere', not any(oid in r['suggest'] for r in d['roles']))
   r=hq.post(B+'/hq/staff/structure',json={'assign':{lid:'admin_head',eid:'admin_ops',fid:'wgmn_lead'}}); chk('the super administrator saves the structure', r.ok and r.json()['changed']==3, r.text)
   row=sql(f"select staff_role,designation,hq_features from users where id={eid}").split('\t')
-  chk('the login takes the role\'s designation and areas', row[0]=='admin_ops' and row[1]=='Administrative Operations Officer (HQ)' and row[2]=='members,tasks,communications,library,documents', row)
+  chk('the login takes the role\'s designation and areas', row[0]=='admin_ops' and row[1]=='Administrative Operations Officer (HQ)' and row[2]=='members,tasks,communications,library,documents,friends', row)
   e=login(f'ekene.{X}@staff.example.org',epw)
   chk('she is refused areas outside her role, by the server', e.get(B+'/hq/cases').status_code==403 and e.get(B+'/hq/seat-tracker').status_code==403, e.get(B+'/hq/cases').status_code)
   chk('and opens the areas of her role', e.get(B+'/messages').ok and e.get(B+'/tasks').ok)
