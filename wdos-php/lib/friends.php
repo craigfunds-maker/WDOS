@@ -430,11 +430,11 @@ route('POST', '/hq/friends/i/(\d+)', function ($id) {
 });
 
 /** Reports: link visits, applications, approvals, activations, introductions, memberships and appointments, kept separate and counted once. */
-function fr_period(string $p, string $date): array {
+function fr_period(string $p, string $date): array {      // every date here is UTC: the live server runs on Lagos time
   $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? strtotime($date . ' UTC') : time(); $y = (int) gmdate('Y', $d); $m = (int) gmdate('n', $d);
   if ($p === 'year') return [sprintf('%04d-01-01', $y), sprintf('%04d-01-01', $y + 1), (string) $y];
-  if ($p === 'quarter') { $q = intdiv($m - 1, 3); $s = sprintf('%04d-%02d-01', $y, $q * 3 + 1); return [$s, gmdate('Y-m-d', strtotime($s . ' +3 months')), 'Q' . ($q + 1) . ' ' . $y]; }
-  $s = sprintf('%04d-%02d-01', $y, $m); return [$s, gmdate('Y-m-d', strtotime($s . ' +1 month')), gmdate('F Y', strtotime($s))];
+  if ($p === 'quarter') { $q = intdiv($m - 1, 3); $s = sprintf('%04d-%02d-01', $y, $q * 3 + 1); return [$s, gmdate('Y-m-d', strtotime($s . ' 00:00:00 UTC +3 months')), 'Q' . ($q + 1) . ' ' . $y]; }
+  $s = sprintf('%04d-%02d-01', $y, $m); return [$s, gmdate('Y-m-d', strtotime($s . ' 00:00:00 UTC +1 month')), gmdate('F Y', strtotime($s . ' 00:00:00 UTC'))];
 }
 route('GET', '/hq/friends/report', function () {
   fr_hq(); $per = in_array($_GET['period'] ?? '', ['month', 'quarter', 'year'], true) ? $_GET['period'] : 'month';
