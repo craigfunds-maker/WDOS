@@ -14,6 +14,7 @@ RUN printf '%s\n' \
  '  RewriteRule ^(config\.local\.php|config\.sample\.php|Dockerfile|README-DEPLOY\.md|\.user\.ini)$ - [F,L]' \
  '  RewriteRule ^api(/.*)?$ api/index.php [QSA,L]' \
  '  RewriteRule ^privacy/?$ privacy.html [L]' \
+ '  RewriteRule ^friends/?$ friends.html [L]' \
  '  <FilesMatch "^(sw\.js|index\.html)$">' \
  '    Header set Cache-Control "no-cache"' \
  '  </FilesMatch>' \

@@ -50,7 +50,8 @@ export async function render(root, params) {
     try { const r = await api('/ref/' + encodeURIComponent(params.ref)); link = r.link; params.network = link.network; }
     catch (e) { root.append(h('div', { class: 'public' }, pubBar(h('a', { class: 'btn btn--quiet', href: '#/login', text: 'Sign in' })), h('main', { class: 'join' }, h('div', { class: 'card', style: 'max-width:560px;margin:40px auto' }, h('div', { class: 'card__body', style: 'display:grid;gap:12px;text-align:center' }, h('h2', { text: 'This invitation link is not active' }), h('p', { class: 'muted', text: 'Ask the person who sent it for a new link, or join WODDI directly.' }), h('div', {}, h('a', { class: 'btn', href: '#/', text: 'Join as a member' }))))), pubFoot())); return; }
   }
-  const envoyLink = !!(link && link.kind === 'envoy');            // an envoy's invitee chooses the position and is appointed at once when the seat is free (v109.138)
+  const envoyLink = !!(link && (link.kind === 'envoy' || link.kind === 'friendlead'));
+  const friendLead = !!(link && link.kind === 'friendlead');      // v109.140: a Friend of WODDI suggests her; Field Operations decides, nothing is appointed at once            // an envoy's invitee chooses the position and is appointed at once when the seat is free (v109.138)
   const leadLink = !!(link && link.lead && !link.position);          // v109.115: a serving leader's own link brings a volunteer leader, who chooses a seat under the leader's
   const candidate = leaderForm || (link && link.position) || envoyLink || leadLink;
   if (candidate) refMeta = await api(envoyLink ? '/positions?all=1' : '/positions').catch(() => null);   // v109.34: an envoy's candidate sees every volunteer leadership role
@@ -247,11 +248,12 @@ export async function render(root, params) {
       F.position = F.position || h('select', { class: 'input', id: 'f-position' }); F.refCat = F.refCat || h('select', { class: 'input', id: 'f-refcat' }, h('option', { value: '', text: 'Choose' }), Object.entries(refMeta.categories).map(([v, l]) => h('option', { value: v, text: l }))); F.refName = F.refName || h('input', { class: 'input', id: 'f-refname', maxlength: 160 });
       const keep = F.position.value; F.position.replaceChildren(h('option', { value: '', text: 'Choose the position' }), ...roleOptions(refMeta.positions, chosen)); F.position.value = keep;
       refBlock = h('fieldset', {}, h('legend', { text: 'The position and where you will serve' }),
-        envoyLink ? h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'muted', style: 'margin:0', text: tf('You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. When the seat is free, you are appointed as soon as your account is made.', link.owner) }), h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position being considered for' }), F.position))
+        envoyLink ? h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'muted', style: 'margin:0', text: friendLead ? tf('You were invited by {1}, a Friend of WODDI. Choose the volunteer leadership position you would like to be considered for. WODDI Field Operations will contact you about it; joining WODDI does not appoint you.', link.owner) : tf('You were invited by {1}, a WODDI Envoy. Choose the position you would like to be considered for. When the seat is free, you are appointed as soon as your account is made.', link.owner) }), h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position being considered for' }), F.position))
         : leadLink ? h('div', { style: 'display:grid;gap:12px' }, h('p', { class: 'muted', style: 'margin:0', text: tf('{1} ({2}) invited you to join WODDI as a volunteer leader. Choose the position you are joining for. When the seat is free, you are appointed as soon as your account is made.', link.owner, link.owner_title || t('volunteer leader')) }), h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position you are joining for' }), F.position))
+        : link && link.kind === 'friend' ? h('p', { class: 'muted', style: 'margin:0 0 12px', text: tf('You were invited by {1}, a Friend of WODDI.', link.owner) })      // v109.140
         : link ? h('p', { class: 'muted', style: 'margin:0 0 12px', text: tf('You have been referred by {1} for consideration as {2}.', link.owner, link.role + (link.place ? ', ' + link.place : '')) })
           : h('div', { class: 'grid2' }, h('label', { class: 'field', for: 'f-position' }, h('span', { text: 'Position being considered for' }), F.position), h('label', { class: 'field', for: 'f-refcat' }, h('span', { text: 'Who referred you?' }), F.refCat), h('label', { class: 'field', for: 'f-refname' }, h('span', { text: 'Name of the person who referred you' }), F.refName)),
-        envoyLink ? photoField() : null,
+        envoyLink && !friendLead ? photoField() : null,
         h('p', { class: 'notice', text: refMeta.notice }));
     }
     const form = h('form', { class: 'jform reveal', novalidate: true },
@@ -308,7 +310,7 @@ export async function render(root, params) {
       if (F.source && F.source.value) body.source = F.source.value;
       { const c = new URLSearchParams(location.search).get('c'); if (c) body.campaign = c.slice(0, 40); }
       if (envoyLink && !F.position.value) { err.textContent = 'Choose the position you are being considered for.'; F.position.focus(); return; }
-      if (envoyLink && !complete && !F.photoData) { err.textContent = 'Add your profile photo: take one with your camera or choose one from your phone.'; F.photoPick?.focus(); return; }
+      if (envoyLink && !friendLead && !complete && !F.photoData) { err.textContent = 'Add your profile photo: take one with your camera or choose one from your phone.'; F.photoPick?.focus(); return; }
       if (leadLink && !F.position.value) { err.textContent = 'Choose the position you are joining for.'; F.position.focus(); return; }
       if (link) body.referral = envoyLink || leadLink ? { code: link.code, position: F.position.value } : { code: link.code };
       else if (candidate) {
@@ -360,7 +362,7 @@ export async function render(root, params) {
       if (F.password && has(F.password)) { if (F.password.value.length < 6) { F.password.focus(); return 'Choose a password or PIN of at least 6 letters or numbers.'; } }
       if (F.position && has(F.position) && leadLink && !F.position.value) return 'Choose the position you are joining for.';
       if (F.position && has(F.position) && envoyLink && !F.position.value) return 'Choose the position you are being considered for.';
-      if (F.photoPick && has(F.photoPick) && envoyLink && !complete && !F.photoData) return 'Add your profile photo: take one with your camera or choose one from your phone.';
+      if (F.photoPick && has(F.photoPick) && envoyLink && !friendLead && !complete && !F.photoData) return 'Add your profile photo: take one with your camera or choose one from your phone.';
       if (F.position && has(F.position) && !link) { if (!F.position.value) return 'Choose the position you are being considered for.'; if (!F.refCat.value) return 'Please tell us who referred you.'; if (!F.refName.value.trim()) return 'Please type the name of the person who referred you.'; }
       return '';
     };

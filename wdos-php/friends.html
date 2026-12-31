@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Become a Friend of WODDI</title><meta name="description" content="Friends of WODDI: register yourself or your organisation with the Women of Divine Destiny Initiative.">
+<meta name="robots" content="index,follow"><link rel="icon" href="/assets/icons/icon-192.png">
+<style>body{font-family:Arial,Helvetica,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#fff7fb;color:#231019;text-align:center}a{color:#D4006A;font-weight:bold}</style>
+<script>
+/* v109.140: the permanent Friends of WODDI address (woddicrm.org/friends) and its QR code (woddicrm.org/friends/?src=qr).
+   It opens the Friends form in WDOS directly; a Friend's personal code (?r=...) is carried to the form. */
+(function () {
+  var q = new URLSearchParams(location.search), r = (q.get('r') || '').replace(/[^A-Za-z0-9]/g, ''), src = q.get('src') === 'qr' ? 'qr' : '';
+  location.replace('/#/friends' + (r ? '/r/' + r : '') + (src ? '?src=qr' : ''));
+})();
+</script></head>
+<body><main><p>Opening the Friends of WODDI form&hellip;</p><p><a href="/#/friends">Open the form</a></p></main></body></html>

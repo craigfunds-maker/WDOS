@@ -6,7 +6,7 @@ declare(strict_types=1);
 
 const ACT_ROUTES = ['ref3' => ['label' => 'Referral activation, Day 1 to Day 3', 'days' => 3], 'open7' => ['label' => 'Open activation, Day 1 to Day 7', 'days' => 7], 'direct' => ['label' => 'Direct appointment (no activation)', 'days' => 0]];      // v109.128: 'direct' when the activation is switched off      // v109.71: named by its days, never "3-Day" or "7-Day"
 const ACT_NOTICE = 'When the seat you choose is free, WDOS appoints you to it at once. If a serving leader already holds it, WODDI HQ places you in the nearest free seat and tells you.';
-const REF_CATS = ['envoy' => 'A WODDI Envoy', 'focal_person' => 'A WODDI focal person or referral lead', 'volunteer_leader' => 'An existing WODDI volunteer leader', 'individual' => 'An individual who knows WODDI', 'other' => 'Other'];
+const REF_CATS = ['envoy' => 'A WODDI Envoy', 'friend' => 'A Friend of WODDI', 'focal_person' => 'A WODDI focal person or referral lead', 'volunteer_leader' => 'An existing WODDI volunteer leader', 'individual' => 'An individual who knows WODDI', 'other' => 'Other'];
 const ACT_OUTCOMES = ['selected' => 'Selected', 'reserve' => 'Reserve', 'further_review' => 'Further review', 'alternative_role' => 'Alternative role offered', 'not_selected' => 'Not selected'];
 
 function jn_json(?string $s): array { $d = json_decode((string) $s, true); return is_array($d) ? $d : []; }
@@ -106,20 +106,24 @@ function referral_attach(int $userId, array $f, $ref): ?int {
   if (!is_array($ref)) return null;
   try {
     $link = ref_link_by_code((string) ($ref['code'] ?? ''));
-    if ($link && $link['kind'] !== 'envoy' && $link['network'] !== $f['network']) $link = null;                     // a WGMN link cannot place someone in WNNN; an envoy's link serves both networks
+    if ($link && $link['kind'] === 'friendapp') $link = null;      // v109.140: a Friend's invitation to become a Friend is not a network registration link
+    if ($link && !in_array($link['kind'], ['envoy', 'friend', 'friendlead'], true) && $link['network'] !== $f['network']) $link = null;      // v109.140: a Friend's links, like an Envoy's, serve both networks                     // a WGMN link cannot place someone in WNNN; an envoy's link serves both networks
     $position = $link && $link['position_code'] !== '' ? $link['position_code'] : (string) ($ref['position'] ?? '');
+    if ($link && $link['kind'] === 'friend') $position = '';      // v109.140: a Friend's link for women is an ordinary registration
     $leadSeat = ref_leader_owner_seat($link);       // v109.115: a serving leader's own link makes her a volunteer leader candidate
     if ($leadSeat && $position !== '' && !in_array($position, array_column(ref_lead_positions($leadSeat), 'code'), true)) $position = '';
     $pos = $position !== '' ? row('SELECT * FROM positions WHERE code=?', [$position]) : null;
     $ownerEnvoy = $link && val("SELECT 1 FROM users WHERE id=? AND role='envoy'", [(int) $link['owner_id']]);     // v109.46: an Envoy's vacant-seat link counts as an Envoy referral
-    $cat = $link && ($link['kind'] === 'envoy' || $ownerEnvoy) ? 'envoy' : (isset(REF_CATS[$ref['category'] ?? '']) ? $ref['category'] : ($link ? 'volunteer_leader' : ''));
+    $cat = $link && in_array($link['kind'], ['friend', 'friendlead'], true) ? 'friend' : ($link && ($link['kind'] === 'envoy' || $ownerEnvoy) ? 'envoy' : (isset(REF_CATS[$ref['category'] ?? '']) ? $ref['category'] : ($link ? 'volunteer_leader' : '')));
     $name = $link ? trim($link['o_first'] . ' ' . $link['o_last']) : mb_substr(trim((string) ($ref['name'] ?? '')), 0, 160);
     if (!$link && !$pos) return null;
     q('DELETE FROM referrals WHERE user_id=?', [$userId]);
     q('INSERT INTO referrals (user_id,link_id,referrer_id,category,referrer_name,position_code,created_at) VALUES (?,?,?,?,?,?,?)', [$userId, $link ? (int) $link['id'] : null, $link ? (int) $link['owner_id'] : null, $cat, $name, $pos ? $pos['code'] : '', now()]);
     $who = trim($f['first_name'] . ' ' . $f['last_name']);
-    if ($link) notify((int) $link['owner_id'], 'activation', $who . ' registered through your link', $pos ? 'Joining as a volunteer leader: ' . position_title($pos['code'], $f['network']) . (act_direct_on() ? '. WDOS appoints her at once when the seat is free.' : '. Her three-day activation has started.') : 'Joined ' . $f['network'] . ' as a member.', '#/referrals');
+    if ($link && in_array($link['kind'], ['friend', 'friendlead'], true)) notify((int) $link['owner_id'], 'account', 'Someone joined WODDI through your Friends link', 'Thank you. Your Friends dashboard shows the total.', '#/friend');      // v109.140: a Friend sees totals, not the person
+    elseif ($link) notify((int) $link['owner_id'], 'activation', $who . ' registered through your link', $pos ? 'Joining as a volunteer leader: ' . position_title($pos['code'], $f['network']) . (act_direct_on() ? '. WDOS appoints her at once when the seat is free.' : '. Her three-day activation has started.') : 'Joined ' . $f['network'] . ' as a member.', '#/referrals');
     if (!$pos) return null;
+    if ($link && $link['kind'] === 'friendlead') { if (function_exists('fr_leader_suggested')) fr_leader_suggested($link, $userId, $f, $pos); return null; }      // v109.140: a Friend's link never appoints anyone: Field Operations considers her
     return ref_lead_begin($userId, $f, $pos, $leadSeat ? null : $link, $name, $who);
   } catch (Throwable $e) { error_log('[wdos referral] ' . $e->getMessage()); return null; }
 }
