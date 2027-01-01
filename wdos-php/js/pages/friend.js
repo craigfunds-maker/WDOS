@@ -42,7 +42,7 @@ function overview(body, d) {
     card(t('What I have shared'), t('Headquarters updates each one as it is followed up.'), d.introductions.length ? h('ul', { class: 'frlist' }, d.introductions.map((i) => h('li', {},
       icon(OPP_ICON[i.opportunity] || 'share', 18), h('div', {}, h('b', { text: t(d.ways[i.opportunity] || i.opportunity) }), h('span', { class: 'muted', text: ` · ${i.ref} · ${fmtDate(i.at)}` }),
         h('p', { class: 'frlist__s', text: t(i.repeat ? 'Already introduced: counted once' : STATUS[i.status] || i.status) + (i.update ? ' · ' + i.update : '') }))))) : empty('share', t('Nothing shared yet'), t('Use Share an opportunity to send your first introduction.')), null),
-    h('p', { class: 'muted frhelp', text: tf('Help: call or WhatsApp {1}, or write to {2}, quoting your Friend ID.', d.support.phone, d.support.email) }));
+    h('p', { class: 'muted frhelp' }, h('a', { href: '#/support', text: t('Need help? Ask WDOS Help and support') })));
 }
 
 /* ---------------------------------------------------------------------------------------- Share an opportunity */
@@ -172,5 +172,5 @@ function profile(body, d) {
     card(t('Pause or withdraw'), t('Your other WODDI roles stay as they are.'), h('div', { class: 'row' },
       d.friend.status === 'active' ? act('pause', 'Pause my participation') : act('resume', 'Resume my participation', 'btn'),
       act('withdraw', 'Withdraw from Friends of WODDI', 'btn btn--ghost')), null),
-    card(t('Help'), null, h('p', { text: tf('Call or WhatsApp {1}, or write to {2}, quoting your Friend ID. Never send a password in a message.', d.support.phone, d.support.email) }), null));
+    card(t('Help'), null, h('div', {}, h('p', { text: t('Ask WDOS Help and support. If it cannot answer, it sends your question to the right person at WODDI Headquarters. Never send a password in a message.') }), h('a', { class: 'btn btn--s', href: '#/support', text: t('Open Help and support') })), null));
 }

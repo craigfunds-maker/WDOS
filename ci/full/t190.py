@@ -145,7 +145,7 @@ try:
   # ---------------- 7. help and recovery
   bad_ref=S().get(B+'/friends/info?r=NOSUCHCODE').json(); chk('a broken referral code still opens the form', bad_ref['invited_by'] is None and len(bad_ref['ways'])==6)
   chk('an expired confirmation link says what to do', S().get(B+'/friends/verify/'+'0'*40).json()['error']=='bad_token')
-  chk('the support contacts are the brief\'s', info['support']=={'phone':'+234 906 202 2323','email':'woddi.org@gmail.com'})
+  chk('help points to WDOS Help and support, not a phone line (Founder, 1 Jan 2027)', info['support']=={'help':'#/support'})
   chk('a paused Friend cannot share until she resumes', man.post(B+'/friends/me/pause',json={}).ok and man.post(B+'/friends/intros',json={'opportunity':'friend'}).status_code==409 and man.post(B+'/friends/me/resume',json={}).ok)
   chk('pausing switched her links off and resuming on again', sql(f"select min(active) from referral_links where campaign='friend:{fid}'")=='1')
   # overdue and unassigned work goes to the backup desk

@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 /* ---- HQ features: a super administrator decides what each HQ staff login opens. NULL on the user means every feature. ---- */
 const HQ_FEATURES = [
-  'friends' => 'Friends of WODDI: applications, introductions and reports',      // v109.140
+  'friends' => 'Friends of WODDI: applications, introductions and reports', 'support' => 'Help and support: requests sent to HQ, and every conversation',      // v109.140
   'members' => 'Members and leader dashboards',
   'structure' => 'Leadership structure and seats',
   'chapters' => 'Chapters',
@@ -26,7 +26,7 @@ const HQ_FEATURES = [
 ];
 /** Which API paths belong to which feature. Paths a person uses for herself (her profile, her notifications) are never gated. */
 const HQ_FEATURE_PATHS = [
-  'friends' => '#^/hq/friends#',
+  'friends' => '#^/hq/friends#', 'support' => '#^/hq/support#',
   'members' => '#^/(hq/members|hq/leader-logins|hq/leaders/add|hq/signin-drive|hq/volunteers|hq/age-transition|leader/(dashboard|members))#',
   'structure' => '#^/(hq/seat-tracker|hq/seats|hq/terms|hq/world|structure|leadership|leadmap)#',
   'chapters' => '#^/(chapters|zones|clusters|hq/journeys|hq/placement|hq/chapters|chapter-framework)#',

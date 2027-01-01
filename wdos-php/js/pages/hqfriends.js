@@ -171,5 +171,5 @@ async function settings(box) {
       r.resources.length ? h('ul', { class: 'frlist' }, r.resources.map((x) => h('li', {}, h('div', {}, h('b', { text: x.title }), h('span', { class: 'muted', text: ' · ' + t(x.kind) + (x.active == 1 ? '' : ' · ' + t('hidden')) })),
         h('button', { class: 'btn btn--s btn--ghost', type: 'button', text: t('Delete'), onclick: async () => { try { await api('/hq/friends/settings', { delete_resource: x.id }); go(location.hash, true); } catch (e) { err.textContent = e.message; } } })))) : h('p', { class: 'muted', text: t('None yet.') }),
       h('h3', { text: t('Add one') }), h('div', { class: 'row row--2' }, field(t('Kind'), kind), field(t('Title'), title)), field(t('Text'), body), field(t('Link (optional)'), url), add), null),
-    card(t('Terms and contact'), null, dl([['Terms version', r.terms_version], ['Support phone and WhatsApp', r.support.phone], ['Support email', r.support.email]]), null), err);
+    card(t('Terms and contact'), null, dl([['Terms version', r.terms_version], ['Help and support', t('Inside WDOS: Help and support')]]), null), err);
 }

@@ -35,7 +35,7 @@ const FR_DESKS_DEFAULT = [
 ];
 const FR_DESK_NAMES = ['applications' => 'Friends registration team', 'woman_WGMN' => 'WGMN desk', 'woman_WNNN' => 'WNNN desk', 'leader' => 'Field Operations', 'friend' => 'Friends registration team',
   'institution' => 'Institutional liaison', 'expertise' => 'Programme team', 'need' => 'Community programme team', 'backup' => 'Backup'];
-const FR_SUPPORT = ['phone' => '+234 906 202 2323', 'email' => 'woddi.org@gmail.com'];
+const FR_SUPPORT = ['help' => '#/support'];      // v109.141: help is inside WDOS (Founder, 1 January 2027): no phone or WhatsApp line
 
 function fr_desks(): array {
   $d = FR_DESKS_DEFAULT;
@@ -88,12 +88,11 @@ function fr_links_active(int $friendId, bool $on): void {
 }
 /** The receipt the applicant keeps: her reference, the date, the status, the next step and who to contact. */
 function fr_receipt_html(array $a): string {
-  $s = FR_SUPPORT;
   return mail_wrap('Thank you for your interest in Friends of WODDI.',
     '<p style="font-size:20px;margin:0 0 8px"><b>' . htmlspecialchars($a['ref']) . '</b></p><p style="margin:0 0 14px;color:#7a6a72">Application reference · received ' . htmlspecialchars(gmdate('j F Y', strtotime($a['created_at'] . ' UTC'))) . ' · status: ' . htmlspecialchars(FR_STATUS[$a['status']] ?? $a['status']) . '</p>'
     . '<p>We have received your application. Please keep the reference shown above. Headquarters will contact you if we need any more information. You can check your progress in WDOS without applying again.</p>'
     . '<p><b>Next step:</b> Headquarters reviews your application. This reference confirms that we received it. It is not yet an approval: your Friend ID comes when your application is approved.</p>'
-    . '<p><b>Help:</b> call or WhatsApp ' . htmlspecialchars($s['phone']) . ', or write to ' . htmlspecialchars($s['email']) . ', quoting your reference. Never send a password in a message.</p>',
+    . '<p><b>Help:</b> open <a href="' . app_origin() . '/#/support">Help and support in WDOS</a> and quote your reference. Never send a password in a message.</p>',
     'Check my application', app_origin() . '/#/friends');
 }
 function fr_send_receipt(array $a): string {

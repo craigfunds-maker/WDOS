@@ -1269,3 +1269,29 @@ html[data-theme=dark] .sc__bub{background:#2a2228}
 .frdl dt { color: var(--ink-3); font-size: .88rem; }
 .frdl dd { margin: 0; overflow-wrap: anywhere; }
 @media print { .pubtop, .pubfoot, .frreceipt .row { display: none !important; } }
+
+/* v109.141: Help and support */
+.supmain { max-width: 760px; }
+.sup { display: grid; gap: 14px; }
+.suplog { display: grid; gap: 10px; }
+.supmsg { max-width: 88%; padding: 10px 14px; border-radius: 16px; background: var(--sunken); }
+.supmsg p { margin: 4px 0 0; white-space: pre-wrap; }
+.supmsg__who { font-size: .8rem; color: var(--ink-3); font-weight: 600; }
+.supmsg--me { justify-self: end; background: var(--accent); color: #fff; }
+.supmsg--me .supmsg__who { color: rgba(255,255,255,.85); }
+.supmsg--staff { background: var(--lime-soft); color: var(--lime-ink, var(--ink)); }
+.supmsg .row { margin-top: 8px; flex-wrap: wrap; }
+.supsys { font-size: .85rem; color: var(--ink-3); text-align: center; margin: 0; }
+.supform { display: grid; gap: 10px; }
+.supcontact { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.supcontact[hidden] { display: none; }
+.supref { margin: 8px 0 0; }
+.supsafe { font-size: .9rem; }
+.suplist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.suplist a { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--ink); }
+.suptag { font-size: .78rem; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--sunken); }
+.suptag--pending { background: #fde7ef; color: #a3004f; }
+.suptag--ongoing { background: #fff4d6; color: #7a5600; }
+.suptag--resolved { background: var(--lime-soft); color: var(--lime-ink, #3b5a00); }
+.supdesk { border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 6px; }
+.supdesk p { margin: 0; font-size: .88rem; }

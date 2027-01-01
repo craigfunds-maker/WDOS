@@ -111,7 +111,7 @@ function form(box, info, mine) {
       h('label', { class: 'choice' }, F.publicity, h('span', { text: t('WODDI may name or picture me in its publicity (optional).') })),
       pwF, app.user ? null : h('p', { class: 'muted' }, t('Already have a WDOS account?'), ' ', h('a', { href: '#/login', onclick: () => { try { sessionStorage.setItem('wdos.return', '#/friends'); } catch { /* */ } }, text: t('Sign in first: your answers stay here.') })),
       err, btn),
-    h('p', { class: 'muted frhelp', text: tf('Help: call or WhatsApp {1}, or write to {2}.', info.support.phone, info.support.email) }));
+    h('p', { class: 'muted frhelp' }, h('a', { href: '#/support', text: t('Need help? Ask WDOS Help and support') })));
 
   function paint() {
     const k = kind.value; const inst = k === 'institution';
@@ -164,7 +164,7 @@ function receipt(box, a, r = {}) {
     h('p', {}, h('b', { text: t('Next step:') }), ' ', t('Headquarters reviews your application. This reference confirms that we received it. It is not yet an approval: your Friend ID comes when your application is approved.')),
     a.contact_method === 'email' && !a.contact_verified ? h('p', { class: 'frnote', text: t('Check your email: open the link WDOS sent you to confirm your address.') }) : null,
     a.receipt === 'failed' ? h('p', { class: 'frnote', text: t('WDOS could not send your receipt by email just now. Your application is safe. Keep the reference on this page, or sign in later to see it.') }) : null,
-    h('p', { class: 'muted', text: tf('Help: call or WhatsApp {1}, or write to {2}, quoting your reference.', a.support.phone, a.support.email) }),
+    h('p', { class: 'muted frhelp' }, h('a', { href: '#/support', text: t('Need help? Ask WDOS Help and support') })),
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => window.print(), text: t('Print or save this receipt') }), h('a', { class: 'btn btn--ghost', href: '#/friends', onclick: () => setTimeout(() => go('#/friends', true), 0), text: t('See my application') }))));
 }
 
@@ -203,7 +203,7 @@ function status(box, mine, info) {
     h('p', { class: 'muted', text: t('Your reference confirms that Headquarters received your application. Your Friend ID comes with approval.') }),
     ...list.map(one),
     kinds.length < 2 ? h('p', {}, h('a', { href: '#/friends', onclick: (e) => { e.preventDefault(); form(box, info, mine); }, text: kinds.includes('institution') ? t('Also apply as an Individual Friend') : t('Also register an organisation as an Institutional Friend') })) : null,
-    h('p', { class: 'muted frhelp', text: tf('Help: call or WhatsApp {1}, or write to {2}, quoting your reference.', info.support.phone, info.support.email) }));
+    h('p', { class: 'muted frhelp' }, h('a', { href: '#/support', text: t('Need help? Ask WDOS Help and support') })));
 }
 
 async function verify(box, token) {

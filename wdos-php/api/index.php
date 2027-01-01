@@ -41,7 +41,7 @@ require __DIR__ . '/../lib/ops_fns.php';
 require __DIR__ . '/../lib/ai_fns.php';
 require __DIR__ . '/../lib/v109_fns.php';
 require __DIR__ . '/../lib/staff_roles_fns.php';
-require __DIR__ . '/../lib/outreach_fns.php'; require __DIR__ . '/../lib/friends_fns.php';      // v109.140: Friends of WODDI
+require __DIR__ . '/../lib/outreach_fns.php'; require __DIR__ . '/../lib/friends_fns.php'; require __DIR__ . '/../lib/support_fns.php';      // v109.141: Help and support      // v109.140: Friends of WODDI
 //      // v109.138: partner outreach (sending and tracking, also run by the timer)      // v109.136: the approved HQ staff roles (shared functions)
 require __DIR__ . '/../lib/followup_fns.php';
 require __DIR__ . '/../lib/workcheck_fns.php';
@@ -502,7 +502,8 @@ if ($METHOD === 'GET' && $PATH === '/cron') {
   if (function_exists('camp_automations')) try { camp_automations($auto); } catch (Throwable $e) { error_log('[wdos campaigns] ' . $e->getMessage()); }   // v109.127
   if (function_exists('priv_automations')) try { priv_automations($auto); } catch (Throwable $e) { error_log('[wdos privacy] ' . $e->getMessage()); }   // v109.126
   if (function_exists('outreach_tick')) outreach_tick();
-  if (function_exists('friends_tick')) friends_tick();      // v109.140: Friends work without an owner or past its date goes to the backup desk      // v109.138: partner emails, paced, and what Brevo saw happen to them
+  if (function_exists('friends_tick')) friends_tick();
+  if (function_exists('support_tick')) support_tick();      // v109.141: help requests untouched for 48 hours are sent again      // v109.140: Friends work without an owner or past its date goes to the backup desk      // v109.138: partner emails, paced, and what Brevo saw happen to them
   if (function_exists('live_rec_consolidate_due')) try { live_rec_consolidate_due(); } catch (Throwable $e) { error_log('[wdos recordings] ' . $e->getMessage()); }      // v109.138: one video per meeting
   if (function_exists('erase_automations')) try { erase_automations($auto); } catch (Throwable $e) { error_log('[wdos erase] ' . $e->getMessage()); }   // v109.125
   out(['ok' => true, 'automations' => $auto, 'push' => push_drain(150), 'time' => now()]);
@@ -539,7 +540,7 @@ require __DIR__ . '/../lib/staff.php';
 require __DIR__ . '/../lib/staffadmin.php';
 require __DIR__ . '/../lib/staff_roles.php';
 require __DIR__ . '/../lib/staffchat.php';      // v109.138: HQ staff chat, calls, files and profiles
-require __DIR__ . '/../lib/outreach.php'; require __DIR__ . '/../lib/friends.php';      // v109.140: Friends of WODDI
+require __DIR__ . '/../lib/outreach.php'; require __DIR__ . '/../lib/friends.php'; require __DIR__ . '/../lib/support.php';      // v109.141: Help and support      // v109.140: Friends of WODDI
 //       // v109.138: partner outreach emails with tracking
 require __DIR__ . '/../lib/mne.php';            // v109.138: the M&E dashboard and leader learning    // v109.136: the approved HQ staff roles, their areas, reporting line and work
 require __DIR__ . '/../lib/opsfw.php';
