@@ -123,6 +123,12 @@ class H(BaseHTTPRequestHandler):
                 known=('structure' in msg or 'nigerians' in msg or msg.startswith('and in') or plan['intent']!='question')
                 out=json.dumps(plan) if known else 'I am not sure.'
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You are WDOS Help, the support assistant' in sysm:      # v109.141: answers "forgot password" from the facts; anything with "refund" it cannot answer
+                qn=usr.split('Their question:')[-1].strip().lower()
+                if 'password' in qn: out=json.dumps({'answered':True,'answer':'On the sign-in page choose Forgot password and follow the steps. No one from WODDI will ask for your password.','desk':'tech','urgent':False})
+                elif 'certificate' in qn: out=json.dumps({'answered':False,'answer':'I am passing this to the right person.','desk':'learning','urgent':False})
+                else: out=json.dumps({'answered':False,'answer':'I am passing this to the right person.','desk':'membership','urgent':False})
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
             if 'You are ASK WDOS' in sysm:      # v109.101: echo what it was given, so tests can check the context
                 c=json.loads(usr.split('=== WDOS MATERIAL ===')[1].split('=== END ===')[0])
                 kb=c.get('how_wdos_works',[]); live=c.get('her_live_picture',{})
