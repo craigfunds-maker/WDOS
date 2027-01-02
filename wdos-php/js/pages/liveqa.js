@@ -7,6 +7,7 @@ import { api } from '../api.js';
 const CSS = `
 .lqa{min-height:100vh;color:#fff;background:radial-gradient(1200px 700px at 85% -10%,rgba(124,181,24,.28),transparent 60%),radial-gradient(1000px 700px at -10% 110%,rgba(212,0,106,.45),transparent 60%),linear-gradient(160deg,#2a0618 0%,#160410 55%,#0d0309 100%);font-family:inherit;display:flex;flex-direction:column}
 .lqa *{box-sizing:border-box}
+body:has(.lqa) .asst__fab,body:has(.lqa) .asst{display:none!important}
 .lqa__top{display:flex;align-items:center;gap:18px;padding:22px clamp(18px,4vw,56px) 8px}
 .lqa__logos{display:flex;gap:10px}.lqa__logos img{width:clamp(52px,6vw,78px);height:clamp(52px,6vw,78px);border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18),0 8px 24px rgba(0,0,0,.35);object-fit:contain}
 .lqa__title{flex:1;min-width:0}.lqa__title h1{margin:0;font-size:clamp(22px,3vw,40px);line-height:1.1;letter-spacing:-.01em}
