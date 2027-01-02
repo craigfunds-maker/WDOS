@@ -1295,3 +1295,19 @@ html[data-theme=dark] .sc__bub{background:#2a2228}
 .suptag--resolved { background: var(--lime-soft); color: var(--lime-ink, #3b5a00); }
 .supdesk { border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 6px; }
 .supdesk p { margin: 0; font-size: .88rem; }
+
+/* v109.142: referrals */
+.rfladder { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rfladder i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: inline-block; }
+.rfladder i.on { background: var(--accent); }
+.rfladder span { margin-inline-start: 6px; font-size: .85rem; }
+.rflist { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.rfcard { border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: grid; gap: 8px; background: var(--surface); }
+.rfcard.is-left { opacity: .65; }
+.rfcard__top { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+.rfcard__meta { margin: 0; font-size: .88rem; }
+.rfsteps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; list-style: none; padding: 0; margin: 0; }
+.rfsteps li { font-size: .75rem; text-align: center; padding: 6px 4px; border-radius: 8px; background: var(--sunken); color: var(--ink-3); }
+.rfsteps li.on { background: var(--accent); color: #fff; font-weight: 700; }
+.rsfound { margin: 8px 0; }
+.rsfound .suplist a { display: grid; gap: 2px; }

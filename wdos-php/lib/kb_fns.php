@@ -116,6 +116,7 @@ function kb_live(array $u): array {
     $try('her_seats', function () use ($u) { $o = []; foreach (lm_seats() as $s) if ((int) $s['user_id'] === (int) $u['id']) $o[] = lm_title($s['position_code'], $s['network'], $s['place']['cc']) . ', ' . lm_place_name($s['place']) . ' (' . $s['network'] . ')'; return $o; });
   }
   $try('my_report', fn() => as_due($u)['answer']);
+  if (!$hq) $try('people_she_referred', function () use ($u) { if (!function_exists('rf_of')) return null; $r = rf_of((int) $u['id']); if (!$r['people']) return null; return array_map(fn($p) => ['name' => trim($p['first'] . ' ' . mb_substr((string) $p['last'], 0, 1) . '.'), 'stage' => $p['stage_label'], 'referred' => $p['referred_at']], array_slice($r['people'], 0, 25)); });      // v109.142
   $try('my_tasks', fn() => as_tasks($u)['answer']);
   $try('unread_notifications', fn() => (int) val('SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL', [(int) $u['id']]));
   $try('meetings_coming_up', function () use ($u, $hq) {
@@ -135,6 +136,7 @@ function kb_live(array $u): array {
       $never = count(array_filter($rows, fn($r) => !$r['signed_in'])); $week = count(array_filter($rows, fn($r) => $r['last_seen_at'] && strtotime($r['last_seen_at'] . ' UTC') >= time() - 7 * 86400));
       return ['serving_leaders' => count($rows), 'never_signed_in' => $never, 'signed_in_in_the_last_7_days' => $week, 'where_to_see_them' => 'Dashboard access'];
     });
+    $try('people_and_analytics_now', fn() => function_exists('people_now') ? people_now() : null);      // v109.142: members, leaders, Envoys, Friends, resignations, top referrers, open help requests
     $try('tasks_platform', fn() => row("SELECT COUNT(*) open, COALESCE(SUM(due_on IS NOT NULL AND due_on<?),0) overdue FROM tasks WHERE status IN " . TASK_OPEN, [work_today()]));
     $try('emails_that_do_not_exist', fn() => (int) val("SELECT COUNT(*) FROM app_settings WHERE k LIKE 'mail_dead_%'"));
     $try('assistant_answers_rated_unhelpful_waiting_for_hq', fn() => (int) val("SELECT COUNT(*) FROM assistant_feedback WHERE rating<0 AND status='new'"));
