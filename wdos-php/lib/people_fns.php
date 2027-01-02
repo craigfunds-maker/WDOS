@@ -160,18 +160,19 @@ function rf_board(string $from, string $to, string $net = '', string $cc = ''): 
 }
 
 /* ------------------------------------------------------------------------------- the live figures the AI reads */
-/** HQ's people today, counted exactly as the M&E dashboard counts them. */
+/** HQ's people today, counted exactly as the M&E dashboard counts them (leaders use mne_base(), so seats HQ hides from the official counts are left out here too). */
 function people_now(): array {
+  if (!function_exists('mne_base')) require_once __DIR__ . '/mne.php';      // a route that answers before api/index.php reaches mne.php (the assistant) still counts leaders the M&E way
   $n = fn(string $sql, array $p = []) => (int) (val($sql, $p) ?? 0);
   $f = ['members_active' => ['WGMN' => $n("SELECT COUNT(*) FROM users WHERE status='active' AND network='WGMN' AND is_demo=0"), 'WNNN' => $n("SELECT COUNT(*) FROM users WHERE status='active' AND network='WNNN' AND is_demo=0")],
-    'serving_leaders' => ['WGMN' => $n("SELECT COUNT(DISTINCT s.user_id) FROM seats s JOIN users u ON u.id=s.user_id WHERE s.ends_at IS NULL AND s.network='WGMN' AND u.status='active' AND u.is_demo=0"),
-      'WNNN' => $n("SELECT COUNT(DISTINCT s.user_id) FROM seats s JOIN users u ON u.id=s.user_id WHERE s.ends_at IS NULL AND s.network='WNNN' AND u.status='active' AND u.is_demo=0")],
+    'serving_leaders' => ['WGMN' => $n('SELECT COUNT(DISTINCT s.user_id) ' . mne_base() . " AND s.network='WGMN'"),
+      'WNNN' => $n('SELECT COUNT(DISTINCT s.user_id) ' . mne_base() . " AND s.network='WNNN'")],
     'envoys_active' => $n("SELECT COUNT(*) FROM users u JOIN envoys e ON e.user_id=u.id WHERE u.role='envoy' AND u.status='active' AND u.is_demo=0 AND e.status='active'"),
     'members_left_total' => $n("SELECT COUNT(*) FROM users WHERE status='withdrawn' AND is_demo=0")];
   try { $f['friends_active'] = $n("SELECT COUNT(*) FROM friends WHERE status='active'"); } catch (PDOException $e) { /* */ }
   $f['by_country'] = rows("SELECT u.country_code, u.network, COUNT(*) members FROM users u WHERE u.status='active' AND u.network IS NOT NULL AND u.is_demo=0 GROUP BY u.country_code, u.network ORDER BY members DESC LIMIT 40");
   foreach ($f['by_country'] as &$c) $c['country'] = country_name($c['country_code']);
-  $f['leaders_by_country'] = rows("SELECT o.country_code, s.network, COUNT(DISTINCT s.user_id) leaders FROM seats s JOIN users u ON u.id=s.user_id JOIN org_units o ON o.id=s.org_unit_id WHERE s.ends_at IS NULL AND u.status='active' AND u.is_demo=0 GROUP BY o.country_code, s.network ORDER BY leaders DESC LIMIT 40");
+  $f['leaders_by_country'] = rows('SELECT o.country_code, s.network, COUNT(DISTINCT s.user_id) leaders ' . mne_base() . ' GROUP BY o.country_code, s.network ORDER BY leaders DESC LIMIT 40');
   foreach ($f['leaders_by_country'] as &$c) $c['country'] = country_name($c['country_code']);
   try {
     $f['resignations_recorded'] = ['this_month' => $n("SELECT COUNT(*) FROM resignations WHERE undone_at IS NULL AND effective_on>=?", [gmdate('Y-m-01')]), 'total' => $n('SELECT COUNT(*) FROM resignations WHERE undone_at IS NULL'),

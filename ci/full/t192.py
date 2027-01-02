@@ -59,6 +59,9 @@ try:
   chk('someone who is not an Envoy cannot be recorded as one', hq.post(B+'/hq/resignations',json={'user_id':oid,'role':'envoy','effective_on':time.strftime('%Y-%m-%d')}).status_code==409)
   chk('an HQ account is not ended here', hq.post(B+'/hq/resignations',json={'user_id':hq_id,'role':'member','effective_on':time.strftime('%Y-%m-%d')}).status_code==422)
   chk('a member cannot record resignations', L.post(B+'/hq/resignations',json={'user_id':oid,'role':'member','effective_on':time.strftime('%Y-%m-%d')}).status_code in (401,403))
+  mn=hq.get(B+'/hq/mne?network=WGMN').json(); chk('leaders are counted exactly as on the M&E dashboard', hq.get(B+'/hq/resignations').json()['people_now']['serving_leaders']['WGMN']==mn['leaders']['total'], mn['leaders']['total'])
+  sql(f"update seats set dashboard_hidden=1 where user_id={kids[0]} and ends_at is null"); mn=hq.get(B+'/hq/mne?network=WGMN').json()
+  chk('a seat hidden from the official counts is left out here too', hq.get(B+'/hq/resignations').json()['people_now']['serving_leaders']['WGMN']==mn['leaders']['total'])
   # the AI reads the same figures
   src2=open('/home/claude/wdos-php/lib/kb_fns.php').read(); chk('the AI is given the live people figures', 'people_and_analytics_now' in src2 and 'people_she_referred' in src2)
   # the Monday digest
