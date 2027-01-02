@@ -122,7 +122,7 @@ try:
   chk('a leader cannot open the HQ page', lg.get(B+'/hq/rooms').status_code==403)
   chk('a WNNN leader cannot read the WGMN room', wn.get(B+'/rooms/chat',params=AK).status_code==403 and wn.post(B+'/rooms/chat',json={**AK,'body':'x'}).status_code==403)
   chk('nor report or pin in it', wn.post(B+f'/rooms/msg/{m1}/report',json={}).status_code==403 and wn.post(B+f'/rooms/msg/{m1}/pin',json={'on':True}).status_code==403)
-  chk('WDOS reports build v109.135', requests.get(B+'/config').json().get('build')=='v109.135')
+  chk('WDOS reports the build in the code', requests.get(B+'/config').json().get('build')==__import__('re').search(r"WDOS_BUILD = '([^']+)'", open('/home/claude/wdos-php/lib/core.php').read()).group(1))
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)

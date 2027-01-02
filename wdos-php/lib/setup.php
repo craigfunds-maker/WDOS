@@ -9,6 +9,8 @@ require_once __DIR__ . '/migrate.php';
 
 if ($METHOD === 'POST') {
   $b = body();
+  try { throttle('adminkey:' . client_ip(), 10, 3600); } catch (PDOException $e) { /* before the tables exist */ }      // v109.143: the key can make a super administrator, so guesses are limited
+  if (!setup_key_ok((string) ($b['key'] ?? ''))) { try { throttle_hit('adminkey:' . client_ip()); } catch (PDOException $e) { /* */ } }
   if (!setup_key_ok((string) ($b['key'] ?? ''))) fail(403, cfg('ADMIN_KEY') ? 'That admin key is not correct.' : 'ADMIN_KEY is not set on the server yet. Add it in the hosting environment settings first.', 'key');
   $act = (string) ($b['action'] ?? '');
   if ($act === 'status') {

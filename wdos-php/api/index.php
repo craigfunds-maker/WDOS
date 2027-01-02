@@ -382,9 +382,11 @@ route('POST', '/me/password', function () {
   $u = require_user(); $new = (string) (body()['new_password'] ?? '');
   // Recovery without a code: a member who has just signed in with her fingerprint or face on her own phone may choose a new PIN without the old one.
   $viaPasskey = (bool) val("SELECT 1 FROM sessions WHERE token_hash=? AND method='fingerprint' AND created_at>=?", [hash('sha256', (string) ($_COOKIE[SESSION_COOKIE] ?? '')), gmdate('Y-m-d H:i:s', time() - 900)]);
-  if ($u['password_hash'] && !$viaPasskey && !password_verify((string) (body()['current_password'] ?? ''), $u['password_hash'])) fail(401, 'Your current password is not correct.', 'bad_credentials');
+  throttle('pwchange:' . (int) $u['id'], 6, 900);      // v109.143: a session left open on a shared phone cannot be used to guess her password
+  if ($u['password_hash'] && !$viaPasskey && !password_verify((string) (body()['current_password'] ?? ''), $u['password_hash'])) { throttle_hit('pwchange:' . (int) $u['id']); fail(401, 'Your current password is not correct.', 'bad_credentials'); }
   if (strlen($new) < 6) fail(422, 'Choose a password or PIN of at least 6 characters.', 'password');
   q('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?', [password_hash($new, PASSWORD_DEFAULT), (int) $u['id']]);
+  q('DELETE FROM sessions WHERE user_id=? AND token_hash<>?', [(int) $u['id'], hash('sha256', (string) ($_COOKIE[SESSION_COOKIE] ?? ''))]);      // v109.143: every other phone or computer is signed out
   notify((int) $u['id'], 'account', 'Your password was changed', 'If this was not you, contact WODDI HQ straight away.', '#/settings');
   after_response(fn() => push_drain(5));
 });
@@ -489,7 +491,9 @@ require_once __DIR__ . '/../lib/celebrate.php';      // v109.22: birthdays and i
 /* Scheduled work. Point a cron (cPanel) or cron-job.org (Render) at this URL every 5 minutes. */
 if ($METHOD === 'GET' && $PATH === '/cron') {
   $key = (string) ($_GET['key'] ?? '');
-  if (!cfg('ADMIN_KEY') || !hash_equals((string) cfg('ADMIN_KEY'), $key)) { http_response_code(403); echo 'forbidden'; exit; }
+  // v109.143: the admin key also opens /api/setup, so wrong guesses are limited: 10 an hour from one address
+  try { throttle('adminkey:' . client_ip(), 10, 3600); } catch (PDOException $e) { /* before the tables exist */ }
+  if (!cfg('ADMIN_KEY') || !hash_equals((string) cfg('ADMIN_KEY'), $key)) { try { throttle_hit('adminkey:' . client_ip()); } catch (PDOException $e) { /* */ } http_response_code(403); echo 'forbidden'; exit; }
   q("DELETE FROM app_settings WHERE k='auto_tick'"); q("INSERT INTO app_settings (k,v) VALUES ('auto_tick',?)", [(string) time()]);
   $auto = run_automations(); run_inspiration_automations($auto); rp_reminders_daily($auto); work_automations($auto);
   if (function_exists('cd_automations')) cd_automations($auto);            // v109.109: cohort reminders, Monday and Thursday

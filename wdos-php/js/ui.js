@@ -24,6 +24,9 @@ export const t = (s) => { if (!i18n.dict || typeof s !== 'string') return s; con
 export const tf = (s, ...a) => { const v = a.length === 1 && a[0] && typeof a[0] === 'object' ? a[0] : null; return String(t(s)).replace(/\{(\w+)\}/g, (m, k) => (v ? (v[k] ?? m) : (a[k - 1] ?? ''))); };
 globalThis.tf = tf; globalThis.tr = t;
 const T_ATTR = { placeholder: 1, 'aria-label': 1, title: 1, alt: 1, 'data-tip': 1 };
+// v109.143: a saved address can never run script when clicked or loaded (javascript:, vbscript: or an HTML data: address)
+const URL_ATTR = { href: 1, src: 1, action: 1, formaction: 1, poster: 1, 'xlink:href': 1 };
+export const safeUrl = (v) => { const s = String(v).replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase(); return /^(javascript|vbscript):|^data:(?!image\/(png|jpe?g|gif|webp);|audio\/|video\/)/.test(s) ? '#' : v; };
 export function h(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (let [k, v] of Object.entries(attrs || {})) {
@@ -33,6 +36,7 @@ export function h(tag, attrs = {}, ...kids) {
     else if (k === 'text') n.textContent = v;
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
     else if (k === 'value') n.value = v;
+    else if (URL_ATTR[k]) n.setAttribute(k, safeUrl(v));
     else if (v === true) n.setAttribute(k, '');
     else n.setAttribute(k, v);
   }

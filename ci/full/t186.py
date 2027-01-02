@@ -91,7 +91,7 @@ try:
   import concurrent.futures as cf
   vals=','.join(f"('bulk{i}.{X}@example.org','B{i}','T','WNNN','GH','member','active',utc_timestamp())" for i in range(800)); sql(f"insert into users (email,first_name,last_name,network,country_code,role,status,created_at) values {vals}"); sql(f"insert into push_subscriptions (user_id,endpoint_hash,endpoint,p256dh,auth,created_at) select id,sha2(concat('b',id),256),'https://push.invalid/b','p','a',utc_timestamp() from users where email like 'bulk%.{X}@example.org'")
   t0=time.time(); r=ld.post(B+'/rooms/chat',json={**G,'body':'To everyone'}); dt=time.time()-t0; chk(f'a message to more than 800 people is stored and queued quickly ({dt:.1f}s)', r.ok and r.json()['alerted']>=800, r.text)
-  chk('WDOS reports build v109.135', requests.get(B+'/config').json().get('build')=='v109.135')
+  chk('WDOS reports the build in the code', requests.get(B+'/config').json().get('build')==__import__('re').search(r"WDOS_BUILD = '([^']+)'", open('/home/claude/wdos-php/lib/core.php').read()).group(1))
 finally:
   os.killpg(os.getpgid(srv.pid), 15)
 print(f'\n{ok} passed, {bad} failed'); raise SystemExit(1 if bad else 0)

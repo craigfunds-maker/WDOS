@@ -90,7 +90,7 @@ export function newForm(r, done, opts = {}) {
     if (!start.value) { err.textContent = t('Choose when the meeting starts first, so the Google Meet link is made for that time.'); start.focus(); return; }
     const s0 = zonedToUtc(start.value, tzSel.value), e0 = end.value ? zonedToUtc(end.value, tzSel.value) : new Date(s0.getTime() + 3600000);
     const u = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title.value || 'WODDI meeting', dates: gcal(s0) + '/' + gcal(e0), details: agenda.value || '', ctz: tzSel.value });
-    window.open(u, '_blank', 'noopener');
+    if (/^https?:\/\//i.test(String(u).trim())) window.open(u, '_blank', 'noopener');      // v109.143: only web addresses
   } }, icon('link', 16), t('Make a Google Meet link for this time'));
   /* v109.56: the flier. A picture she uploads, or WDOS makes one from the details and her words (translated for each leader). */
   let flierImg = ''; const fHead = input({ maxlength: 190, placeholder: t('Headline. Leave empty to use the title') }); const fText = h('textarea', { class: 'input', rows: 4, maxlength: 6000, placeholder: t('A short message for the flier: why to come, who is speaking, what to bring') });

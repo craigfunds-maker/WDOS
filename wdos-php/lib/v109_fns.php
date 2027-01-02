@@ -169,6 +169,7 @@ function doc_send(int $fileId, bool $download): never {
     if ($from > $to || $from >= $size) { http_response_code(416); header('Content-Range: bytes */' . $size); exit; }
     http_response_code(206); header('Content-Range: bytes ' . $from . '-' . $to . '/' . $size);
   }
+  if (function_exists('sec_headers')) sec_headers();
   header('Content-Type: ' . $f['mime']); header('Content-Length: ' . ($to - $from + 1)); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, max-age=300');
   if ($media) header('Accept-Ranges: bytes');
   header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . "; filename=\"" . preg_replace('/[^A-Za-z0-9._ ()\-]/', '_', $f['name']) . "\"; filename*=UTF-8''" . rawurlencode($f['name']));

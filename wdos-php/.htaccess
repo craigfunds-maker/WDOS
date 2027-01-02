@@ -21,6 +21,9 @@ RewriteRule ^friends/?$ friends.html [L]
   </FilesMatch>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  # v109.143: WDOS pages can be shown only inside WODDI's own websites (no clickjacking), plugins are off, and browsers keep to HTTPS
+  Header always set Content-Security-Policy "frame-ancestors 'self' https://thewoddi.org https://www.thewoddi.org https://woddiinstitute.com https://www.woddiinstitute.com; object-src 'none'; base-uri 'self'"
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
 </IfModule>
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml

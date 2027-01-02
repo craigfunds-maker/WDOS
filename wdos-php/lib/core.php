@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Configuration comes from environment variables (Render) or from
  * config.local.php beside index.html (shared hosting / cPanel). */
 
-const WDOS_BUILD = 'v109.142';
+const WDOS_BUILD = 'v109.143';
 
 function cfg(string $key, ?string $default = null): ?string {
   static $local = null;
@@ -80,11 +80,19 @@ function finish_with_after(): void {
   foreach ($GLOBALS['wdos_after'] as $fn) { try { $fn(); } catch (Throwable $e) { error_log('[wdos after] ' . $e->getMessage()); } }
   $GLOBALS['wdos_after'] = [];
 }
+/** v109.143: headers on every reply WDOS itself sends (the static pages get the same from .htaccess). */
+function sec_headers(): void {
+  if (headers_sent()) return;
+  header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: strict-origin-when-cross-origin');
+  header("Content-Security-Policy: frame-ancestors 'self' https://thewoddi.org https://www.thewoddi.org https://woddiinstitute.com https://www.woddiinstitute.com; object-src 'none'; base-uri 'self'");
+  if (is_https()) header('Strict-Transport-Security: max-age=31536000');
+}
 function out($data, int $code = 200): never {
   $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
   http_response_code($code);
   header('Content-Type: application/json; charset=utf-8');
   header('Cache-Control: no-store');
+  sec_headers();
   if ($GLOBALS['wdos_after']) {
     ignore_user_abort(true);
     header('Content-Length: ' . strlen($json));
@@ -167,9 +175,21 @@ function throttle(string $bucket, int $max, int $seconds): void {
   }
 }
 function throttle_hit(string $bucket): void { q('INSERT INTO login_attempts (bucket,created_at) VALUES (?,?)', [$bucket, now()]); }
+/** The visitor's address, for the limits on sign-in, registration and reset attempts.
+ * v109.143: X-Forwarded-For is believed only when the request came from a proxy in front of WDOS (a private address, as on Render,
+ * or one listed in TRUSTED_PROXIES). Before, anyone could send a made-up address in that header with every request and so get
+ * round every limit per address. From a trusted proxy, the right-most public address is the one that proxy saw. */
 function client_ip(): string {
-  $f = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
-  return $f ? trim(explode(',', $f)[0]) : ($_SERVER['REMOTE_ADDR'] ?? '0');
+  $ra = (string) ($_SERVER['REMOTE_ADDR'] ?? '0');
+  $trusted = array_values(array_filter(array_map('trim', explode(',', (string) cfg('TRUSTED_PROXIES', '')))));
+  $public = fn(string $ip) => (bool) filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+  if ($public($ra) && !in_array($ra, $trusted, true)) return $ra;
+  foreach (array_reverse(array_map('trim', explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '')))) as $ip) {
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) break;
+    if (in_array($ip, $trusted, true) || !$public($ip)) continue;
+    return $ip;
+  }
+  return $ra;
 }
 function log_activity(?int $actor, ?int $subject, string $action, string $detail = '', ?string $refType = null, ?int $refId = null): void {
   // v109.25: $refType/$refId say what the action was about (task, meeting, report, call, gcall, message, person), so HQ can open it
