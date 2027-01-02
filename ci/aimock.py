@@ -123,6 +123,15 @@ class H(BaseHTTPRequestHandler):
                 known=('structure' in msg or 'nigerians' in msg or msg.startswith('and in') or plan['intent']!='question')
                 out=json.dumps(plan) if known else 'I am not sure.'
                 r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
+            if 'You are the friendly voice of WDOS' in sysm:      # v109.144: Live Q&A. Answers the age question from the facts, picks up a name, cannot answer "allowance"
+                qn=usr.split('Their question:')[-1].strip().lower(); nm=''
+                import re as _re
+                m=_re.search(r'my name is ([a-z]+)',qn)
+                if m: nm=m.group(1).capitalize()
+                if 'allowance' in qn: out=json.dumps({'answered':False,'answer':'','name':nm})
+                else:
+                    ok_=('18 to 29' in usr); out=json.dumps({'answered':ok_,'answer':('Thank you for that question'+(', '+nm if nm else '')+'. WNNN is for young women aged 18 to 29.') if ok_ else '','name':nm})
+                r={'choices':[{'message':{'role':'assistant','content':out}}]}; d=json.dumps(r).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(d); return
             if 'You are WDOS Help, the support assistant' in sysm:      # v109.141: answers "forgot password" from the facts; anything with "refund" it cannot answer
                 qn=usr.split('Their question:')[-1].strip().lower()
                 if 'password' in qn: out=json.dumps({'answered':True,'answer':'On the sign-in page choose Forgot password and follow the steps. No one from WODDI will ask for your password.','desk':'tech','urgent':False})

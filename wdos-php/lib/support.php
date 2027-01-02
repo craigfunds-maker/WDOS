@@ -100,7 +100,7 @@ route('GET', '/hq/support', function () {
   if ($own === 'me') { $w[] = 't.owner_id=?'; $a[] = (int) $me['id']; } elseif ($own === 'none') $w[] = 't.owner_id IS NULL';
   if (in_array($who, ['member', 'leader', 'envoy', 'friend', 'hq', 'visitor'], true)) { $w[] = 't.who=?'; $a[] = $who; }
   if (!empty($_GET['urgent'])) $w[] = 't.urgent=1';
-  if ($qq !== '') { $w[] = '(t.ref LIKE ? OR t.question LIKE ? OR t.name LIKE ?)'; array_push($a, "%$qq%", "%$qq%", "%$qq%"); }
+  if ($qq !== '') { $w[] = '(t.ref LIKE ? OR t.question LIKE ? OR t.name LIKE ? OR t.page LIKE ?)'; array_push($a, "%$qq%", "%$qq%", "%$qq%", "%$qq%"); }      // v109.144: "Live Q&A" finds every meeting question
   $rows = array_map('sup_hq_row', rows('SELECT t.* FROM support_tickets t WHERE ' . implode(' AND ', $w) . ' ORDER BY t.urgent DESC, FIELD(t.status,"pending","ongoing","resolved","ai"), t.id DESC LIMIT 400', $a));
   $c = row("SELECT SUM(status='pending') pending, SUM(status='ongoing') ongoing, SUM(status='resolved') resolved, SUM(status='ai') ai, SUM(urgent=1 AND status IN ('pending','ongoing')) urgent,
     SUM(status='pending' AND escalated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 48 HOUR)) overdue, SUM(rating=1) helped, SUM(rating=-1) not_helped, COUNT(*) total FROM support_tickets");

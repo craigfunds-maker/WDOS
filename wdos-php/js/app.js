@@ -23,6 +23,7 @@ const pages = {
   partner: () => import('./pages/partner.js'),
   staffchat: () => import('./pages/staffchat.js'), outreach: () => import('./pages/outreach.js'), mne: () => import('./pages/mne.js'), learning: () => import('./pages/learning.js'), hqrole: () => import('./pages/hqrole.js'),      // v109.138
   hqreferrals: () => import('./pages/hqreferrals.js'), hqresign: () => import('./pages/hqresign.js'), referred: () => import('./pages/referred.js'),      // v109.142
+  liveqa: () => import('./pages/liveqa.js'),      // v109.144: the public Live Q&A page
   support: () => import('./pages/support.js'), hqsupport: () => import('./pages/hqsupport.js'),      // v109.141: Help and support
   friends: () => import('./pages/friends.js'), friend: () => import('./pages/friend.js'), hqfriends: () => import('./pages/hqfriends.js'),      // v109.140: Friends of WODDI
   legacy: () => import('./pages/legacy.js'), documents: () => import('./pages/documents.js'), seattracker: () => import('./pages/seattracker.js'), courses: () => import('./pages/courses.js'), certificate: () => import('./pages/certificate.js'), verify: () => import('./pages/verify.js'),
@@ -31,6 +32,7 @@ function resolve(path) {
   const seg = path.split('/').filter(Boolean); const u = app.user;
   const pub = (name, params = {}) => ({ name, params, shell: false });
   if (seg[0] === 'verify') return pub('verify', { code: seg[1] || '' });
+  if (seg[0] === 'ask') return pub('liveqa', { code: seg[1] || 'wnnn' });      // v109.144: Live Q&A in a meeting room, no sign-in
   if (seg[0] === 'w' && seg[1]) return pub('watch', { code: seg[1], channel: seg[2] || '' });      // v109.127: a Founder's video campaign page, signed in or not
   if (seg[0] === 'meet') return pub('meet', { code: (seg[1] || '').toLowerCase() });
   if (seg[0] === 'partner' && seg[1]) return pub('partner', { token: seg[1], optout: seg[2] === 'optout' });      // v109.138: an organisation answers WODDI's partner invitation      // v109.121: the WDOS Live room, signed in or not

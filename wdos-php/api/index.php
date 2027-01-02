@@ -548,7 +548,7 @@ require __DIR__ . '/../lib/staffchat.php';      // v109.138: HQ staff chat, call
 require __DIR__ . '/../lib/outreach.php'; require __DIR__ . '/../lib/friends.php'; require __DIR__ . '/../lib/support.php';      // v109.141: Help and support      // v109.140: Friends of WODDI
 //       // v109.138: partner outreach emails with tracking
 require_once __DIR__ . '/../lib/mne.php';            // v109.138: the M&E dashboard and leader learning    // v109.136: the approved HQ staff roles, their areas, reporting line and work
-require __DIR__ . '/../lib/people.php';      // v109.142: referrals and resignations (after mne.php: it counts leaders with mne_base())
+require __DIR__ . '/../lib/people.php'; require __DIR__ . '/../lib/liveqa.php';      // v109.144: the public Live Q&A page for meetings      // v109.142: referrals and resignations (after mne.php: it counts leaders with mne_base())
 require __DIR__ . '/../lib/opsfw.php';
 require __DIR__ . '/../lib/cohortdrive.php';       // v109.109: cohort drive routes and WODDI TV
 require __DIR__ . '/../lib/v171.php';
