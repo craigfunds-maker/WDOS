@@ -38,31 +38,58 @@ const LQA_FACTS = [
   'To apply to the Institute: open woddiinstitute.com, create your account, find WNNN Cohort 1, complete the application and submit it. You will see a confirmation and can check your application status in your account.',
   'WDOS works in English, French, Portuguese, Arabic and Swahili.',
 ];
+/** The short list, asked with when the long one does not get a readable reply. */
+const LQA_FACTS_SHORT = [
+  'WNNN is the WODDI Nurture Next-Gen Network, the young women\'s network of WODDI, founded by Her Excellency Dr. Nneoma Okorocha. Tagline: "Becoming More. Becoming Ready."',
+  'WNNN is for young women aged 18 to 29, from every background. WGMN, the WODDI Good Mother Network, is for women aged 30 and above.',
+  'Four pillars: Identity and Purpose; Formation; Leadership and Service; Influence and Impact.',
+  'To join: open woddicrm.org, choose your language, choose WNNN, then give your name, date of birth and phone number (email is optional), then your country, state, LGA, ward or community cluster and chapter, then choose a password or PIN of at least 6 characters and tap Create my account. No code by text message.',
+  'Leadership line: HQ; Country Lead and Deputy; State Lead and Assistant; LGA Lead and Assistant; Ward or Community Cluster Lead and Assistant; Chapter Lead and Assistant. Each reports to the level above. In Nigeria the title is State Lead.',
+  'Imo State on WDOS: 27 LGAs and 305 wards or community clusters. Owerri Municipal has 11 wards. A chapter holds 30 to 50 members.',
+  'Groups in WDOS replace WhatsApp groups: a country group such as WNNN Nigeria, and a chapter space. Each member has a referral link and sees People I referred.',
+  'The WODDI Institute at woddiinstitute.com is free. WNNN Cohort 1 starts on 1 February 2027: Rooting 2 weeks, Personal Blueprint 4 weeks, Electives 4 weeks. Apply on the website; check it for the closing date.',
+  'Rules: use your own account and password, never share a password or code; no local dues or levies; no local accounts in WODDI\'s name; no fundraising without HQ approval. Help: Help and support in the WDOS menu.',
+];
 function lqa_event(string $code): array { $e = LQA_EVENTS[$code] ?? null; if (!$e) fail(404, 'This question page is not open.', 'not_found'); return $e + ['code' => $code]; }
 
-/** [answered, answer, name] */
+/** [answered, answer, name, raw]. v109.147: the reply is read even when the model adds words around it or runs out of room, and if it
+ * still cannot be read WDOS asks once more with the short fact list, so a long fact list can never silence the page. */
+function lqa_parse(string $txt): ?array {
+  $t = trim($txt); if (preg_match('/```(?:json)?\s*(.*?)```/s', $t, $m)) $t = trim($m[1]);
+  if (preg_match('/\{.*\}/s', $t, $m)) { $j = json_decode($m[0], true); if (is_array($j)) return $j; }
+  // cut off before the closing brace, or stray text: take the fields one by one
+  $j = [];
+  if (preg_match('/"answered"\s*:\s*(true|false)/i', $t, $m)) $j['answered'] = strtolower($m[1]) === 'true';
+  if (preg_match('/"name"\s*:\s*"((?:[^"\\\\]|\\\\.)*)"/s', $t, $m)) $j['name'] = json_decode('"' . $m[1] . '"') ?? $m[1];
+  if (preg_match('/"answer"\s*:\s*"((?:[^"\\\\]|\\\\.)*)("|$)/s', $t, $m)) { $a = json_decode('"' . $m[1] . '"'); $j['answer'] = is_string($a) ? $a : stripcslashes($m[1]); if ($m[2] === '') $j['answer'] = preg_replace('/[^.!?]*$/u', '', $j['answer']); }
+  return isset($j['answer']) || isset($j['answered']) ? $j : null;
+}
 function lqa_ai(array $ev, string $q, string $name, array $history): array {
-  $fallback = [false, '', ''];
+  $fallback = [false, '', '', ''];
   if (!class_exists('Ai') || !Ai::enabled() || !Ai::lanes()) return $fallback;
-  $kb = []; try { $kb = kb_search($q, false, 6); } catch (Throwable $e) { $kb = []; }
+  $kb = []; try { $kb = kb_search($q, false, 4); } catch (Throwable $e) { $kb = []; }
   $sys = "You are the friendly voice of WDOS, answering questions live in a WODDI meeting room: the " . $ev['title'] . " (" . $ev['network'] . "). Your words are read aloud to the whole room and shown on a big screen. "
     . "The question usually comes from speech recognition of Nigerian English, so it may have small recognition errors. Work out what the person most likely meant from the whole sentence and the meeting, and answer that. Never mock or correct how they speak. If it truly cannot be understood, kindly ask them to say it again. "
     . "Be warm and welcoming, like a kind senior sister. Start with a short, natural remark that fits the question, such as \"Thank you for that question\", \"You have a point\", \"That is a very good question\", \"I am glad you asked\" or \"Great thinking\". Vary it; do not repeat the one you used last. "
     . "If you know the person's name, use it once, naturally, in your answer. If they tell you their name in this question (for example \"My name is Chioma\" or \"I am Ada from Owerri\"), put it in the name field. "
-    . "Answer in plain spoken English, two to five short sentences, or a few simple steps said in words (first, then, after that). No lists, symbols, markdown, emoji or em dashes. Say web addresses simply, like woddicrm dot org. "
+    . "Answer in plain spoken English, two to five short sentences (at most 90 words), or a few simple steps said in words (first, then, after that). No lists, symbols, markdown, emoji or em dashes. Say web addresses simply, like woddicrm dot org. "
     . "Use ONLY the facts given. Never invent a date, a figure, a fee, a name, a phone number or a rule. Never ask for a password or code. "
     . "If the facts do not clearly answer the question, or it needs a decision, a record change or a person at HQ, set answered to false. "
-    . "Reply with JSON only: {\"answered\": true or false, \"answer\": \"...\", \"name\": \"the person's first name if they gave it now, else empty\"}. When answered is false, leave answer empty.";
-  $usr = ($history ? "Earlier questions in this meeting:\n" . implode("\n", array_map(fn($h) => 'Q: ' . mb_substr((string) ($h['q'] ?? ''), 0, 300) . "\nA: " . mb_substr((string) ($h['a'] ?? ''), 0, 400), array_slice($history, -3))) . "\n\n" : '')
-    . "=== FACTS ===\n" . json_encode(['wnnn_wdos_institute' => LQA_FACTS, 'wdos_help_articles' => $kb], JSON_UNESCAPED_UNICODE) . "\n=== END ===\n"
-    . ($name !== '' ? "The person asking is called $name.\n" : '') . "Their question: " . $q;
-  try { $r = Ai::chat('support_help', $sys, $usr, ['class' => 'aggregate', 'max_tokens' => 600, 'ttl' => 0, 'user_id' => 0]); } catch (Throwable $e) { return $fallback; }
-  if (empty($r['ok'])) return $fallback;
-  $txt = trim((string) $r['text']); if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
-  $j = json_decode($txt, true); if (!is_array($j)) return $fallback;
-  $a = trim(str_replace(['—', '–', '**', '#', '*'], [',', '-', '', '', ''], (string) ($j['answer'] ?? '')));
-  $nm = preg_replace('/[^\p{L}\' -]/u', '', mb_substr(trim((string) ($j['name'] ?? '')), 0, 40));
-  return [!empty($j['answered']) && mb_strlen($a) >= 15, $a, trim((string) $nm)];
+    . "Reply with one JSON object and nothing else, on one line: {\"answered\": true or false, \"answer\": \"...\", \"name\": \"the person's first name if they gave it now, else empty\"}. When answered is false, leave answer empty.";
+  $prev = $history ? "Earlier questions in this meeting:\n" . implode("\n", array_map(fn($h) => 'Q: ' . mb_substr((string) ($h['q'] ?? ''), 0, 300) . "\nA: " . mb_substr((string) ($h['a'] ?? ''), 0, 400), array_slice($history, -3))) . "\n\n" : '';
+  $raw = '';
+  foreach ([[LQA_FACTS, $kb], [LQA_FACTS_SHORT, []]] as [$facts, $arts]) {
+    $usr = $prev . "=== FACTS ===\n" . json_encode(['wnnn_wdos_institute' => $facts] + ($arts ? ['wdos_help_articles' => $arts] : []), JSON_UNESCAPED_UNICODE) . "\n=== END ===\n"
+      . ($name !== '' ? "The person asking is called $name.\n" : '') . "Their question: " . $q;
+    try { $r = Ai::chat('support_help', $sys, $usr, ['class' => 'aggregate', 'max_tokens' => 1000, 'ttl' => 0, 'user_id' => 0]); } catch (Throwable $e) { continue; }
+    if (empty($r['ok'])) continue;
+    $raw = (string) $r['text']; $j = lqa_parse($raw); if (!is_array($j)) continue;
+    $a = trim(str_replace(['—', '–', '**', '#', '*'], [',', '-', '', '', ''], (string) ($j['answer'] ?? '')));
+    $nm = trim((string) preg_replace('/[^\p{L}\' -]/u', '', mb_substr(trim((string) ($j['name'] ?? '')), 0, 40)));
+    $ok = !empty($j['answered']) && mb_strlen($a) >= 15;
+    if ($ok || isset($j['answered'])) return [$ok, $a, $nm, $raw];
+  }
+  return [false, '', '', $raw];
 }
 function lqa_noted(string $name): string {
   return ($name !== '' ? "Thank you, $name. " : 'Thank you for that question. ') . 'Your question has been noted and forwarded to WODDI Headquarters. The appropriate staff member will communicate the answer to you.';
@@ -78,7 +105,7 @@ route('POST', '/public/liveqa/([a-z0-9-]{2,30})/ask', function ($code) {
   $q = mb_substr(trim((string) ($b['text'] ?? '')), 0, 1200); if (mb_strlen($q) < 3) fail(422, 'Ask your question first.', 'text');
   $name = preg_replace('/[^\p{L}\' -]/u', '', mb_substr(trim((string) ($b['name'] ?? '')), 0, 40));
   $hist = is_array($b['history'] ?? null) ? array_slice(array_filter($b['history'], 'is_array'), -3) : [];
-  [$ok, $answer, $said] = lqa_ai($ev, $q, (string) $name, $hist);
+  [$ok, $answer, $said, $raw] = lqa_ai($ev, $q, (string) $name, $hist);
   if ($said !== '') $name = $said;
   $urgent = function_exists('sup_is_safeguarding') && sup_is_safeguarding($q);
   $page = 'Live Q&A: ' . $ev['title'];
@@ -87,6 +114,7 @@ route('POST', '/public/liveqa/([a-z0-9-]{2,30})/ask', function ($code) {
   $ref = sup_ref($tid); q('UPDATE support_tickets SET ref=? WHERE id=?', [$ref, $tid]);
   sup_event($tid, null, 'question', $q);
   if ($ok && !$urgent) { sup_event($tid, null, 'ai', $answer); return ['ok' => true, 'answered' => true, 'answer' => $answer, 'name' => $name, 'ref' => $ref]; }
+  if (!$ok && $raw !== '') sup_event($tid, null, 'note', 'What the AI replied (for the IT Lead): ' . mb_substr($raw, 0, 600), true);
   $t = sup_escalate(row('SELECT * FROM support_tickets WHERE id=?', [$tid]), $urgent ? 'safeguarding' : $ev['desk'], $urgent, null, 'asked live at the ' . $ev['title'] . ($ok ? '' : '; WDOS had no answer'));
   $msg = lqa_noted((string) $name); sup_event($tid, null, 'ai', $msg);
   return ['ok' => true, 'answered' => false, 'noted' => true, 'answer' => $msg, 'name' => $name, 'ref' => $ref];
