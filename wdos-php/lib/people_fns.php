@@ -12,7 +12,7 @@ const RF_STAGES = ['registered' => 'Registered', 'journey' => 'Completed the sev
 function rs_roles_of(int $uid): array {
   $u = row('SELECT id, role, status, network, member_no FROM users WHERE id=?', [$uid]); if (!$u) return [];
   $out = [];
-  foreach (rows('SELECT * FROM seats WHERE user_id=? AND ends_at IS NULL', [$uid]) as $s) $out[] = ['role' => 'leader', 'seat_id' => (int) $s['id'], 'label' => seat_title($s)];
+  foreach (rows('SELECT s.*, p.title_wgmn, p.title_wnnn, ou.name AS unit_name FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units ou ON ou.id=s.org_unit_id WHERE s.user_id=? AND s.ends_at IS NULL', [$uid]) as $s) $out[] = ['role' => 'leader', 'seat_id' => (int) $s['id'], 'label' => seat_title($s)];
   if ($u['role'] === 'envoy' || val("SELECT 1 FROM envoys WHERE user_id=? AND status='active'", [$uid])) $out[] = ['role' => 'envoy', 'label' => 'WODDI Envoy'];
   try { foreach (rows("SELECT id, friend_code FROM friends WHERE user_id=? AND status IN ('active','paused')", [$uid]) as $f) $out[] = ['role' => 'friend', 'friend_id' => (int) $f['id'], 'label' => 'Friend of WODDI ' . $f['friend_code']]; } catch (PDOException $e) { /* */ }
   if ($u['status'] === 'active' && $u['network']) $out[] = ['role' => 'member', 'label' => $u['network'] . ' member' . ($u['member_no'] ? ' ' . $u['member_no'] : '')];
@@ -30,7 +30,7 @@ function rs_record(array $me, int $uid, string $role, string $effective, string 
   $ch = []; $seat = null;
   switch ($role) {
     case 'leader':
-      $seat = $seatId ? row('SELECT * FROM seats WHERE id=? AND user_id=? AND ends_at IS NULL', [$seatId, $uid]) : row('SELECT * FROM seats WHERE user_id=? AND ends_at IS NULL ORDER BY id DESC LIMIT 1', [$uid]);
+      $seat = $seatId ? row('SELECT s.*, p.title_wgmn, p.title_wnnn, ou.name AS unit_name FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units ou ON ou.id=s.org_unit_id WHERE s.id=? AND s.user_id=? AND s.ends_at IS NULL', [$seatId, $uid]) : row('SELECT s.*, p.title_wgmn, p.title_wnnn, ou.name AS unit_name FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units ou ON ou.id=s.org_unit_id WHERE s.user_id=? AND s.ends_at IS NULL ORDER BY s.id DESC LIMIT 1', [$uid]);      // joined: seat_title() needs the position title and place name
       if (!$seat) fail(409, 'She holds no leadership seat now.', 'no_seat');
       q("UPDATE seats SET ends_at=?, end_reason='resigned', status_note=? WHERE id=?", [$at, mb_substr('Resigned: ' . $reason, 0, 200), (int) $seat['id']]); $ch['seat'] = (int) $seat['id']; $ch['seat_note'] = (string) ($seat['status_note'] ?? '');
       foreach (rows("SELECT DISTINCT assigned_by FROM tasks WHERE assignee_id=? AND assigned_by<>? AND status IN ('open','in_progress','submitted','under_review','returned')", [$uid, $uid]) as $t)
@@ -107,7 +107,7 @@ function rf_progress(array $uids): array {
       'registered_at' => $u['created_at'], 'last_seen_at' => $u['last_seen_at'], 'journey' => null, 'journey_at' => null, 'chapter' => null, 'chapter_at' => null, 'seat' => null, 'seat_at' => null, 'left' => $u['status'] === 'withdrawn', 'demo' => (int) $u['is_demo'] === 1];
   try { foreach (rows("SELECT user_id, status, decided_at FROM member_journeys WHERE user_id IN ($in)") as $j) if (isset($o[(int) $j['user_id']])) { $o[(int) $j['user_id']]['journey'] = $j['status']; $o[(int) $j['user_id']]['journey_at'] = $j['status'] === 'active' ? $j['decided_at'] : null; } } catch (PDOException $e) { /* */ }
   try { foreach (rows("SELECT cm.user_id, c.name, cm.started_at FROM chapter_members cm JOIN chapters c ON c.id=cm.chapter_id WHERE cm.ended_at IS NULL AND cm.user_id IN ($in)") as $c) if (isset($o[(int) $c['user_id']])) { $o[(int) $c['user_id']]['chapter'] = $c['name']; $o[(int) $c['user_id']]['chapter_at'] = $c['started_at']; } } catch (PDOException $e) { /* */ }
-  foreach (rows("SELECT * FROM seats WHERE user_id IN ($in) AND ends_at IS NULL") as $s) if (isset($o[(int) $s['user_id']])) { $o[(int) $s['user_id']]['seat'] = seat_title($s); $o[(int) $s['user_id']]['seat_at'] = $s['starts_at']; }
+  foreach (rows("SELECT s.*, p.title_wgmn, p.title_wnnn, ou.name AS unit_name FROM seats s JOIN positions p ON p.code=s.position_code JOIN org_units ou ON ou.id=s.org_unit_id WHERE s.user_id IN ($in) AND s.ends_at IS NULL") as $s) if (isset($o[(int) $s['user_id']])) { $o[(int) $s['user_id']]['seat'] = seat_title($s); $o[(int) $s['user_id']]['seat_at'] = $s['starts_at']; }
   foreach ($o as &$p) {
     $done = ['registered' => true, 'journey' => $p['journey'] === 'active' || ($p['journey'] === null && $p['status'] === 'active') || (bool) $p['seat'], 'chapter' => (bool) $p['chapter'], 'leader' => (bool) $p['seat']];
     $p['stages'] = $done; $p['stage'] = $p['left'] ? 'left' : ($p['seat'] ? 'leader' : ($p['chapter'] ? 'chapter' : ($done['journey'] ? 'journey' : 'registered')));

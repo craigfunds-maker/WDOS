@@ -29,6 +29,8 @@ try:
   N0=hq.get(B+'/hq/resignations').json()['people_now']; lead0=N0['serving_leaders']['WGMN']; mem0=N0['members_active']['WGMN']
   f=hq.get(B+'/hq/resignations/find?q=Gleadref').json()['people']; chk('HQ finds the person with her current roles', f and any(r['role']=='leader' for r in f[0]['roles']) and any(r['role']=='member' for r in f[0]['roles']), f[:1])
   seat=[r for r in f[0]['roles'] if r['role']=='leader'][0]['seat_id']
+  chk('the seat is named with its title and place', [r for r in f[0]['roles'] if r['role']=='leader'][0]['label'].startswith('State') and 'Lagos' in [r for r in f[0]['roles'] if r['role']=='leader'][0]['label'], f[0]['roles'])
+  chk('her people show their seat titles', all(p['seat'] is None or not p['seat'].startswith(',') for p in L.get(B+'/my/referred').json()['people']))
   chk('a future date is refused', hq.post(B+'/hq/resignations',json={'user_id':lid,'role':'leader','seat_id':seat,'effective_on':'2099-01-01'}).status_code==422)
   r=hq.post(B+'/hq/resignations',json={'user_id':lid,'role':'leader','seat_id':seat,'effective_on':time.strftime('%Y-%m-%d',time.gmtime(time.time()-86400*2)),'reason':'Personal commitments','source':'email'}).json()
   chk('a leader resignation is recorded', r.get('ok'), r)
